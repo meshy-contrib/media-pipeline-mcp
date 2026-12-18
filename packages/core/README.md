@@ -42,7 +42,7 @@ import {
   PipelineValidator,
   ArtifactRegistry,
   MockProvider,
-} from "@reaatech/media-pipeline-mcp-core";
+} from '@reaatech/media-pipeline-mcp-core';
 
 const executor = new PipelineExecutor({
   providers: [new MockProvider()],
@@ -50,30 +50,30 @@ const executor = new PipelineExecutor({
 });
 
 const result = await executor.execute({
-  id: "product-photo",
+  id: 'product-photo',
   steps: [
     {
-      id: "generate",
-      operation: "mock.generate",
-      inputs: { prompt: "A sunset over mountains" },
-      config: { dimensions: "1024x1024" },
+      id: 'generate',
+      operation: 'mock.generate',
+      inputs: { prompt: 'A sunset over mountains' },
+      config: { dimensions: '1024x1024' },
       qualityGate: {
-        type: "threshold",
-        config: { checks: [{ field: "metadata.width", operator: ">=", value: 1024 }] },
-        action: "retry",
+        type: 'threshold',
+        config: { checks: [{ field: 'metadata.width', operator: '>=', value: 1024 }] },
+        action: 'retry',
         maxRetries: 2,
       },
     },
     {
-      id: "upscale",
-      operation: "mock.transform",
-      inputs: { artifact_id: "{{generate.output}}" },
-      config: { scale: "4x" },
+      id: 'upscale',
+      operation: 'mock.transform',
+      inputs: { artifact_id: '{{generate.output}}' },
+      config: { scale: '4x' },
     },
   ],
   budget: {
     maxUsd: 1.0,
-    onExceed: "abort",
+    onExceed: 'abort',
     warnAtPct: 0.8,
   },
 });
@@ -101,27 +101,27 @@ class PipelineExecutor {
 
 #### `PipelineExecutorOptions`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `providers` | `Provider[]` | **required** | Provider instances registered by operation |
-| `defaultPipelineTimeoutMs` | `number` | `300000` | Max pipeline wall-clock time |
-| `defaultStepTimeoutMs` | `number` | — | Max per-step execution time |
-| `llmJudgeFn` | `(prompt, artifact) => Promise<{pass,reasoning,score?}>` | — | LLM-based quality evaluation |
-| `customCheckFn` | `(artifact, config) => boolean \| Promise<boolean>` | — | Custom quality gate check |
-| `prepareInputs` | `(op, inputs) => Promise<Record>` | — | Pre-execution input transformation |
-| `persistArtifact` | `({artifactId,data,...}) => Promise<{uri?}>` | — | Storage persistence callback |
-| `onEvent` | `(event: PipelineEvent) => void` | — | Lifecycle event listener |
-| `onCost` | `(record: CostRecord) => void` | — | Per-operation cost callback |
-| `persistence` | `PipelineStateStore` | — | Run state persistence (enables resume) |
-| `ledger` | `CostLedger` | — | Cost accounting ledger |
-| `routeStepFn` | `RouteStepFn` | — | Route-based provider selection |
-| `variantsStepFn` | `VariantsStepFn` | — | Variants execution callback |
-| `ratiosStepFn` | `RatiosStepFn` | — | Aspect-ratio fan-out callback |
-| `context` | `RunContext` | — | Run context (voices, styles, brand kit) |
-| `contextResolveFn` | `ContextResolveFn` | — | Context reference resolution |
-| `gateEvalFn` | `GateEvalFn` | — | Custom gate evaluation (loudness, safety) |
-| `tenantPolicyEnforceFn` | `(provider?, model?) => void` | — | Per-tenant allow-list enforcement |
-| `signProvenance` | `({artifactId, runId, ...}) => Promise<{signedArtifactId,manifestUri}>` | — | C2PA provenance signing |
+| Property                   | Type                                                                    | Default      | Description                                |
+| -------------------------- | ----------------------------------------------------------------------- | ------------ | ------------------------------------------ |
+| `providers`                | `Provider[]`                                                            | **required** | Provider instances registered by operation |
+| `defaultPipelineTimeoutMs` | `number`                                                                | `300000`     | Max pipeline wall-clock time               |
+| `defaultStepTimeoutMs`     | `number`                                                                | —            | Max per-step execution time                |
+| `llmJudgeFn`               | `(prompt, artifact) => Promise<{pass,reasoning,score?}>`                | —            | LLM-based quality evaluation               |
+| `customCheckFn`            | `(artifact, config) => boolean \| Promise<boolean>`                     | —            | Custom quality gate check                  |
+| `prepareInputs`            | `(op, inputs) => Promise<Record>`                                       | —            | Pre-execution input transformation         |
+| `persistArtifact`          | `({artifactId,data,...}) => Promise<{uri?}>`                            | —            | Storage persistence callback               |
+| `onEvent`                  | `(event: PipelineEvent) => void`                                        | —            | Lifecycle event listener                   |
+| `onCost`                   | `(record: CostRecord) => void`                                          | —            | Per-operation cost callback                |
+| `persistence`              | `PipelineStateStore`                                                    | —            | Run state persistence (enables resume)     |
+| `ledger`                   | `CostLedger`                                                            | —            | Cost accounting ledger                     |
+| `routeStepFn`              | `RouteStepFn`                                                           | —            | Route-based provider selection             |
+| `variantsStepFn`           | `VariantsStepFn`                                                        | —            | Variants execution callback                |
+| `ratiosStepFn`             | `RatiosStepFn`                                                          | —            | Aspect-ratio fan-out callback              |
+| `context`                  | `RunContext`                                                            | —            | Run context (voices, styles, brand kit)    |
+| `contextResolveFn`         | `ContextResolveFn`                                                      | —            | Context reference resolution               |
+| `gateEvalFn`               | `GateEvalFn`                                                            | —            | Custom gate evaluation (loudness, safety)  |
+| `tenantPolicyEnforceFn`    | `(provider?, model?) => void`                                           | —            | Per-tenant allow-list enforcement          |
+| `signProvenance`           | `({artifactId, runId, ...}) => Promise<{signedArtifactId,manifestUri}>` | —            | C2PA provenance signing                    |
 
 #### Provider Interface
 
@@ -129,14 +129,22 @@ class PipelineExecutor {
 interface Provider {
   readonly name: string;
   readonly supportedOperations: string[];
-  execute(operation: string, inputs: Record<string, unknown>, config: Record<string, unknown>): Promise<{
+  execute(
+    operation: string,
+    inputs: Record<string, unknown>,
+    config: Record<string, unknown>,
+  ): Promise<{
     data?: Buffer | NodeJS.ReadableStream;
     artifact: Omit<Artifact, 'id' | 'createdAt'>;
     cost_usd?: number;
     duration_ms?: number;
   }>;
   healthCheck(): Promise<boolean>;
-  estimateCost?(input: { operation: string; params: Record<string, unknown>; config: Record<string, unknown> }): Promise<{ costUsd: number; estimatedDurationMs?: number }>;
+  estimateCost?(input: {
+    operation: string;
+    params: Record<string, unknown>;
+    config: Record<string, unknown>;
+  }): Promise<{ costUsd: number; estimatedDurationMs?: number }>;
 }
 ```
 
@@ -152,6 +160,7 @@ class PipelineValidator {
 ```
 
 Validation checks performed:
+
 1. Zod schema validation against `PipelineDefinitionSchema`
 2. Duplicate step ID and path-traversal character detection
 3. Circular/forward reference detection in `{{step_id.output}}` patterns
@@ -206,12 +215,16 @@ import {
   DimensionCheckEvaluator,
   LLMJudgeEvaluator,
   CustomEvaluator,
-} from "@reaatech/media-pipeline-mcp-core";
+} from '@reaatech/media-pipeline-mcp-core';
 
 const evaluator = createQualityGateEvaluator(
-  { type: "threshold", config: { checks: [{ field: "metadata.width", operator: ">=", value: 1024 }] }, action: "fail" },
-  llmJudgeFn,   // required for llm-judge type
-  customCheckFn // required for custom type
+  {
+    type: 'threshold',
+    config: { checks: [{ field: 'metadata.width', operator: '>=', value: 1024 }] },
+    action: 'fail',
+  },
+  llmJudgeFn, // required for llm-judge type
+  customCheckFn, // required for custom type
 );
 
 const result = await evaluator.evaluate(gate, artifact);
@@ -220,20 +233,20 @@ const result = await evaluator.evaluate(gate, artifact);
 
 #### Gate Types
 
-| Type | Config | Description |
-|------|--------|-------------|
-| `threshold` | `{ checks: [{ field, operator, value }] }` | Numeric checks on artifact metadata fields. Operators: `>=`, `<=`, `>`, `<`, `==`, `!=` |
-| `dimension-check` | `{ expectedWidth, expectedHeight, tolerance? }` | Verify output dimensions within tolerance (0-1) |
-| `llm-judge` | `{ prompt, model?, timeout? }` | LLM evaluates output quality against a prompt. Requires `llmJudgeFn` injection |
-| `custom` | `{ [key: string]: unknown }` | Arbitrary config passed to `customCheckFn` |
+| Type              | Config                                          | Description                                                                             |
+| ----------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `threshold`       | `{ checks: [{ field, operator, value }] }`      | Numeric checks on artifact metadata fields. Operators: `>=`, `<=`, `>`, `<`, `==`, `!=` |
+| `dimension-check` | `{ expectedWidth, expectedHeight, tolerance? }` | Verify output dimensions within tolerance (0-1)                                         |
+| `llm-judge`       | `{ prompt, model?, timeout? }`                  | LLM evaluates output quality against a prompt. Requires `llmJudgeFn` injection          |
+| `custom`          | `{ [key: string]: unknown }`                    | Arbitrary config passed to `customCheckFn`                                              |
 
 #### Gate Actions
 
-| Action | Behavior |
-|--------|----------|
-| `fail` | Halt pipeline execution immediately |
+| Action  | Behavior                                     |
+| ------- | -------------------------------------------- |
+| `fail`  | Halt pipeline execution immediately          |
 | `retry` | Re-execute the step up to `maxRetries` times |
-| `warn` | Log a warning and continue execution |
+| `warn`  | Log a warning and continue execution         |
 
 ### `MockProvider`
 
@@ -245,12 +258,12 @@ class MockProvider implements Provider {
   readonly supportedOperations: string[];
 
   constructor(config?: {
-    name?: string;                         // default: "mock"
-    operations?: string[];                 // default: ["mock.generate", "mock.transform", "mock.extract"]
-    delay?: number;                        // Simulated latency in ms (default: 100)
-    failureRate?: number;                  // 0-1 probability of failure (default: 0)
-    baseCost?: number;                     // Cost per operation (default: 0.001)
-    alwaysPass?: boolean;                  // Generate high-quality (0.99) metadata (default: false)
+    name?: string; // default: "mock"
+    operations?: string[]; // default: ["mock.generate", "mock.transform", "mock.extract"]
+    delay?: number; // Simulated latency in ms (default: 100)
+    failureRate?: number; // 0-1 probability of failure (default: 0)
+    baseCost?: number; // Cost per operation (default: 0.001)
+    alwaysPass?: boolean; // Generate high-quality (0.99) metadata (default: false)
   });
 }
 ```
@@ -260,86 +273,86 @@ class MockProvider implements Provider {
 Typed event bus for pipeline lifecycle events.
 
 ```typescript
-import { createEventBus } from "@reaatech/media-pipeline-mcp-core";
+import { createEventBus } from '@reaatech/media-pipeline-mcp-core';
 
-const bus = createEventBus<{ kind: "step:complete"; stepId: string; artifactId: string }>();
+const bus = createEventBus<{ kind: 'step:complete'; stepId: string; artifactId: string }>();
 
-const dispose = bus.on("step:complete", (event) => {
+const dispose = bus.on('step:complete', (event) => {
   console.log(`Step ${event.stepId} completed: ${event.artifactId}`);
 });
 
-bus.emit({ kind: "step:complete", stepId: "generate", artifactId: "artifact-123" });
+bus.emit({ kind: 'step:complete', stepId: 'generate', artifactId: 'artifact-123' });
 
 // Promise-based await with optional predicate and timeout
-const event = await bus.await("step:complete", (e) => e.stepId === "generate", 5000);
+const event = await bus.await('step:complete', (e) => e.stepId === 'generate', 5000);
 
 dispose(); // Unsubscribe
 ```
 
 ### Core Types
 
-| Export | Description |
-|--------|-------------|
-| `PipelineSchema` / `Pipeline` | Full pipeline with steps, status, artifacts, and timing |
-| `PipelineDefinitionSchema` / `PipelineDefinition` | User-supplied pipeline definition with optional budget/context |
-| `PipelineStepSchema` / `PipelineStep` | Step with id, operation, inputs, config, quality gate, variants, cache, route |
-| `ArtifactSchema` / `Artifact` | Pipeline output with id, type, uri, mimeType, metadata, sourceStep |
-| `QualityGateSchema` / `QualityGate` | Gate with type, config, action, maxRetries |
-| `QualityGateResultSchema` / `QualityGateResult` | Evaluation result with passed, reasoning, score, action |
-| `CostRecordSchema` / `CostRecord` | Per-operation cost entry with operation, provider, model, cost_usd |
-| `CostSummarySchema` / `CostSummary` | Aggregated costs by operation, provider, pipeline |
-| `PipelineEventSchema` / `PipelineEvent` | Lifecycle event with type, pipelineId, stepId, timestamp, data |
-| `PipelineStatus` | `"pending" \| "running" \| "completed" \| "failed" \| "gated" \| "cancelled"` |
-| `PipelineRunRecord` | Persistence-layer run record with runId, definition, stepStates, cost |
-| `StepStateRecord` | Per-step state in persistence: status, artifactId, attempts, timing |
-| `PipelineStateStore` | Persistence interface: createRun, getRun, updateRun, acquireLock, releaseLock, listRuns |
-| `CostLedger` | Cost interface: charge, getRunCost, getTotalCost |
-| `BudgetConfig` | Budget with maxUsd, onExceed, warnAtPct |
-| `PipelineEstimate` / `StepEstimate` / `EstimateWarning` | Dry-run estimation results |
-| `RunContext` / `VoiceRef` / `StyleRef` / `BrandKit` | Run context for voice/style/brand resolution |
-| `VariantsConfig` / `VariantResult` / `VariantsStepOutput` | Variants configuration and results |
-| `JudgeConfig` / `JudgeRubric` | Variants judge types (llm-judge, image-judge, rule, custom) |
-| `ArtifactMetaSchema` / `ArtifactMeta` | Storage-level artifact metadata |
-| `ValidationResultSchema` / `ValidationResult` | Validator output with valid, errors, warnings, estimates |
+| Export                                                    | Description                                                                             |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `PipelineSchema` / `Pipeline`                             | Full pipeline with steps, status, artifacts, and timing                                 |
+| `PipelineDefinitionSchema` / `PipelineDefinition`         | User-supplied pipeline definition with optional budget/context                          |
+| `PipelineStepSchema` / `PipelineStep`                     | Step with id, operation, inputs, config, quality gate, variants, cache, route           |
+| `ArtifactSchema` / `Artifact`                             | Pipeline output with id, type, uri, mimeType, metadata, sourceStep                      |
+| `QualityGateSchema` / `QualityGate`                       | Gate with type, config, action, maxRetries                                              |
+| `QualityGateResultSchema` / `QualityGateResult`           | Evaluation result with passed, reasoning, score, action                                 |
+| `CostRecordSchema` / `CostRecord`                         | Per-operation cost entry with operation, provider, model, cost_usd                      |
+| `CostSummarySchema` / `CostSummary`                       | Aggregated costs by operation, provider, pipeline                                       |
+| `PipelineEventSchema` / `PipelineEvent`                   | Lifecycle event with type, pipelineId, stepId, timestamp, data                          |
+| `PipelineStatus`                                          | `"pending" \| "running" \| "completed" \| "failed" \| "gated" \| "cancelled"`           |
+| `PipelineRunRecord`                                       | Persistence-layer run record with runId, definition, stepStates, cost                   |
+| `StepStateRecord`                                         | Per-step state in persistence: status, artifactId, attempts, timing                     |
+| `PipelineStateStore`                                      | Persistence interface: createRun, getRun, updateRun, acquireLock, releaseLock, listRuns |
+| `CostLedger`                                              | Cost interface: charge, getRunCost, getTotalCost                                        |
+| `BudgetConfig`                                            | Budget with maxUsd, onExceed, warnAtPct                                                 |
+| `PipelineEstimate` / `StepEstimate` / `EstimateWarning`   | Dry-run estimation results                                                              |
+| `RunContext` / `VoiceRef` / `StyleRef` / `BrandKit`       | Run context for voice/style/brand resolution                                            |
+| `VariantsConfig` / `VariantResult` / `VariantsStepOutput` | Variants configuration and results                                                      |
+| `JudgeConfig` / `JudgeRubric`                             | Variants judge types (llm-judge, image-judge, rule, custom)                             |
+| `ArtifactMetaSchema` / `ArtifactMeta`                     | Storage-level artifact metadata                                                         |
+| `ValidationResultSchema` / `ValidationResult`             | Validator output with valid, errors, warnings, estimates                                |
 
 ### Error Classes
 
 All errors extend `A2AError` and carry `code` and `retryable` properties.
 
-| Error Class | Code | Retryable | Description |
-|-------------|------|-----------|-------------|
-| `IdempotencyConflictError` | `IDEMPOTENCY_CONFLICT` | No | Duplicate idempotency key with in-flight or body-mismatch |
-| `BudgetExceededError` | `BUDGET_EXCEEDED` | No | Budget cap reached (run, tenant-daily, or tenant-monthly) |
-| `RunNotFoundError` | `RUN_NOT_FOUND` | No | Persisted run not found for resume |
-| `RunInProgressError` | `RUN_IN_PROGRESS` | Yes | Run lock held by another process |
-| `RunNotResumableError` | `RUN_NOT_RESUMABLE` | No | Run in terminal state or `resumable: false` |
-| `WebhookSignatureInvalidError` | `WEBHOOK_SIGNATURE_INVALID` | No | Webhook HMAC verification failed |
-| `WebhookProviderUnknownError` | `WEBHOOK_PROVIDER_UNKNOWN` | No | Webhook provider not recognized |
-| `StateStoreUnavailableError` | `STATE_STORE_UNAVAILABLE` | Yes | Persistence backend unreachable |
-| `EstimateUnsupportedError` | `ESTIMATE_UNSUPPORTED` | No | Cost estimation not available for operation |
-| `ArtifactNotFoundError` | `ARTIFACT_NOT_FOUND` | No | Referenced artifact missing from registry |
-| `RouterAllCandidatesFailedError` | `ROUTER_ALL_CANDIDATES_FAILED` | No | All routing candidates exhausted |
-| `RouterNoCandidatesError` | `ROUTER_NO_CANDIDATES` | No | Empty candidate list for routing |
-| `RouterFastestIneligibleError` | `ROUTER_FASTEST_INELIGIBLE` | No | Candidate exceeds fastest strategy duration cap |
-| `SafetyGateRejectedError` | `SAFETY_GATE_REJECTED` | No | Content safety check blocked artifact |
-| `TenantNotFoundError` | `TENANT_NOT_FOUND` | No | Tenant not found in multi-tenant deployment |
-| `KeyVaultUnavailableError` | `KEY_VAULT_UNAVAILABLE` | Yes | Key vault service unreachable |
-| `FfmpegUnavailableError` | `FFMPEG_UNAVAILABLE` | No | ffmpeg not found for audio/video processing |
-| `VariantsAllRejectedError` | `VARIANTS_ALL_REJECTED` | No | All variants failed (safety, judge-low, generation-error) |
-| `JudgeUnavailableError` | `JUDGE_UNAVAILABLE` | Yes | LLM judge service unreachable |
-| `WorkflowNotFoundError` | `WORKFLOW_NOT_FOUND` | No | ComfyUI workflow not found |
-| `WorkflowExpiredError` | `WORKFLOW_EXPIRED` | No | ComfyUI workflow exceeded retention period |
-| `ContextRefUnknownError` | `CONTEXT_REF_UNKNOWN` | No | Context reference (voice/style/brand) not found |
-| `ContextRefTypeError` | `CONTEXT_REF_TYPE_MISMATCH` | No | Context reference type mismatch for operation |
-| `LoudnessGateFailedError` | `LOUDNESS_GATE_FAILED` | No | Audio loudness gate out of tolerance |
-| `TenantPolicyViolationError` | `TENANT_POLICY_VIOLATION` | No | Provider/model blocked by tenant allow-list |
-| `ProvenanceSigningFailedError` | `PROVENANCE_SIGNING_FAILED` | No | C2PA manifest signing failed |
-| `SafetyProviderUnavailableError` | `SAFETY_PROVIDER_UNAVAILABLE` | Yes | Safety classifier unreachable |
-| `RatioUnsupportedError` | `RATIO_UNSUPPORTED` | No | Aspect ratio not natively supported by provider |
-| `InvalidInputError` | `INVALID_INPUT` | No | Invalid step input |
-| `FormatUnsupportedError` | `FORMAT_UNSUPPORTED` | No | Output format not supported for operation |
-| `ArtifactAccessDeniedError` | `ARTIFACT_ACCESS_DENIED` | No | Tenant-scoped access denied |
-| `InvalidResourceUriError` | `INVALID_RESOURCE_URI` | No | Invalid resource URI format |
+| Error Class                      | Code                           | Retryable | Description                                               |
+| -------------------------------- | ------------------------------ | --------- | --------------------------------------------------------- |
+| `IdempotencyConflictError`       | `IDEMPOTENCY_CONFLICT`         | No        | Duplicate idempotency key with in-flight or body-mismatch |
+| `BudgetExceededError`            | `BUDGET_EXCEEDED`              | No        | Budget cap reached (run, tenant-daily, or tenant-monthly) |
+| `RunNotFoundError`               | `RUN_NOT_FOUND`                | No        | Persisted run not found for resume                        |
+| `RunInProgressError`             | `RUN_IN_PROGRESS`              | Yes       | Run lock held by another process                          |
+| `RunNotResumableError`           | `RUN_NOT_RESUMABLE`            | No        | Run in terminal state or `resumable: false`               |
+| `WebhookSignatureInvalidError`   | `WEBHOOK_SIGNATURE_INVALID`    | No        | Webhook HMAC verification failed                          |
+| `WebhookProviderUnknownError`    | `WEBHOOK_PROVIDER_UNKNOWN`     | No        | Webhook provider not recognized                           |
+| `StateStoreUnavailableError`     | `STATE_STORE_UNAVAILABLE`      | Yes       | Persistence backend unreachable                           |
+| `EstimateUnsupportedError`       | `ESTIMATE_UNSUPPORTED`         | No        | Cost estimation not available for operation               |
+| `ArtifactNotFoundError`          | `ARTIFACT_NOT_FOUND`           | No        | Referenced artifact missing from registry                 |
+| `RouterAllCandidatesFailedError` | `ROUTER_ALL_CANDIDATES_FAILED` | No        | All routing candidates exhausted                          |
+| `RouterNoCandidatesError`        | `ROUTER_NO_CANDIDATES`         | No        | Empty candidate list for routing                          |
+| `RouterFastestIneligibleError`   | `ROUTER_FASTEST_INELIGIBLE`    | No        | Candidate exceeds fastest strategy duration cap           |
+| `SafetyGateRejectedError`        | `SAFETY_GATE_REJECTED`         | No        | Content safety check blocked artifact                     |
+| `TenantNotFoundError`            | `TENANT_NOT_FOUND`             | No        | Tenant not found in multi-tenant deployment               |
+| `KeyVaultUnavailableError`       | `KEY_VAULT_UNAVAILABLE`        | Yes       | Key vault service unreachable                             |
+| `FfmpegUnavailableError`         | `FFMPEG_UNAVAILABLE`           | No        | ffmpeg not found for audio/video processing               |
+| `VariantsAllRejectedError`       | `VARIANTS_ALL_REJECTED`        | No        | All variants failed (safety, judge-low, generation-error) |
+| `JudgeUnavailableError`          | `JUDGE_UNAVAILABLE`            | Yes       | LLM judge service unreachable                             |
+| `WorkflowNotFoundError`          | `WORKFLOW_NOT_FOUND`           | No        | ComfyUI workflow not found                                |
+| `WorkflowExpiredError`           | `WORKFLOW_EXPIRED`             | No        | ComfyUI workflow exceeded retention period                |
+| `ContextRefUnknownError`         | `CONTEXT_REF_UNKNOWN`          | No        | Context reference (voice/style/brand) not found           |
+| `ContextRefTypeError`            | `CONTEXT_REF_TYPE_MISMATCH`    | No        | Context reference type mismatch for operation             |
+| `LoudnessGateFailedError`        | `LOUDNESS_GATE_FAILED`         | No        | Audio loudness gate out of tolerance                      |
+| `TenantPolicyViolationError`     | `TENANT_POLICY_VIOLATION`      | No        | Provider/model blocked by tenant allow-list               |
+| `ProvenanceSigningFailedError`   | `PROVENANCE_SIGNING_FAILED`    | No        | C2PA manifest signing failed                              |
+| `SafetyProviderUnavailableError` | `SAFETY_PROVIDER_UNAVAILABLE`  | Yes       | Safety classifier unreachable                             |
+| `RatioUnsupportedError`          | `RATIO_UNSUPPORTED`            | No        | Aspect ratio not natively supported by provider           |
+| `InvalidInputError`              | `INVALID_INPUT`                | No        | Invalid step input                                        |
+| `FormatUnsupportedError`         | `FORMAT_UNSUPPORTED`           | No        | Output format not supported for operation                 |
+| `ArtifactAccessDeniedError`      | `ARTIFACT_ACCESS_DENIED`       | No        | Tenant-scoped access denied                               |
+| `InvalidResourceUriError`        | `INVALID_RESOURCE_URI`         | No        | Invalid resource URI format                               |
 
 ## Usage Patterns
 
@@ -348,19 +361,19 @@ All errors extend `A2AError` and carry `code` and `retryable` properties.
 ```typescript
 const executor = new PipelineExecutor({
   providers: [new MockProvider()],
-  persistence: stateStore,     // PipelineStateStore for durability
-  ledger: costLedger,          // CostLedger for cost tracking
+  persistence: stateStore, // PipelineStateStore for durability
+  ledger: costLedger, // CostLedger for cost tracking
   onEvent: (event) => console.log(event.type, event.pipelineId),
   onCost: (record) => console.log(`Cost: $${record.cost_usd}`),
 });
 
 // Execute with a specific runId for idempotency
-const result = await executor.execute(definition, { runId: "run-001" });
+const result = await executor.execute(definition, { runId: 'run-001' });
 
 // Resume from persistence
-const resumed = await executor.resume("run-001");
+const resumed = await executor.resume('run-001');
 // Or resume from a specific step
-const resumedFrom = await executor.resume("run-001", "upscale");
+const resumedFrom = await executor.resume('run-001', 'upscale');
 ```
 
 ### Dry-Run Estimation
@@ -388,9 +401,9 @@ const validator = new PipelineValidator({
 
 const result = validator.validate(definition);
 if (!result.valid) {
-  result.errors.forEach(e => console.error(e));
+  result.errors.forEach((e) => console.error(e));
 }
-result.warnings.forEach(w => console.warn(w));
+result.warnings.forEach((w) => console.warn(w));
 ```
 
 ### LLM-Judge Quality Gate
@@ -422,14 +435,22 @@ const executor = new PipelineExecutor({
 ### Event Bus Usage
 
 ```typescript
-const bus = createEventBus<{ kind: "pipeline:complete"; pipelineId: string; artifacts: string[] }>();
+const bus = createEventBus<{
+  kind: 'pipeline:complete';
+  pipelineId: string;
+  artifacts: string[];
+}>();
 
-bus.on("pipeline:complete", (event) => {
+bus.on('pipeline:complete', (event) => {
   console.log(`Pipeline ${event.pipelineId} done with ${event.artifacts.length} artifacts`);
 });
 
 // Await an event
-const completed = await bus.await("pipeline:complete", (e) => e.pipelineId === "my-pipeline", 60000);
+const completed = await bus.await(
+  'pipeline:complete',
+  (e) => e.pipelineId === 'my-pipeline',
+  60000,
+);
 ```
 
 ## Related Packages

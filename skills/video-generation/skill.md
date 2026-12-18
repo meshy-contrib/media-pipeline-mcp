@@ -6,18 +6,19 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
 
 ## MCP Tools
 
-| Tool | Input Schema | Output | Rate Limit |
-|------|-------------|--------|------------|
-| `video.generate` | `{ prompt: string, duration?: number, aspect_ratio?: string, style?: string }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM |
-| `video.image_to_video` | `{ artifact_id: string, motion_prompt?: string, duration?: number }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM |
-| `video.extract_frames` | `{ artifact_id: string, interval?: number, timestamps?: number[] }` | `{ artifacts: Artifact[], cost_usd: number, duration_ms: number }` | 30 RPM |
-| `video.extract_audio` | `{ artifact_id: string, format?: 'mp3' \| 'wav' \| 'aac' }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM |
+| Tool                   | Input Schema                                                                   | Output                                                             | Rate Limit |
+| ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------ | ---------- |
+| `video.generate`       | `{ prompt: string, duration?: number, aspect_ratio?: string, style?: string }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }`    | 10 RPM     |
+| `video.image_to_video` | `{ artifact_id: string, motion_prompt?: string, duration?: number }`           | `{ artifact: Artifact, cost_usd: number, duration_ms: number }`    | 10 RPM     |
+| `video.extract_frames` | `{ artifact_id: string, interval?: number, timestamps?: number[] }`            | `{ artifacts: Artifact[], cost_usd: number, duration_ms: number }` | 30 RPM     |
+| `video.extract_audio`  | `{ artifact_id: string, format?: 'mp3' \| 'wav' \| 'aac' }`                    | `{ artifact: Artifact, cost_usd: number, duration_ms: number }`    | 30 RPM     |
 
 ## Usage Examples
 
 ### Example 1: Generate video from text
 
 **Tool call:**
+
 ```json
 {
   "prompt": "A cinematic drone shot flying over a mountain range at sunset, golden hour lighting, 4K quality",
@@ -29,6 +30,7 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -53,6 +55,7 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
 ### Example 2: Image-to-video conversion
 
 **Tool call:**
+
 ```json
 {
   "source_artifact_id": "artifact-image-456",
@@ -62,6 +65,7 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -77,7 +81,7 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
       "source_image": "artifact-image-456"
     }
   },
-  "cost_usd": 0.10,
+  "cost_usd": 0.1,
   "duration_ms": 35000
 }
 ```
@@ -85,6 +89,7 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
 ### Example 3: Extract frames from video
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-video-123",
@@ -94,6 +99,7 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifacts": [
@@ -120,6 +126,7 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
 ### Example 4: Extract audio from video
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-video-123",
@@ -128,6 +135,7 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -149,13 +157,13 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
 
 ## Error Handling
 
-| Error | Cause | Recovery |
-|-------|-------|----------|
-| `PROVIDER_ERROR` | Provider API failure | Retry with backoff, use fallback |
+| Error                      | Cause                                          | Recovery                                  |
+| -------------------------- | ---------------------------------------------- | ----------------------------------------- |
+| `PROVIDER_ERROR`           | Provider API failure                           | Retry with backoff, use fallback          |
 | `VIDEO_GENERATION_TIMEOUT` | Generation exceeded timeout (common for video) | Return polling URL, allow async retrieval |
-| `INVALID_SOURCE_IMAGE` | Source image not found or wrong format | Return error with supported formats |
-| `VIDEO_TOO_LONG` | Requested duration exceeds limits | Return error with maximum duration |
-| `FFMPEG_ERROR` | Local video processing failed | Return error with ffmpeg output |
+| `INVALID_SOURCE_IMAGE`     | Source image not found or wrong format         | Return error with supported formats       |
+| `VIDEO_TOO_LONG`           | Requested duration exceeds limits              | Return error with maximum duration        |
+| `FFMPEG_ERROR`             | Local video processing failed                  | Return error with ffmpeg output           |
 
 ## Security Considerations
 
@@ -166,22 +174,22 @@ Text-to-video and image-to-video generation using providers like Replicate (Klin
 
 ## Performance Characteristics
 
-| Metric | Target |
-|--------|--------|
-| Text-to-video (5s) | 30-90s |
-| Image-to-video (4s) | 20-60s |
-| Extract frames (10 frames) | 2-5s |
-| Extract audio (5min video) | 3-10s |
+| Metric                     | Target |
+| -------------------------- | ------ |
+| Text-to-video (5s)         | 30-90s |
+| Image-to-video (4s)        | 20-60s |
+| Extract frames (10 frames) | 2-5s   |
+| Extract audio (5min video) | 3-10s  |
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `VIDEO_GENERATION_DEFAULT_PROVIDER` | `replicate` | Default video generation provider |
-| `VIDEO_GENERATION_TIMEOUT_MS` | `180000` | Timeout for video generation (3 minutes) |
-| `VIDEO_GENERATION_MAX_DURATION_S` | `10` | Maximum video duration |
-| `VIDEO_GENERATION_DEFAULT_FPS` | `24` | Default frames per second |
-| `VIDEO_EXTRACTION_DEFAULT_INTERVAL_S` | `1` | Default frame extraction interval |
+| Variable                              | Default     | Description                              |
+| ------------------------------------- | ----------- | ---------------------------------------- |
+| `VIDEO_GENERATION_DEFAULT_PROVIDER`   | `replicate` | Default video generation provider        |
+| `VIDEO_GENERATION_TIMEOUT_MS`         | `180000`    | Timeout for video generation (3 minutes) |
+| `VIDEO_GENERATION_MAX_DURATION_S`     | `10`        | Maximum video duration                   |
+| `VIDEO_GENERATION_DEFAULT_FPS`        | `24`        | Default frames per second                |
+| `VIDEO_EXTRACTION_DEFAULT_INTERVAL_S` | `1`         | Default frame extraction interval        |
 
 ## Testing
 
@@ -192,7 +200,7 @@ describe('video-generation', () => {
       prompt: 'A scenic mountain landscape',
       duration_seconds: 3,
       width: 1280,
-      height: 720
+      height: 720,
     });
 
     expect(result.artifact.type).toBe('video');
@@ -206,7 +214,7 @@ describe('video-generation', () => {
     const result = await imageToVideo({
       source_artifact_id: imageArtifact.id,
       motion_prompt: 'Slow zoom',
-      duration_seconds: 3
+      duration_seconds: 3,
     });
 
     expect(result.artifact.type).toBe('video');
@@ -219,7 +227,7 @@ describe('video-generation', () => {
     const result = await extractFrames({
       artifact_id: videoArtifact.id,
       interval_seconds: 2,
-      max_frames: 5
+      max_frames: 5,
     });
 
     expect(result.artifacts).toHaveLength(5);
@@ -232,7 +240,7 @@ describe('video-generation', () => {
 
     const result = await extractAudio({
       artifact_id: videoArtifact.id,
-      output_format: 'mp3'
+      output_format: 'mp3',
     });
 
     expect(result.artifact.type).toBe('audio');
@@ -242,7 +250,7 @@ describe('video-generation', () => {
   it('should handle long video generation with polling', async () => {
     const result = await generateVideoAsync({
       prompt: 'Epic cinematic scene',
-      duration_seconds: 10
+      duration_seconds: 10,
     });
 
     // Should return immediately with a job ID
@@ -254,3 +262,4 @@ describe('video-generation', () => {
     expect(['processing', 'completed', 'failed']).toContain(status.status);
   });
 });
+```

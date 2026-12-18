@@ -5,6 +5,7 @@ export type {
   SubtitleConfig,
   SubtitleFormat,
   SubtitleOutput,
+  SubtitleProvider,
   SubtitleSegment,
 } from './subtitle.js';
 export { createSubtitlePipeline, SubtitlePipeline } from './subtitle.js';

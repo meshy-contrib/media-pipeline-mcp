@@ -2,19 +2,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OllamaConfig } from '../ollama-provider.js';
 import { OllamaProvider } from '../ollama-provider.js';
 
-type OllamaProviderForTest = {
-  baseUrl: string;
-  defaultModel: string;
-  timeoutMs: number;
-};
+class TestOllamaProvider extends OllamaProvider {
+  get configuredBaseUrl(): string {
+    return this.baseUrl;
+  }
+
+  get configuredDefaultModel(): string {
+    return this.defaultModel;
+  }
+
+  get configuredTimeoutMs(): number {
+    return this.timeoutMs;
+  }
+}
 
 describe('OllamaProvider', () => {
-  let provider: OllamaProvider;
+  let provider: TestOllamaProvider;
 
   const mockProviderInput = { operation: '', params: {}, config: {} };
 
   beforeEach(() => {
-    provider = new OllamaProvider();
+    provider = new TestOllamaProvider();
   });
 
   describe('basic properties', () => {
@@ -33,9 +41,9 @@ describe('OllamaProvider', () => {
     });
 
     it('should set default config values', () => {
-      expect((provider as unknown as OllamaProviderForTest).baseUrl).toBe('http://localhost:11434');
-      expect((provider as unknown as OllamaProviderForTest).defaultModel).toBe('llama3.2');
-      expect((provider as unknown as OllamaProviderForTest).timeoutMs).toBe(120_000);
+      expect(provider.configuredBaseUrl).toBe('http://localhost:11434');
+      expect(provider.configuredDefaultModel).toBe('llama3.2');
+      expect(provider.configuredTimeoutMs).toBe(120_000);
     });
 
     it('should accept custom config', () => {
@@ -46,10 +54,10 @@ describe('OllamaProvider', () => {
         autoPull: true,
         headers: { 'X-Custom': 'value' },
       };
-      const custom = new OllamaProvider(config);
-      expect((custom as unknown as OllamaProviderForTest).baseUrl).toBe('http://custom:11434');
-      expect((custom as unknown as OllamaProviderForTest).defaultModel).toBe('mistral');
-      expect((custom as unknown as OllamaProviderForTest).timeoutMs).toBe(30_000);
+      const custom = new TestOllamaProvider(config);
+      expect(custom.configuredBaseUrl).toBe('http://custom:11434');
+      expect(custom.configuredDefaultModel).toBe('mistral');
+      expect(custom.configuredTimeoutMs).toBe(30_000);
     });
   });
 
@@ -63,11 +71,7 @@ describe('OllamaProvider', () => {
 
   describe('healthCheck', () => {
     it('should return health status when ollama is reachable', async () => {
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        statusText: 'OK',
-      } as Response);
+      global.fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
 
       const result = await provider.healthCheck();
       expect(result.healthy).toBe(true);
@@ -75,7 +79,7 @@ describe('OllamaProvider', () => {
     });
 
     it('should return unhealthy on network error', async () => {
-      global.fetch = vi.fn().mockRejectedValue(new Error('Connection refused'));
+      global.fetch = vi.fn<typeof fetch>().mockRejectedValue(new Error('Connection refused'));
 
       const result = await provider.healthCheck();
       expect(result.healthy).toBe(false);
@@ -85,7 +89,7 @@ describe('OllamaProvider', () => {
 
   describe('execute', () => {
     beforeEach(() => {
-      global.fetch = vi.fn();
+      global.fetch = vi.fn<typeof fetch>();
     });
 
     it('should throw for unsupported operations', async () => {
@@ -99,16 +103,15 @@ describe('OllamaProvider', () => {
     });
 
     it('should execute text.complete', async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      vi.mocked(global.fetch).mockResolvedValueOnce(
+        Response.json({
           model: 'llama3.2',
           response: 'Hello! How can I help you?',
           done: true,
           total_duration: 1000000,
           eval_duration: 500000,
         }),
-      });
+      );
 
       const result = await provider.execute({
         operation: 'text.complete',
@@ -123,12 +126,9 @@ describe('OllamaProvider', () => {
     });
 
     it('should execute embedding.generate', async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          embedding: [0.1, 0.2, 0.3, 0.4, 0.5],
-        }),
-      });
+      vi.mocked(global.fetch).mockResolvedValueOnce(
+        Response.json({ embedding: [0.1, 0.2, 0.3, 0.4, 0.5] }),
+      );
 
       const result = await provider.execute({
         operation: 'embedding.generate',
@@ -142,15 +142,14 @@ describe('OllamaProvider', () => {
     });
 
     it('should execute image.describe', async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      vi.mocked(global.fetch).mockResolvedValueOnce(
+        Response.json({
           model: 'llama3.2-vision',
           response: 'An image of a cat sitting on a couch.',
           done: true,
           total_duration: 2000000,
         }),
-      });
+      );
 
       const result = await provider.execute({
         operation: 'image.describe',
@@ -167,10 +166,9 @@ describe('OllamaProvider', () => {
     });
 
     it('should propagate ollama errors', async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-        ok: false,
-        text: async () => 'model not found',
-      });
+      vi.mocked(global.fetch).mockResolvedValueOnce(
+        new Response('model not found', { status: 404 }),
+      );
 
       await expect(
         provider.execute({
@@ -193,22 +191,19 @@ describe('index exports', () => {
 
 describe('OllamaProvider — F10 autoPull', () => {
   beforeEach(() => {
-    global.fetch = vi.fn();
+    global.fetch = vi.fn<typeof fetch>();
   });
 
   it('pulls the model before first use when autoPull=true and model is absent', async () => {
     const provider = new OllamaProvider({ autoPull: true });
-    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+    const fetchMock = vi.mocked(global.fetch);
     fetchMock
       // 1) /api/tags response — model absent
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ models: [] }) })
+      .mockResolvedValueOnce(Response.json({ models: [] }))
       // 2) /api/pull response — success
-      .mockResolvedValueOnce({ ok: true, text: async () => 'pulled' })
+      .mockResolvedValueOnce(new Response('pulled', { status: 200 }))
       // 3) /api/generate response — completion
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ model: 'llama3.2', response: 'ok', done: true }),
-      });
+      .mockResolvedValueOnce(Response.json({ model: 'llama3.2', response: 'ok', done: true }));
 
     await provider.execute({
       operation: 'text.complete',
@@ -219,20 +214,17 @@ describe('OllamaProvider — F10 autoPull', () => {
     // Validate the pull URL was hit.
     const pullCall = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/api/pull'));
     expect(pullCall).toBeDefined();
-    expect(JSON.parse(String((pullCall![1] as { body: string }).body))).toMatchObject({
+    expect(JSON.parse(String(pullCall?.[1]?.body))).toMatchObject({
       name: 'llama3.2',
     });
   });
 
   it('skips the pull when the model is already present', async () => {
     const provider = new OllamaProvider({ autoPull: true });
-    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+    const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ models: [{ name: 'llama3.2' }] }) })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ model: 'llama3.2', response: 'ok', done: true }),
-      });
+      .mockResolvedValueOnce(Response.json({ models: [{ name: 'llama3.2' }] }))
+      .mockResolvedValueOnce(Response.json({ model: 'llama3.2', response: 'ok', done: true }));
 
     await provider.execute({
       operation: 'text.complete',
@@ -246,11 +238,10 @@ describe('OllamaProvider — F10 autoPull', () => {
 
   it('does not pull when autoPull is false (default)', async () => {
     const provider = new OllamaProvider();
-    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ model: 'llama3.2', response: 'ok', done: true }),
-    });
+    const fetchMock = vi.mocked(global.fetch);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ model: 'llama3.2', response: 'ok', done: true }),
+    );
 
     await provider.execute({
       operation: 'text.complete',
@@ -265,10 +256,10 @@ describe('OllamaProvider — F10 autoPull', () => {
 
   it('throws when /api/pull fails', async () => {
     const provider = new OllamaProvider({ autoPull: true });
-    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+    const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ models: [] }) })
-      .mockResolvedValueOnce({ ok: false, status: 500, text: async () => 'server error' });
+      .mockResolvedValueOnce(Response.json({ models: [] }))
+      .mockResolvedValueOnce(new Response('server error', { status: 500 }));
 
     await expect(
       provider.execute({

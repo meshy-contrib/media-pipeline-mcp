@@ -6,12 +6,12 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 
 ## MCP Tools
 
-| Tool | Input Schema | Output | Rate Limit |
-|------|-------------|--------|------------|
-| `media.pipeline.define` | `{ pipeline: PipelineDefinition }` | `{ valid: boolean, estimated_cost_usd: number, estimated_duration_ms: number, errors: string[] }` | 60 RPM |
-| `media.pipeline.run` | `{ pipeline: PipelineDefinition \| string, wait?: boolean }` | `{ pipeline_id: string, status: 'running' \| 'completed' \| 'failed' \| 'gated', artifacts: Artifact[], cost_usd: number, duration_ms: number }` | 30 RPM |
-| `media.pipeline.status` | `{ pipeline_id: string }` | `{ pipeline_id: string, status: PipelineStatus, current_step?: string, completed_steps: string[], artifacts: Artifact[], cost_usd: number }` | 120 RPM |
-| `media.pipeline.resume` | `{ pipeline_id: string, action: 'retry' \| 'skip' \| 'abort' }` | `{ pipeline_id: string, status: PipelineStatus, resumed_from_step?: string }` | 30 RPM |
+| Tool                    | Input Schema                                                    | Output                                                                                                                                           | Rate Limit |
+| ----------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| `media.pipeline.define` | `{ pipeline: PipelineDefinition }`                              | `{ valid: boolean, estimated_cost_usd: number, estimated_duration_ms: number, errors: string[] }`                                                | 60 RPM     |
+| `media.pipeline.run`    | `{ pipeline: PipelineDefinition \| string, wait?: boolean }`    | `{ pipeline_id: string, status: 'running' \| 'completed' \| 'failed' \| 'gated', artifacts: Artifact[], cost_usd: number, duration_ms: number }` | 30 RPM     |
+| `media.pipeline.status` | `{ pipeline_id: string }`                                       | `{ pipeline_id: string, status: PipelineStatus, current_step?: string, completed_steps: string[], artifacts: Artifact[], cost_usd: number }`     | 120 RPM    |
+| `media.pipeline.resume` | `{ pipeline_id: string, action: 'retry' \| 'skip' \| 'abort' }` | `{ pipeline_id: string, status: PipelineStatus, resumed_from_step?: string }`                                                                    | 30 RPM     |
 
 ## Usage Examples
 
@@ -20,6 +20,7 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 **User intent:** Validate a pipeline definition before execution
 
 **Tool call:**
+
 ```json
 {
   "pipeline": {
@@ -43,6 +44,7 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 ```
 
 **Expected response:**
+
 ```json
 {
   "valid": true,
@@ -57,6 +59,7 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 **User intent:** Run a complete media pipeline
 
 **Tool call:**
+
 ```json
 {
   "pipeline": {
@@ -81,6 +84,7 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 ```
 
 **Expected response:**
+
 ```json
 {
   "pipeline_id": "social-media-post",
@@ -105,6 +109,7 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 **User intent:** Monitor a long-running pipeline
 
 **Tool call:**
+
 ```json
 {
   "pipeline_id": "video-render-456"
@@ -112,6 +117,7 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 ```
 
 **Expected response (in progress):**
+
 ```json
 {
   "pipeline_id": "video-render-456",
@@ -135,6 +141,7 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 **User intent:** Retry a pipeline that failed a quality gate
 
 **Tool call:**
+
 ```json
 {
   "pipeline_id": "product-photo-789",
@@ -143,6 +150,7 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 ```
 
 **Expected response:**
+
 ```json
 {
   "pipeline_id": "product-photo-789",
@@ -155,15 +163,15 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 
 ### Known failure modes
 
-| Error | Cause | Recovery |
-|-------|-------|----------|
-| `INVALID_PIPELINE` | Pipeline definition fails validation | Return detailed errors, do not execute |
-| `CIRCULAR_REFERENCE` | Step references create a cycle | Return error with cycle details |
-| `PROVIDER_UNAVAILABLE` | Required provider is down | Fail pipeline or use fallback if configured |
-| `QUALITY_GATE_FAILED` | Quality gate evaluation returned fail | Retry (if configured) or halt with "gated" status |
-| `STEP_TIMEOUT` | Step exceeds configured timeout | Fail step, mark pipeline as failed |
-| `ARTIFACT_NOT_FOUND` | Referenced artifact doesn't exist | Fail step with actionable error |
-| `COST_BUDGET_EXCEEDED` | Pipeline would exceed budget | Halt before execution, return cost error |
+| Error                  | Cause                                 | Recovery                                          |
+| ---------------------- | ------------------------------------- | ------------------------------------------------- |
+| `INVALID_PIPELINE`     | Pipeline definition fails validation  | Return detailed errors, do not execute            |
+| `CIRCULAR_REFERENCE`   | Step references create a cycle        | Return error with cycle details                   |
+| `PROVIDER_UNAVAILABLE` | Required provider is down             | Fail pipeline or use fallback if configured       |
+| `QUALITY_GATE_FAILED`  | Quality gate evaluation returned fail | Retry (if configured) or halt with "gated" status |
+| `STEP_TIMEOUT`         | Step exceeds configured timeout       | Fail step, mark pipeline as failed                |
+| `ARTIFACT_NOT_FOUND`   | Referenced artifact doesn't exist     | Fail step with actionable error                   |
+| `COST_BUDGET_EXCEEDED` | Pipeline would exceed budget          | Halt before execution, return cost error          |
 
 ### Recovery strategies
 
@@ -198,6 +206,7 @@ Execute pipeline definitions with artifact passing between steps — the core sk
 ### Audit logging
 
 Log these events for compliance:
+
 - Pipeline execution start/end
 - Quality gate results
 - Cost accumulation
@@ -211,30 +220,30 @@ Log these events for compliance:
 
 ## Performance Characteristics
 
-| Metric | Target | Measurement |
-|--------|--------|-------------|
-| Pipeline validation latency | < 100ms | Schema validation + graph analysis |
-| Step execution latency | Provider-dependent | Varies by operation |
-| Artifact passing overhead | < 10ms | In-memory registry lookup |
-| Quality gate evaluation | < 5s | LLM-judge includes API call |
-| Concurrent pipelines | 100+ | Per-instance capacity |
+| Metric                      | Target             | Measurement                        |
+| --------------------------- | ------------------ | ---------------------------------- |
+| Pipeline validation latency | < 100ms            | Schema validation + graph analysis |
+| Step execution latency      | Provider-dependent | Varies by operation                |
+| Artifact passing overhead   | < 10ms             | In-memory registry lookup          |
+| Quality gate evaluation     | < 5s               | LLM-judge includes API call        |
+| Concurrent pipelines        | 100+               | Per-instance capacity              |
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `PIPELINE_TIMEOUT_MS` | `300000` | Default pipeline timeout (5 minutes) |
-| `STEP_TIMEOUT_MS` | `60000` | Default step timeout (60 seconds) |
-| `MAX_PIPELINE_STEPS` | `50` | Maximum steps per pipeline |
-| `QUALITY_GATE_TIMEOUT_MS` | `30000` | Timeout for LLM-judge evaluation |
-| `COST_BUDGET_DAILY` | `100` | Daily cost budget in USD |
-| `COST_BUDGET_MONTHLY` | `2000` | Monthly cost budget in USD |
+| Variable                  | Default  | Description                          |
+| ------------------------- | -------- | ------------------------------------ |
+| `PIPELINE_TIMEOUT_MS`     | `300000` | Default pipeline timeout (5 minutes) |
+| `STEP_TIMEOUT_MS`         | `60000`  | Default step timeout (60 seconds)    |
+| `MAX_PIPELINE_STEPS`      | `50`     | Maximum steps per pipeline           |
+| `QUALITY_GATE_TIMEOUT_MS` | `30000`  | Timeout for LLM-judge evaluation     |
+| `COST_BUDGET_DAILY`       | `100`    | Daily cost budget in USD             |
+| `COST_BUDGET_MONTHLY`     | `2000`   | Monthly cost budget in USD           |
 
 ## Testing
 
 ### Unit tests
 
-```typescript
+````typescript
 describe('pipeline-execution', () => {
   it('should execute 3-step pipeline successfully', async () => {
     const pipeline = {
@@ -420,3 +429,4 @@ describe('MCP pipeline execution', () => {
     expect(result.result.estimated_cost_usd).toBeDefined();
   });
 });
+````

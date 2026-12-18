@@ -1,6 +1,12 @@
 import { createReadStream, createWriteStream, promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { ArtifactMeta, ArtifactStore, LocalStorageConfig, StorageResult } from './types.js';
+import type {
+  ArtifactData,
+  ArtifactMeta,
+  ArtifactStore,
+  LocalStorageConfig,
+  StorageResult,
+} from './types.js';
 
 export class LocalStorage implements ArtifactStore {
   private basePath: string;
@@ -58,7 +64,7 @@ export class LocalStorage implements ArtifactStore {
     return join(this.basePath, id);
   }
 
-  async put(id: string, data: Buffer | NodeJS.ReadableStream, meta: ArtifactMeta): Promise<string> {
+  async put(id: string, data: ArtifactData, meta: ArtifactMeta): Promise<string> {
     const filePath = this.getFilePath(id);
     const extension = this.getExtension(meta.mimeType);
 

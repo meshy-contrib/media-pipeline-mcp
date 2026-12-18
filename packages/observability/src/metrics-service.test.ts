@@ -92,8 +92,7 @@ describe('MetricsService', () => {
 
   it('should handle shutdown when meterProvider is undefined', async () => {
     const metrics2 = new MetricsService(baseConfig);
-    // @ts-expect-error - accessing private for test
-    delete metrics2.meterProvider;
+    Reflect.deleteProperty(metrics2, 'meterProvider');
     await expect(metrics2.shutdown()).resolves.toBeUndefined();
   });
 });

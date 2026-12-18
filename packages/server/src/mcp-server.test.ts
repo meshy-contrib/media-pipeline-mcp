@@ -1,5 +1,5 @@
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { ServerConfig } from './config.js';
 import { MCPServer } from './mcp-server.js';
 
@@ -7,6 +7,17 @@ const listenMock = vi.fn((_: number, __: string, cb?: () => void) => cb?.());
 const onMock = vi.fn();
 const closeMock = vi.fn((cb?: (err?: Error) => void) => cb?.());
 const setRequestHandlerMock = vi.fn();
+
+interface RateLimitRequest {
+  headers: Record<string, string | undefined>;
+  socket: { remoteAddress: string };
+}
+
+interface RateLimitResponse {
+  setHeader: Mock<(name: string, value: string | number | readonly string[]) => void>;
+  writeHead: Mock<(statusCode: number, headers?: Record<string, string>) => void>;
+  end: Mock<(body?: string) => void>;
+}
 
 vi.mock('@modelcontextprotocol/sdk/server/index.js', () => {
   return {
@@ -64,7 +75,7 @@ describe('MCPServer', () => {
 
   const config: ServerConfig = {
     port: 18080,
-    host: '0.0.0.0',
+    host: '127.0.0.1',
     logLevel: 'info',
     storage: {
       type: 'local',
@@ -156,32 +167,17 @@ describe('MCPServer', () => {
       });
 
       const checkLimitSpy = vi.spyOn(limitedServer.getRateLimiter()!, 'checkLimit');
-      const req = {
+      const req: RateLimitRequest = {
         headers: { 'x-client-id': 'client-1' },
         socket: { remoteAddress: '127.0.0.1' },
-      } as unknown as {
-        headers: Record<string, string | undefined>;
-        socket: { remoteAddress: string };
       };
-      const res = {
+      const res: RateLimitResponse = {
         setHeader: vi.fn(),
         writeHead: vi.fn(),
         end: vi.fn(),
-      } as unknown as {
-        setHeader: ReturnType<typeof vi.fn>;
-        writeHead: ReturnType<typeof vi.fn>;
-        end: ReturnType<typeof vi.fn>;
       };
 
-      (
-        limitedServer as unknown as {
-          applyRateLimit(
-            req: unknown,
-            res: unknown,
-            body: { method: string; params: { name: string } },
-          ): void;
-        }
-      ).applyRateLimit(req, res, {
+      limitedServer['applyRateLimit'](req, res, {
         method: 'tools/call',
         params: { name: 'image.generate' },
       });

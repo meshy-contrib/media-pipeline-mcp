@@ -1,8 +1,12 @@
 import { Readable } from 'node:stream';
-import type { MediaProvider } from '@reaatech/media-pipeline-mcp-provider-core';
-import type { ArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BurnInOptions, SubtitleFormat, SubtitleSegment } from '../subtitle.js';
+import type {
+  BurnInOptions,
+  SubtitleFormat,
+  SubtitleProvider,
+  SubtitleSegment,
+  SubtitleStorage,
+} from '../subtitle.js';
 import { createSubtitlePipeline, SubtitlePipeline } from '../subtitle.js';
 
 const mockSpawn = vi.hoisted(() => vi.fn());
@@ -23,7 +27,7 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
-type PipelineProxy = {
+type PipelineProxy = Pick<SubtitlePipeline, 'generate'> & {
   encodeSRT: (segments: SubtitleSegment[]) => string;
   encodeVTT: (segments: SubtitleSegment[]) => string;
   encodeASS: (segments: SubtitleSegment[]) => string;
@@ -45,7 +49,7 @@ type PipelineProxy = {
     segments: SubtitleSegment[],
     targetLanguage: string,
   ) => Promise<SubtitleSegment[]>;
-  getProvider: (operation: string, preferred?: string) => unknown;
+  getProvider: (operation: string, preferred?: string) => SubtitleProvider;
   mimeTypeForFormat: (format: SubtitleFormat) => string;
   streamToBuffer: (stream: NodeJS.ReadableStream) => Promise<Buffer>;
   parseFromFormat: (content: string, format: SubtitleFormat) => SubtitleSegment[];
@@ -54,16 +58,44 @@ type PipelineProxy = {
   burnSubtitles: (inputPath: string, assPath: string, outputPath: string) => Promise<void>;
 };
 
-function createPipeline(providers?: ReadonlyMap<string, unknown>): SubtitlePipeline {
-  const p = new SubtitlePipeline(
-    (providers ?? new Map()) as unknown as Map<string, MediaProvider>,
-    {} as unknown as ArtifactStore,
-  );
-  return p;
+function makeUnusedStorage(): SubtitleStorage {
+  return {
+    get: () => Promise.reject(new Error('Storage is not configured for this test')),
+    put: () => Promise.reject(new Error('Storage is not configured for this test')),
+  };
+}
+
+function createPipeline(
+  providers: ReadonlyMap<string, SubtitleProvider> = new Map(),
+): SubtitlePipeline {
+  return new SubtitlePipeline(providers, makeUnusedStorage());
 }
 
 function proxy(pipeline: SubtitlePipeline): PipelineProxy {
-  return pipeline as unknown as PipelineProxy;
+  return {
+    generate: pipeline.generate.bind(pipeline),
+    encodeSRT: pipeline['encodeSRT'].bind(pipeline),
+    encodeVTT: pipeline['encodeVTT'].bind(pipeline),
+    encodeASS: pipeline['encodeASS'].bind(pipeline),
+    encode: pipeline['encode'].bind(pipeline),
+    formatSrtTime: pipeline['formatSrtTime'].bind(pipeline),
+    formatVttTime: pipeline['formatVttTime'].bind(pipeline),
+    formatAssTime: pipeline['formatAssTime'].bind(pipeline),
+    wrapText: pipeline['wrapText'].bind(pipeline),
+    postProcessSegments: pipeline['postProcessSegments'].bind(pipeline),
+    parseSttSegments: pipeline['parseSttSegments'].bind(pipeline),
+    parseSRT: pipeline['parseSRT'].bind(pipeline),
+    parseVTT: pipeline['parseVTT'].bind(pipeline),
+    convertToAss: pipeline['convertToAss'].bind(pipeline),
+    translateSegments: pipeline['translateSegments'].bind(pipeline),
+    getProvider: pipeline['getProvider'].bind(pipeline),
+    mimeTypeForFormat: pipeline['mimeTypeForFormat'].bind(pipeline),
+    streamToBuffer: pipeline['streamToBuffer'].bind(pipeline),
+    parseFromFormat: pipeline['parseFromFormat'].bind(pipeline),
+    ensureFfmpeg: pipeline['ensureFfmpeg'].bind(pipeline),
+    extractAudio: pipeline['extractAudio'].bind(pipeline),
+    burnSubtitles: pipeline['burnSubtitles'].bind(pipeline),
+  };
 }
 
 const sampleSegments: SubtitleSegment[] = [
@@ -79,7 +111,7 @@ const diarizedSegments: SubtitleSegment[] = [
 describe('SubtitlePipeline', () => {
   describe('factory', () => {
     it('should create pipeline via factory function', () => {
-      const pipeline = createSubtitlePipeline(new Map(), {} as unknown as ArtifactStore);
+      const pipeline = createSubtitlePipeline(new Map(), makeUnusedStorage());
       expect(pipeline).toBeDefined();
       expect(typeof pipeline.generate).toBe('function');
     });
@@ -87,8 +119,8 @@ describe('SubtitlePipeline', () => {
 
   describe('getProvider', () => {
     it('should return preferred provider if it supports the operation', () => {
-      const providerA = { name: 'a', supportedOperations: ['audio.stt'] };
-      const providerB = { name: 'b', supportedOperations: ['audio.stt'] };
+      const providerA = { name: 'a', supportedOperations: ['audio.stt'], execute: vi.fn() };
+      const providerB = { name: 'b', supportedOperations: ['audio.stt'], execute: vi.fn() };
       const providers = new Map([
         ['a', providerA],
         ['b', providerB],
@@ -99,8 +131,8 @@ describe('SubtitlePipeline', () => {
     });
 
     it('should fall back to any provider if preferred does not support operation', () => {
-      const providerA = { name: 'a', supportedOperations: ['other.op'] };
-      const providerB = { name: 'b', supportedOperations: ['audio.stt'] };
+      const providerA = { name: 'a', supportedOperations: ['other.op'], execute: vi.fn() };
+      const providerB = { name: 'b', supportedOperations: ['audio.stt'], execute: vi.fn() };
       const providers = new Map([
         ['a', providerA],
         ['b', providerB],
@@ -111,7 +143,7 @@ describe('SubtitlePipeline', () => {
     });
 
     it('should throw if no provider supports the operation', () => {
-      const providerA = { name: 'a', supportedOperations: ['other.op'] };
+      const providerA = { name: 'a', supportedOperations: ['other.op'], execute: vi.fn() };
       const providers = new Map([['a', providerA]]);
       const pipeline = createPipeline(providers);
       expect(() => proxy(pipeline).getProvider('audio.stt')).toThrow(
@@ -477,6 +509,7 @@ describe('SubtitlePipeline', () => {
         execute: vi.fn().mockResolvedValue({
           data: Buffer.from('Hola mundo\n---\nEsto es una prueba'),
           mimeType: 'text/plain',
+          metadata: {},
           costUsd: 0.001,
         }),
       };
@@ -506,6 +539,7 @@ describe('SubtitlePipeline', () => {
         execute: vi.fn().mockResolvedValue({
           data: Buffer.from('Only one line'),
           mimeType: 'text/plain',
+          metadata: {},
           costUsd: 0.001,
         }),
       };
@@ -524,17 +558,17 @@ describe('SubtitlePipeline', () => {
   describe('mimeTypeForFormat', () => {
     it('should return text/plain for srt', () => {
       const p = proxy(createPipeline());
-      expect((p as unknown as PipelineProxy).mimeTypeForFormat('srt')).toBe('text/plain');
+      expect(p.mimeTypeForFormat('srt')).toBe('text/plain');
     });
 
     it('should return text/vtt for vtt', () => {
       const p = proxy(createPipeline());
-      expect((p as unknown as PipelineProxy).mimeTypeForFormat('vtt')).toBe('text/vtt');
+      expect(p.mimeTypeForFormat('vtt')).toBe('text/vtt');
     });
 
     it('should return text/plain for ass', () => {
       const p = proxy(createPipeline());
-      expect((p as unknown as PipelineProxy).mimeTypeForFormat('ass')).toBe('text/plain');
+      expect(p.mimeTypeForFormat('ass')).toBe('text/plain');
     });
   });
 
@@ -542,7 +576,7 @@ describe('SubtitlePipeline', () => {
     it('should convert readable stream to buffer', async () => {
       const p = proxy(createPipeline());
       const stream = Readable.from(Buffer.from('test data'));
-      const result = await (p as unknown as PipelineProxy).streamToBuffer(stream);
+      const result = await p.streamToBuffer(stream);
       expect(result.toString()).toBe('test data');
     });
 
@@ -553,16 +587,14 @@ describe('SubtitlePipeline', () => {
           this.destroy(new Error('stream error'));
         },
       });
-      await expect((p as unknown as PipelineProxy).streamToBuffer(stream)).rejects.toThrow(
-        'stream error',
-      );
+      await expect(p.streamToBuffer(stream)).rejects.toThrow('stream error');
     });
   });
 
   describe('parseFromFormat', () => {
     it('should return empty array for unknown format', () => {
       const p = proxy(createPipeline());
-      const result = (p as unknown as PipelineProxy).parseFromFormat('content', 'ass');
+      const result = p.parseFromFormat('content', 'ass');
       expect(result).toEqual([]);
     });
   });
@@ -609,19 +641,19 @@ describe('ensureFfmpeg', () => {
   it('should resolve when ffmpeg is found', async () => {
     mockSpawn.mockReturnValue(makeMockFfmpegProcess());
     const p = proxy(createPipeline());
-    await expect((p as unknown as PipelineProxy).ensureFfmpeg()).resolves.toBeUndefined();
+    await expect(p.ensureFfmpeg()).resolves.toBeUndefined();
   });
 
   it('should reject when ffmpeg not found', async () => {
     mockSpawn.mockReturnValue(makeFailingFfmpegProcess(1));
     const p = proxy(createPipeline());
-    await expect((p as unknown as PipelineProxy).ensureFfmpeg()).rejects.toThrow();
+    await expect(p.ensureFfmpeg()).rejects.toThrow();
   });
 
   it('should reject on spawn error', async () => {
     mockSpawn.mockReturnValue(makeErrorFfmpegProcess('spawn failed'));
     const p = proxy(createPipeline());
-    await expect((p as unknown as PipelineProxy).ensureFfmpeg()).rejects.toThrow();
+    await expect(p.ensureFfmpeg()).rejects.toThrow();
   });
 });
 
@@ -633,9 +665,7 @@ describe('extractAudio', () => {
   it('should extract audio successfully', async () => {
     mockSpawn.mockReturnValue(makeMockFfmpegProcess());
     const p = proxy(createPipeline());
-    await expect(
-      (p as unknown as PipelineProxy).extractAudio('input.mp4', 'output.aac'),
-    ).resolves.toBeUndefined();
+    await expect(p.extractAudio('input.mp4', 'output.aac')).resolves.toBeUndefined();
   });
 
   it('should reject on ffmpeg failure', async () => {
@@ -643,9 +673,9 @@ describe('extractAudio', () => {
       .mockReturnValueOnce(makeMockFfmpegProcess())
       .mockReturnValueOnce(makeFailingFfmpegProcess(1));
     const p = proxy(createPipeline());
-    await expect(
-      (p as unknown as PipelineProxy).extractAudio('input.mp4', 'output.aac'),
-    ).rejects.toThrow('ffmpeg audio extraction failed with code 1');
+    await expect(p.extractAudio('input.mp4', 'output.aac')).rejects.toThrow(
+      'ffmpeg audio extraction failed with code 1',
+    );
   });
 
   it('should reject on spawn error', async () => {
@@ -653,9 +683,7 @@ describe('extractAudio', () => {
       .mockReturnValueOnce(makeMockFfmpegProcess())
       .mockReturnValueOnce(makeErrorFfmpegProcess('spawn error'));
     const p = proxy(createPipeline());
-    await expect(
-      (p as unknown as PipelineProxy).extractAudio('input.mp4', 'output.aac'),
-    ).rejects.toThrow('spawn error');
+    await expect(p.extractAudio('input.mp4', 'output.aac')).rejects.toThrow('spawn error');
   });
 });
 
@@ -667,9 +695,7 @@ describe('burnSubtitles', () => {
   it('should burn subtitles successfully', async () => {
     mockSpawn.mockReturnValue(makeMockFfmpegProcess());
     const p = proxy(createPipeline());
-    await expect(
-      (p as unknown as PipelineProxy).burnSubtitles('input.mp4', 'subs.ass', 'output.mp4'),
-    ).resolves.toBeUndefined();
+    await expect(p.burnSubtitles('input.mp4', 'subs.ass', 'output.mp4')).resolves.toBeUndefined();
   });
 
   it('should reject on ffmpeg failure', async () => {
@@ -677,9 +703,9 @@ describe('burnSubtitles', () => {
       .mockReturnValueOnce(makeMockFfmpegProcess())
       .mockReturnValueOnce(makeFailingFfmpegProcess(1));
     const p = proxy(createPipeline());
-    await expect(
-      (p as unknown as PipelineProxy).burnSubtitles('input.mp4', 'subs.ass', 'output.mp4'),
-    ).rejects.toThrow('ffmpeg subtitle burn failed with code 1');
+    await expect(p.burnSubtitles('input.mp4', 'subs.ass', 'output.mp4')).rejects.toThrow(
+      'ffmpeg subtitle burn failed with code 1',
+    );
   });
 
   it('should reject on spawn error', async () => {
@@ -687,9 +713,9 @@ describe('burnSubtitles', () => {
       .mockReturnValueOnce(makeMockFfmpegProcess())
       .mockReturnValueOnce(makeErrorFfmpegProcess('spawn error'));
     const p = proxy(createPipeline());
-    await expect(
-      (p as unknown as PipelineProxy).burnSubtitles('input.mp4', 'subs.ass', 'output.mp4'),
-    ).rejects.toThrow('spawn error');
+    await expect(p.burnSubtitles('input.mp4', 'subs.ass', 'output.mp4')).rejects.toThrow(
+      'spawn error',
+    );
   });
 });
 
@@ -724,6 +750,7 @@ describe('generate', () => {
       execute: vi.fn().mockResolvedValue({
         data: Buffer.from(JSON.stringify(data)),
         mimeType: 'application/json',
+        metadata: {},
         costUsd: 0.01,
       }),
     };
@@ -743,10 +770,7 @@ describe('generate', () => {
     const storage = makeMockStorage();
     const sttProvider = makeMockSttProvider({ text: 'Hello world' });
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', format: 'srt' });
 
@@ -762,10 +786,7 @@ describe('generate', () => {
     const storage = makeMockStorage();
     const sttProvider = makeMockSttProvider({ text: 'VTT test' });
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', format: 'vtt' });
 
@@ -778,10 +799,7 @@ describe('generate', () => {
     const storage = makeMockStorage();
     const sttProvider = makeMockSttProvider({ text: 'ASS test' });
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', format: 'ass' });
 
@@ -793,10 +811,7 @@ describe('generate', () => {
     const storage = makeMockStorage();
     const sttProvider = makeMockSttProvider({ text: 'Bonjour' });
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', language: 'fr', format: 'srt' });
 
@@ -815,10 +830,7 @@ describe('generate', () => {
       ['custom-stt', sttProvider],
       ['fallback', fallbackProvider],
     ]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({
       artifactId: 'v1',
@@ -836,7 +848,7 @@ describe('generate', () => {
     const provider = {
       name: 'mock-all',
       supportedOperations: ['audio.stt', 'text.complete'],
-      execute: vi.fn((input: Record<string, unknown>) => {
+      execute: vi.fn(async (input: Parameters<SubtitleProvider['execute']>[0]) => {
         if (input.operation === 'audio.stt') {
           return {
             data: Buffer.from(
@@ -845,21 +857,20 @@ describe('generate', () => {
               }),
             ),
             mimeType: 'application/json',
+            metadata: {},
             costUsd: 0.01,
           };
         }
         return {
           data: Buffer.from('Hola mundo'),
           mimeType: 'text/plain',
+          metadata: {},
           costUsd: 0.001,
         };
       }),
     };
     const providers = new Map([['mock-all', provider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', translateTo: 'es', format: 'srt' });
 
@@ -870,10 +881,7 @@ describe('generate', () => {
     const storage = makeMockStorage();
     const sttProvider = makeMockSttProvider({ text: 'Hello' });
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({
       artifactId: 'v1',
@@ -889,10 +897,7 @@ describe('generate', () => {
     const storage = makeMockStorage();
     const sttProvider = makeMockSttProvider({ text: 'Burned text' });
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({
       artifactId: 'v1',
@@ -908,10 +913,7 @@ describe('generate', () => {
     const storage = makeMockStorage();
     const sttProvider = makeMockSttProvider({ text: 'Styled burn' });
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({
       artifactId: 'v1',
@@ -946,14 +948,12 @@ describe('generate', () => {
           }),
         ),
         mimeType: 'application/json',
+        metadata: {},
         costUsd: 0.01,
       }),
     };
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', format: 'srt' });
 
@@ -970,14 +970,12 @@ describe('generate', () => {
       execute: vi.fn().mockResolvedValue({
         data: Buffer.from(JSON.stringify({ text: 'Full transcription' })),
         mimeType: 'application/json',
+        metadata: {},
         costUsd: 0.01,
       }),
     };
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', format: 'srt' });
 
@@ -993,14 +991,12 @@ describe('generate', () => {
       execute: vi.fn().mockResolvedValue({
         data: Buffer.from('Plain text fallback'),
         mimeType: 'text/plain',
+        metadata: {},
         costUsd: 0.01,
       }),
     };
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', format: 'srt' });
 
@@ -1012,10 +1008,7 @@ describe('generate', () => {
     const storage = makeMockStorage();
     const sttProvider = makeMockSttProvider({ text: 'Fallback routing' });
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', format: 'srt' });
 
@@ -1025,10 +1018,7 @@ describe('generate', () => {
   it('should throw when no STT provider is available', async () => {
     const storage = makeMockStorage();
     const providers = new Map();
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     await expect(pipeline.generate({ artifactId: 'v1', format: 'srt' })).rejects.toThrow(
       'No provider available for audio.stt',
@@ -1043,14 +1033,12 @@ describe('generate', () => {
       execute: vi.fn().mockResolvedValue({
         data: Buffer.from(JSON.stringify({ segments: [] })),
         mimeType: 'application/json',
+        metadata: {},
         costUsd: 0.01,
       }),
     };
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', format: 'srt' });
 
@@ -1064,10 +1052,7 @@ describe('generate', () => {
     const storage = makeMockStorage();
     const sttProvider = makeMockSttProvider({ text: 'test' });
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     await expect(pipeline.generate({ artifactId: 'v1', format: 'srt' })).rejects.toThrow();
   });
@@ -1080,10 +1065,7 @@ describe('generate', () => {
     const storage = makeMockStorage();
     const sttProvider = makeMockSttProvider({ text: 'Cleanup test' });
     const providers = new Map([['mock-stt', sttProvider]]);
-    const pipeline = new SubtitlePipeline(
-      providers as unknown as Map<string, MediaProvider>,
-      storage as unknown as ArtifactStore,
-    );
+    const pipeline = new SubtitlePipeline(providers, storage);
 
     const result = await pipeline.generate({ artifactId: 'v1', format: 'srt' });
     expect(result.subtitleArtifactId).toBeDefined();

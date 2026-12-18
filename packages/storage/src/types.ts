@@ -15,8 +15,10 @@ export interface ArtifactMeta {
   sourceStep?: string;
 }
 
+export type ArtifactData = Buffer | NodeJS.ReadableStream;
+
 export interface StorageResult {
-  data: Buffer | NodeJS.ReadableStream | unknown;
+  data: ArtifactData;
   meta: ArtifactMeta;
 }
 
@@ -25,11 +27,7 @@ export interface ArtifactStore {
    * Store an artifact and return its URI
    * @param data - Buffer or stream data
    */
-  put(
-    id: string,
-    data: Buffer | NodeJS.ReadableStream | unknown,
-    meta: ArtifactMeta,
-  ): Promise<string>;
+  put(id: string, data: ArtifactData, meta: ArtifactMeta): Promise<string>;
 
   /**
    * Retrieve an artifact by ID

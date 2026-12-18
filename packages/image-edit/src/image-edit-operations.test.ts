@@ -8,6 +8,7 @@ import type {
 } from '@reaatech/media-pipeline-mcp-provider-core';
 import { MediaProvider } from '@reaatech/media-pipeline-mcp-provider-core';
 import type {
+  ArtifactData,
   ArtifactMeta,
   ArtifactStore,
   StorageResult,
@@ -23,7 +24,7 @@ class MockStorage implements ArtifactStore {
     return true;
   }
 
-  async put(id: string, data: Buffer | Readable | unknown, meta: ArtifactMeta): Promise<string> {
+  async put(id: string, data: ArtifactData, meta: ArtifactMeta): Promise<string> {
     const buffer = Buffer.isBuffer(data) ? data : Buffer.from('');
     this.store.set(id, buffer);
     this.metas.set(id, meta);

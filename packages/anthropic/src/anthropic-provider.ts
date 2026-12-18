@@ -409,7 +409,7 @@ export class AnthropicProvider extends MediaProvider {
     };
   }
 
-  private getDescribePrompt(detailLevel: string): string {
+  protected getDescribePrompt(detailLevel: string): string {
     const prompts: Record<string, string> = {
       brief: 'Describe this image briefly in 1-2 sentences.',
       detailed:
@@ -420,7 +420,7 @@ export class AnthropicProvider extends MediaProvider {
     return prompts[detailLevel] || prompts.detailed;
   }
 
-  private getOCRPrompt(outputFormat: string): string {
+  protected getOCRPrompt(outputFormat: string): string {
     const prompts: Record<string, string> = {
       plain_text:
         'Extract all text from this image. Return only the text content, preserving line breaks and formatting where possible.',
@@ -432,7 +432,7 @@ export class AnthropicProvider extends MediaProvider {
     return prompts[outputFormat] || prompts.plain_text;
   }
 
-  private async lookupCost(
+  protected async lookupCost(
     input: ProviderInput,
     usage: { input_tokens: number; output_tokens: number },
   ): Promise<number> {

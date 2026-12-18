@@ -22,38 +22,38 @@ Pipelines must be persistable so they can be resumed, suspended for webhooks, an
 import type { A2AError } from '@reaatech/media-pipeline-mcp-core';
 
 export type PipelineRunStatus =
-  | 'pending'      // created, not yet started
-  | 'running'      // at least one step in flight
-  | 'suspended'    // awaiting webhook or budget recheck
-  | 'completed'    // all steps done
-  | 'failed'       // terminal failure
-  | 'cancelled';   // explicit cancel by caller
+  | 'pending' // created, not yet started
+  | 'running' // at least one step in flight
+  | 'suspended' // awaiting webhook or budget recheck
+  | 'completed' // all steps done
+  | 'failed' // terminal failure
+  | 'cancelled'; // explicit cancel by caller
 
 export type StepStatus =
   | 'pending'
   | 'running'
   | 'completed'
   | 'failed'
-  | 'gated'        // quality gate rejected, may retry
-  | 'cached'       // F2 cache hit, no execution
+  | 'gated' // quality gate rejected, may retry
+  | 'cached' // F2 cache hit, no execution
   | 'cancelled';
 
 export interface PipelineRun {
-  runId: string;                          // ULID
-  tenantId?: string;                      // F18
-  pipelineDefHash: string;                // sha256 of normalized pipeline definition
+  runId: string; // ULID
+  tenantId?: string; // F18
+  pipelineDefHash: string; // sha256 of normalized pipeline definition
   status: PipelineRunStatus;
   steps: StepState[];
-  createdAt: string;                      // ISO 8601
+  createdAt: string; // ISO 8601
   updatedAt: string;
   startedAt?: string;
   completedAt?: string;
-  idempotencyKey?: string;                // F1
+  idempotencyKey?: string; // F1
   externalJobIds: Record<string, string>; // stepId -> provider jobId, for F7 webhook resume
   costUsd: number;
-  budget?: BudgetConfig;                  // F4
-  resumeToken?: string;                   // F7 suspend resume token
-  version: number;                        // optimistic lock counter
+  budget?: BudgetConfig; // F4
+  resumeToken?: string; // F7 suspend resume token
+  version: number; // optimistic lock counter
 }
 
 export interface StepState {
@@ -67,23 +67,66 @@ export interface StepState {
   outputs?: Record<string, unknown>;
   artifactIds: string[];
   costUsd: number;
-  cacheKey?: string;                      // F2
+  cacheKey?: string; // F2
   lastError?: { code: string; message: string; retryable: boolean; at: string };
 }
 
 export type PipelineEvent =
-  | { kind: 'run-created';    runId: string; at: number; pipelineDefHash: string }
-  | { kind: 'run-started';    runId: string; at: number }
-  | { kind: 'step-started';   runId: string; stepId: string; at: number; attempt: number }
-  | { kind: 'step-progress';  runId: string; stepId: string; at: number; pct: number; etaMs?: number; message?: string; costUsdAccrued?: number }
-  | { kind: 'step-cached';    runId: string; stepId: string; at: number; cacheKey: string; artifactIds: string[] }
-  | { kind: 'step-completed'; runId: string; stepId: string; at: number; artifactIds: string[]; costUsd: number }
-  | { kind: 'step-failed';    runId: string; stepId: string; at: number; code: string; retryable: boolean }
-  | { kind: 'step-gated';     runId: string; stepId: string; at: number; gateType: string; verdict: string }
-  | { kind: 'run-suspended';  runId: string; at: number; reason: 'webhook' | 'budget' | 'gate'; resumeToken: string }
-  | { kind: 'run-resumed';    runId: string; at: number; fromStepId: string }
-  | { kind: 'run-completed';  runId: string; at: number; totalCostUsd: number }
-  | { kind: 'run-failed';     runId: string; at: number; code: string; terminalReason: string };
+  | { kind: 'run-created'; runId: string; at: number; pipelineDefHash: string }
+  | { kind: 'run-started'; runId: string; at: number }
+  | { kind: 'step-started'; runId: string; stepId: string; at: number; attempt: number }
+  | {
+      kind: 'step-progress';
+      runId: string;
+      stepId: string;
+      at: number;
+      pct: number;
+      etaMs?: number;
+      message?: string;
+      costUsdAccrued?: number;
+    }
+  | {
+      kind: 'step-cached';
+      runId: string;
+      stepId: string;
+      at: number;
+      cacheKey: string;
+      artifactIds: string[];
+    }
+  | {
+      kind: 'step-completed';
+      runId: string;
+      stepId: string;
+      at: number;
+      artifactIds: string[];
+      costUsd: number;
+    }
+  | {
+      kind: 'step-failed';
+      runId: string;
+      stepId: string;
+      at: number;
+      code: string;
+      retryable: boolean;
+    }
+  | {
+      kind: 'step-gated';
+      runId: string;
+      stepId: string;
+      at: number;
+      gateType: string;
+      verdict: string;
+    }
+  | {
+      kind: 'run-suspended';
+      runId: string;
+      at: number;
+      reason: 'webhook' | 'budget' | 'gate';
+      resumeToken: string;
+    }
+  | { kind: 'run-resumed'; runId: string; at: number; fromStepId: string }
+  | { kind: 'run-completed'; runId: string; at: number; totalCostUsd: number }
+  | { kind: 'run-failed'; runId: string; at: number; code: string; terminalReason: string };
 
 export interface RunFilter {
   tenantId?: string;
@@ -110,14 +153,14 @@ export interface PipelineStateStore {
 
 **Redis schema:**
 
-| Key | Type | Value | TTL |
-|---|---|---|---|
-| `mp:run:<runId>` | string | JSON(PipelineRun) | 30d |
-| `mp:run:<runId>:events` | list | JSON event objects, RPUSH-append | 30d |
-| `mp:run:<runId>:lock` | string (SET NX EX) | "1" | 60s |
-| `mp:idem:<idempotencyKey>` | string | runId | 24h |
-| `mp:job:<provider>:<jobId>` | string | runId | 7d |
-| `mp:tenant:<tenantId>:runs` | zset | runId (score = createdAt epoch ms) | 30d |
+| Key                         | Type               | Value                              | TTL |
+| --------------------------- | ------------------ | ---------------------------------- | --- |
+| `mp:run:<runId>`            | string             | JSON(PipelineRun)                  | 30d |
+| `mp:run:<runId>:events`     | list               | JSON event objects, RPUSH-append   | 30d |
+| `mp:run:<runId>:lock`       | string (SET NX EX) | "1"                                | 60s |
+| `mp:idem:<idempotencyKey>`  | string             | runId                              | 24h |
+| `mp:job:<provider>:<jobId>` | string             | runId                              | 7d  |
+| `mp:tenant:<tenantId>:runs` | zset               | runId (score = createdAt epoch ms) | 30d |
 
 **Locking primitive:** `SET key 1 NX EX 60` with 100ms poll-backoff for up to 5s. On timeout, throw `RunInProgressError`.
 
@@ -165,7 +208,7 @@ The existing `cost-tracker.ts` in server is per-request. We need a persistent, q
 // packages/cost/src/types.ts
 
 export interface CostEntry {
-  id: string;                       // ULID
+  id: string; // ULID
   runId: string;
   tenantId?: string;
   stepId: string;
@@ -176,8 +219,8 @@ export interface CostEntry {
   outputUnits: number;
   inputUnitType: 'tokens' | 'seconds' | 'pixels' | 'characters' | 'requests';
   outputUnitType: 'tokens' | 'seconds' | 'pixels' | 'characters' | 'requests';
-  usd: number;                      // 4-decimal precision (round half-up)
-  at: string;                       // ISO 8601
+  usd: number; // 4-decimal precision (round half-up)
+  at: string; // ISO 8601
   metadata?: Record<string, unknown>;
 }
 
@@ -193,12 +236,11 @@ export interface CostEstimate {
 }
 
 export type CostScope =
-  | { kind: 'run';    runId: string }
-  | { kind: 'tenant'; tenantId: string; window: TimeWindow };
+  { kind: 'run'; runId: string } | { kind: 'tenant'; tenantId: string; window: TimeWindow };
 
 export interface TimeWindow {
-  since: string;            // ISO 8601
-  until?: string;           // default now
+  since: string; // ISO 8601
+  until?: string; // default now
 }
 
 export interface PreflightResult {
@@ -244,6 +286,7 @@ export function createEventBus<E extends { kind: string }>(): EventBus<E>;
 ### 0.4 MCP tool naming and versioning convention
 
 **Naming:**
+
 - Domain-first: `image.generate`, `audio.tts`, `pipeline.execute`.
 - Use `dot.case`. Domain is singular noun (`image` not `images`).
 - Preferred verbs: `execute`, `estimate`, `resume`, `cancel`, `subscribe`, `status`.
@@ -252,15 +295,16 @@ export function createEventBus<E extends { kind: string }>(): EventBus<E>;
 
 **Phase 2.1 tool additions:**
 
-| Tool | Type | Phase | Owner package |
-|---|---|---|---|
-| `pipeline.estimate` | new | F5 | server |
-| `pipeline.resume` | new | F3 | server |
-| `pipeline.cancel` | new | F3 | server |
-| `pipeline.status` | new | F3 | server |
-| `pipeline.subscribe` | new | F7 | server |
+| Tool                 | Type | Phase | Owner package |
+| -------------------- | ---- | ----- | ------------- |
+| `pipeline.estimate`  | new  | F5    | server        |
+| `pipeline.resume`    | new  | F3    | server        |
+| `pipeline.cancel`    | new  | F3    | server        |
+| `pipeline.status`    | new  | F3    | server        |
+| `pipeline.subscribe` | new  | F7    | server        |
 
 **Versioning (applies to `@reaatech/media-pipeline-mcp-server`):**
+
 - New tools, new optional fields: **minor** bump.
 - Tool removal/rename, required-field addition: **major** bump.
 - Backwards-compatible behavior change (e.g., adding cache layer to an existing tool): **patch**, document in CHANGELOG.
@@ -274,38 +318,92 @@ All new errors extend `A2AError` from `@reaatech/media-pipeline-mcp-core`. Defin
 export class IdempotencyConflictError extends A2AError {
   code = 'IDEMPOTENCY_CONFLICT';
   retryable = false;
-  constructor(public reason: 'in-flight' | 'body-mismatch', public existingRunId?: string) { super(); }
+  constructor(
+    public reason: 'in-flight' | 'body-mismatch',
+    public existingRunId?: string,
+  ) {
+    super();
+  }
 }
 export class BudgetExceededError extends A2AError {
   code = 'BUDGET_EXCEEDED';
   retryable = false;
-  constructor(public spentUsd: number, public capUsd: number, public scope: 'run' | 'tenant-daily' | 'tenant-monthly') { super(); }
+  constructor(
+    public spentUsd: number,
+    public capUsd: number,
+    public scope: 'run' | 'tenant-daily' | 'tenant-monthly',
+  ) {
+    super();
+  }
 }
-export class RunNotFoundError extends A2AError      { code = 'RUN_NOT_FOUND';      retryable = false; }
-export class RunInProgressError extends A2AError    { code = 'RUN_IN_PROGRESS';    retryable = true;  }
-export class RunNotResumableError extends A2AError  { code = 'RUN_NOT_RESUMABLE';  retryable = false; }
-export class WebhookSignatureInvalidError extends A2AError { code = 'WEBHOOK_SIGNATURE_INVALID'; retryable = false; }
-export class WebhookProviderUnknownError extends A2AError  { code = 'WEBHOOK_PROVIDER_UNKNOWN';  retryable = false; }
-export class StateStoreUnavailableError extends A2AError   { code = 'STATE_STORE_UNAVAILABLE';   retryable = true;  }
-export class EstimateUnsupportedError extends A2AError     { code = 'ESTIMATE_UNSUPPORTED';      retryable = false; }
+export class RunNotFoundError extends A2AError {
+  code = 'RUN_NOT_FOUND';
+  retryable = false;
+}
+export class RunInProgressError extends A2AError {
+  code = 'RUN_IN_PROGRESS';
+  retryable = true;
+}
+export class RunNotResumableError extends A2AError {
+  code = 'RUN_NOT_RESUMABLE';
+  retryable = false;
+}
+export class WebhookSignatureInvalidError extends A2AError {
+  code = 'WEBHOOK_SIGNATURE_INVALID';
+  retryable = false;
+}
+export class WebhookProviderUnknownError extends A2AError {
+  code = 'WEBHOOK_PROVIDER_UNKNOWN';
+  retryable = false;
+}
+export class StateStoreUnavailableError extends A2AError {
+  code = 'STATE_STORE_UNAVAILABLE';
+  retryable = true;
+}
+export class EstimateUnsupportedError extends A2AError {
+  code = 'ESTIMATE_UNSUPPORTED';
+  retryable = false;
+}
 
 // Phase 2.2
 export class RouterAllCandidatesFailedError extends A2AError {
-  code = 'ROUTER_ALL_CANDIDATES_FAILED'; retryable = false;
-  constructor(public attemptedCandidates: string[], public lastError: Error) { super(); }
+  code = 'ROUTER_ALL_CANDIDATES_FAILED';
+  retryable = false;
+  constructor(
+    public attemptedCandidates: string[],
+    public lastError: Error,
+  ) {
+    super();
+  }
 }
-export class RouterNoCandidatesError extends A2AError { code = 'ROUTER_NO_CANDIDATES'; retryable = false; }
+export class RouterNoCandidatesError extends A2AError {
+  code = 'ROUTER_NO_CANDIDATES';
+  retryable = false;
+}
 
 // Phase 2.4
 export class SafetyGateRejectedError extends A2AError {
-  code = 'SAFETY_GATE_REJECTED'; retryable = false;
-  constructor(public category: string, public score: number) { super(); }
+  code = 'SAFETY_GATE_REJECTED';
+  retryable = false;
+  constructor(
+    public category: string,
+    public score: number,
+  ) {
+    super();
+  }
 }
-export class TenantNotFoundError extends A2AError    { code = 'TENANT_NOT_FOUND';    retryable = false; }
-export class KeyVaultUnavailableError extends A2AError { code = 'KEY_VAULT_UNAVAILABLE'; retryable = true; }
+export class TenantNotFoundError extends A2AError {
+  code = 'TENANT_NOT_FOUND';
+  retryable = false;
+}
+export class KeyVaultUnavailableError extends A2AError {
+  code = 'KEY_VAULT_UNAVAILABLE';
+  retryable = true;
+}
 ```
 
 **Retryability rules:**
+
 - `retryable = true`: transient infra (state store, key vault, network).
 - `retryable = false`: caller error, business-rule rejection.
 - Provider HTTP-derived: 5xx → retryable; 4xx except 408/429 → not; 408/429 → retryable with backoff.
@@ -346,17 +444,17 @@ export interface WebhookPayload {
 
 **Per-provider Phase 2.1 implementation status:**
 
-| Provider | estimateCost source | streams progress | webhooks |
-|---|---|---|---|
-| openai | bundled `pricing.json` per model+size | tts streams; image sync | no |
-| stability | bundled, per model × steps × resolution | no | no |
-| replicate | API response carries `hardware.price_per_second × predicted_seconds`; estimate pre-call from same fields | poll → bridge to events | **yes (native)** |
-| fal | bundled per-model flat | queue events stream | **yes (native)** |
-| elevenlabs | per-character × model multiplier (bundled) | streaming tts supported | no |
-| deepgram | per-minute × model (bundled) | **yes (WebSocket STT)** | yes for batch |
-| anthropic | per-input/output token × model (bundled) | text streaming yes | no |
-| google | docai per-page; vertex per-token (bundled) | vertex yes; docai no | no |
-| provider-core (mock) | flat $0 | yes (simulated) | yes (simulated) |
+| Provider             | estimateCost source                                                                                      | streams progress        | webhooks         |
+| -------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------- | ---------------- |
+| openai               | bundled `pricing.json` per model+size                                                                    | tts streams; image sync | no               |
+| stability            | bundled, per model × steps × resolution                                                                  | no                      | no               |
+| replicate            | API response carries `hardware.price_per_second × predicted_seconds`; estimate pre-call from same fields | poll → bridge to events | **yes (native)** |
+| fal                  | bundled per-model flat                                                                                   | queue events stream     | **yes (native)** |
+| elevenlabs           | per-character × model multiplier (bundled)                                                               | streaming tts supported | no               |
+| deepgram             | per-minute × model (bundled)                                                                             | **yes (WebSocket STT)** | yes for batch    |
+| anthropic            | per-input/output token × model (bundled)                                                                 | text streaming yes      | no               |
+| google               | docai per-page; vertex per-token (bundled)                                                               | vertex yes; docai no    | no               |
+| provider-core (mock) | flat $0                                                                                                  | yes (simulated)         | yes (simulated)  |
 
 **Pricing table format** — each provider ships a `src/pricing.json` static file:
 
@@ -369,8 +467,8 @@ export interface WebhookPayload {
     }
   },
   "audio.tts": {
-    "tts-1":    { "per1MChars": 15.00 },
-    "tts-1-hd": { "per1MChars": 30.00 }
+    "tts-1": { "per1MChars": 15.0 },
+    "tts-1-hd": { "per1MChars": 30.0 }
   }
 }
 ```
@@ -392,24 +490,27 @@ Foundation features. After this phase, the project is the cheapest and most reli
 **Value:** identical MCP calls with the same `Idempotency-Key` return the prior response without re-billing.
 
 **API (MCP request metadata):**
+
 ```ts
 { "_meta": { "idempotencyKey": "01HXYZ..." } }   // ULID or UUIDv7, 16–128 chars
 ```
 
 **Types:**
+
 ```ts
 export interface IdempotencyEntry {
   key: string;
   runId: string;
-  bodyHash: string;             // sha256 of the canonical-JSON request body
+  bodyHash: string; // sha256 of the canonical-JSON request body
   response: SerializedToolResponse;
   status: 'in-flight' | 'completed' | 'failed';
   createdAt: string;
-  expiresAt: string;            // 24h after createdAt
+  expiresAt: string; // 24h after createdAt
 }
 ```
 
 **Mechanism:**
+
 1. Server middleware computes `bodyHash` from canonical-JSON.
 2. Look up `mp:idem:<key>`:
    - Hit, `status: completed`: return stored response, **no provider calls**.
@@ -422,16 +523,16 @@ export interface IdempotencyEntry {
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| First-time call | new key | full execution, response stored |
-| Repeat after completion | key exists, status=completed | stored response returned, zero provider calls |
-| Repeat while in-flight | second call arrives during first | `IdempotencyConflictError('in-flight')` with Retry-After |
-| Repeat after failure | key exists, status=failed | replay stored failure (same error code) |
-| Body mismatch | same key, different request body | `IdempotencyConflictError('body-mismatch')` |
-| Expired key | TTL elapsed (24h+) | treat as new call |
-| State store down | redis unavailable | `StateStoreUnavailableError` (retryable) |
-| Concurrent insert | two callers race on same new key | one proceeds (SET NX wins), other gets `in-flight` |
+| Scenario                | Setup                            | Expected                                                 |
+| ----------------------- | -------------------------------- | -------------------------------------------------------- |
+| First-time call         | new key                          | full execution, response stored                          |
+| Repeat after completion | key exists, status=completed     | stored response returned, zero provider calls            |
+| Repeat while in-flight  | second call arrives during first | `IdempotencyConflictError('in-flight')` with Retry-After |
+| Repeat after failure    | key exists, status=failed        | replay stored failure (same error code)                  |
+| Body mismatch           | same key, different request body | `IdempotencyConflictError('body-mismatch')`              |
+| Expired key             | TTL elapsed (24h+)               | treat as new call                                        |
+| State store down        | redis unavailable                | `StateStoreUnavailableError` (retryable)                 |
+| Concurrent insert       | two callers race on same new key | one proceeds (SET NX wins), other gets `in-flight`       |
 
 **Backwards-compat:** `_meta.idempotencyKey` is optional. Callers that omit it get current behavior. No tool signature change.
 
@@ -444,18 +545,19 @@ export interface IdempotencyEntry {
 **Value:** `hash(model + prompt + seed + params + provider_version) → artifact_id`. Iterating prompts doesn't re-bill identical operations.
 
 **Types:**
+
 ```ts
 export interface CacheConfig {
   mode: 'use' | 'refresh' | 'skip';
-  ttlSeconds?: number;                  // default: 30 days
-  scope?: 'global' | 'tenant';          // default: global
+  ttlSeconds?: number; // default: 30 days
+  scope?: 'global' | 'tenant'; // default: global
 }
 
 export interface CacheEntry {
-  key: string;                          // sha256 hex
+  key: string; // sha256 hex
   artifactIds: string[];
   outputs: Record<string, unknown>;
-  costUsd: number;                      // original cost, for analytics
+  costUsd: number; // original cost, for analytics
   createdAt: string;
   expiresAt: string;
   hitCount: number;
@@ -469,6 +571,7 @@ export interface ProviderCacheConfig {
 ```
 
 **Cache key formula:**
+
 ```
 sha256(
   provider + "::" + modelId + "::" + modelVersion + "::" +
@@ -480,38 +583,39 @@ sha256(
 
 **Per-provider deterministic/non-deterministic params:**
 
-| Provider | Operation | Deterministic | Non-deterministic |
-|---|---|---|---|
-| openai | image.generate | prompt, model, size, quality, style | n, response_format, user |
-| stability | image.generate | prompt, model, steps, cfg_scale, width, height, seed, sampler (explicit) | sampler (when "auto") |
-| replicate | * | prompt, model_version, all input params, seed | webhook URL |
-| fal | image.generate | prompt, model, all input params, seed | request_id |
-| elevenlabs | audio.tts | text, voice_id, model, voice_settings | (TTS non-det; cache only when `mode: 'use'` explicit) |
-| openai | audio.tts | text, voice, model, speed | (same TTS rule) |
-| deepgram | audio.stt | sha256(audio_bytes), model, language, all features | request_id |
-| anthropic | * | prompt, model, system, all params except `metadata` | metadata |
-| google (vertex) | * | prompt, model, generationConfig | (gemini non-det without seed) |
+| Provider        | Operation      | Deterministic                                                            | Non-deterministic                                     |
+| --------------- | -------------- | ------------------------------------------------------------------------ | ----------------------------------------------------- |
+| openai          | image.generate | prompt, model, size, quality, style                                      | n, response_format, user                              |
+| stability       | image.generate | prompt, model, steps, cfg_scale, width, height, seed, sampler (explicit) | sampler (when "auto")                                 |
+| replicate       | *              | prompt, model_version, all input params, seed                            | webhook URL                                           |
+| fal             | image.generate | prompt, model, all input params, seed                                    | request_id                                            |
+| elevenlabs      | audio.tts      | text, voice_id, model, voice_settings                                    | (TTS non-det; cache only when `mode: 'use'` explicit) |
+| openai          | audio.tts      | text, voice, model, speed                                                | (same TTS rule)                                       |
+| deepgram        | audio.stt      | sha256(audio_bytes), model, language, all features                       | request_id                                            |
+| anthropic       | *              | prompt, model, system, all params except `metadata`                      | metadata                                              |
+| google (vertex) | *              | prompt, model, generationConfig                                          | (gemini non-det without seed)                         |
 
-**Mechanism:** `BaseProvider.executeWithRetry` consults cache before `execute()`. Cache stored under `mp:cache:<key>` (Redis hash). The artifact itself remains in storage; this is a *params → artifact-id* index.
+**Mechanism:** `BaseProvider.executeWithRetry` consults cache before `execute()`. Cache stored under `mp:cache:<key>` (Redis hash). The artifact itself remains in storage; this is a _params → artifact-id_ index.
 
 **Affected:** `packages/provider-core/base-provider.ts`, all 9 provider packages.
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Hit (mode=use) | identical params | artifacts returned, no provider call, **no cost charge** |
-| Miss | params differ | provider called, result cached, normal cost |
-| Mode=refresh | hit exists | provider called, cache entry replaced |
-| Mode=skip | hit exists | provider called, cache unchanged |
-| TTL expired | entry past expiresAt | treated as miss |
-| Tenant scope | same params, different tenants, scope='tenant' | separate cache entries |
-| Non-det param differs | only `seed` differs (and seed in nonDet list) | hit |
-| Whitespace-only diff in prompt | "hello  world" vs "hello world" | hit (after normalize) |
-| Number canonical form | `1.0` vs `1` | hit |
-| Provider version bump | same params, modelVersion changed | miss |
+| Scenario                       | Setup                                          | Expected                                                 |
+| ------------------------------ | ---------------------------------------------- | -------------------------------------------------------- |
+| Hit (mode=use)                 | identical params                               | artifacts returned, no provider call, **no cost charge** |
+| Miss                           | params differ                                  | provider called, result cached, normal cost              |
+| Mode=refresh                   | hit exists                                     | provider called, cache entry replaced                    |
+| Mode=skip                      | hit exists                                     | provider called, cache unchanged                         |
+| TTL expired                    | entry past expiresAt                           | treated as miss                                          |
+| Tenant scope                   | same params, different tenants, scope='tenant' | separate cache entries                                   |
+| Non-det param differs          | only `seed` differs (and seed in nonDet list)  | hit                                                      |
+| Whitespace-only diff in prompt | "hello  world" vs "hello world"                | hit (after normalize)                                    |
+| Number canonical form          | `1.0` vs `1`                                   | hit                                                      |
+| Provider version bump          | same params, modelVersion changed              | miss                                                     |
 
 **Backwards-compat:** `cache` config is optional. Defaults:
+
 - `image.generate`, `audio.stt`, `document.extract` → `mode: 'use'`.
 - `audio.tts`, anything with explicit `seed: -1` → `mode: 'skip'`.
 
@@ -524,6 +628,7 @@ sha256(
 **Value:** step 5 of 7 fails; resume from step 5 with artifacts 1–4 intact.
 
 **API:**
+
 ```ts
 // New MCP tool
 pipeline.resume({
@@ -534,10 +639,11 @@ pipeline.resume({
 ```
 
 **Types:**
+
 ```ts
 export interface PipelineDefinition {
   // ... existing fields ...
-  resumable?: boolean;    // default true
+  resumable?: boolean; // default true
 }
 
 export interface PipelineResumeRequest {
@@ -547,6 +653,7 @@ export interface PipelineResumeRequest {
 ```
 
 **State machine** (StepStatus transitions):
+
 ```
 pending ──► running ──► completed
    │           │
@@ -557,6 +664,7 @@ pending ──► running ──► completed
 ```
 
 PipelineRunStatus transitions:
+
 ```
 pending ──► running ──► completed
               │
@@ -566,6 +674,7 @@ pending ──► running ──► completed
 ```
 
 **Mechanism:**
+
 1. `pipeline.resume(runId)` acquires `withLock(runId)`.
 2. Load run state. Reject if status is `completed | cancelled` → `RunNotResumableError`.
 3. For each step:
@@ -578,17 +687,17 @@ pending ──► running ──► completed
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Resume from failed step | 3/5 failed | steps 1-2 skipped (load artifacts), step 3 re-executed |
-| Resume from gated step | step 2 failed quality gate | re-execute with same inputs, fresh attempts |
-| Resume completed run | all steps done | `RunNotResumableError` |
-| Resume in-progress run | another caller running it | `RunInProgressError` |
-| Resume from explicit step | fromStepId=step2 | step1 artifact loaded, step2+ re-executed |
-| Resume cancelled run | run cancelled | `RunNotResumableError` |
-| Concurrent resume | two simultaneous resumes | second gets `RunInProgressError` |
-| Lost artifact | artifact id from step 1 missing in registry | `ArtifactNotFoundError`, fail-fast |
-| Resume with `resumable: false` | flag set | `RunNotResumableError` |
+| Scenario                       | Setup                                       | Expected                                               |
+| ------------------------------ | ------------------------------------------- | ------------------------------------------------------ |
+| Resume from failed step        | 3/5 failed                                  | steps 1-2 skipped (load artifacts), step 3 re-executed |
+| Resume from gated step         | step 2 failed quality gate                  | re-execute with same inputs, fresh attempts            |
+| Resume completed run           | all steps done                              | `RunNotResumableError`                                 |
+| Resume in-progress run         | another caller running it                   | `RunInProgressError`                                   |
+| Resume from explicit step      | fromStepId=step2                            | step1 artifact loaded, step2+ re-executed              |
+| Resume cancelled run           | run cancelled                               | `RunNotResumableError`                                 |
+| Concurrent resume              | two simultaneous resumes                    | second gets `RunInProgressError`                       |
+| Lost artifact                  | artifact id from step 1 missing in registry | `ArtifactNotFoundError`, fail-fast                     |
+| Resume with `resumable: false` | flag set                                    | `RunNotResumableError`                                 |
 
 **Backwards-compat:** purely additive. New tool. Existing `pipeline.execute` unchanged.
 
@@ -601,15 +710,17 @@ pending ──► running ──► completed
 **Value:** `maxUsd: 5.00` aborts the pipeline mid-run before it overruns.
 
 **Types:**
+
 ```ts
 export interface BudgetConfig {
   maxUsd: number;
   onExceed: 'abort' | 'suspend';
-  warnAtPct?: number;    // emit warn event at this fraction; default 0.8
+  warnAtPct?: number; // emit warn event at this fraction; default 0.8
 }
 ```
 
 **API:**
+
 ```ts
 pipeline.execute({
   ...,
@@ -618,11 +729,13 @@ pipeline.execute({
 ```
 
 **Mechanism:**
+
 1. **Preflight** — before each step, the provider's `estimateCost(inputs)` is consulted. If `ledger.totalForRun() + estimate.usdHigh > budget.maxUsd`, the step does **not** execute.
 2. **Streaming cap** — for ops that bill per output unit (LLM tokens, video seconds), the cost ledger updates as the stream progresses. If `ledger.totalForRun() > budget.maxUsd`, the in-flight stream is cancelled.
 3. **Warn threshold** — at `warnAtPct × maxUsd`, emit a `step-progress` event carrying `budgetWarning: true`.
 
 **Onexceed semantics:**
+
 - `abort` → run transitions to `failed`, `BudgetExceededError` propagates.
 - `suspend` → run transitions to `suspended`. Caller may resume after raising the cap.
 
@@ -630,15 +743,15 @@ pipeline.execute({
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Under budget | maxUsd=10, run costs 5 | completes normally |
-| Preflight blocks step | maxUsd=1, step 1 estimate=0.5, step 2 estimate=1.0 | step 2 blocked before execution; BudgetExceededError |
-| Streaming trips cap | maxUsd=2, run reaches 2.01 mid-stream | stream cancelled; BudgetExceededError |
-| Warn threshold | maxUsd=10, warnAtPct=0.8, cost reaches 8 | step-progress event with budgetWarning=true |
-| onExceed=suspend | cap hit | run suspended, resume token issued |
-| Provider lacks estimator | EstimateUnsupportedError | step proceeds, charged after; warning logged |
-| Concurrent steps | 2 parallel steps both estimate 0.6, budget=1 | first step's preflight passes, second sees updated ledger and blocks |
+| Scenario                 | Setup                                              | Expected                                                             |
+| ------------------------ | -------------------------------------------------- | -------------------------------------------------------------------- |
+| Under budget             | maxUsd=10, run costs 5                             | completes normally                                                   |
+| Preflight blocks step    | maxUsd=1, step 1 estimate=0.5, step 2 estimate=1.0 | step 2 blocked before execution; BudgetExceededError                 |
+| Streaming trips cap      | maxUsd=2, run reaches 2.01 mid-stream              | stream cancelled; BudgetExceededError                                |
+| Warn threshold           | maxUsd=10, warnAtPct=0.8, cost reaches 8           | step-progress event with budgetWarning=true                          |
+| onExceed=suspend         | cap hit                                            | run suspended, resume token issued                                   |
+| Provider lacks estimator | EstimateUnsupportedError                           | step proceeds, charged after; warning logged                         |
+| Concurrent steps         | 2 parallel steps both estimate 0.6, budget=1       | first step's preflight passes, second sees updated ledger and blocks |
 
 **Backwards-compat:** `budget` optional. Default: no cap.
 
@@ -651,6 +764,7 @@ pipeline.execute({
 **Value:** `pipeline.estimate({...})` returns per-step cost breakdown before spending a cent.
 
 **Types:**
+
 ```ts
 export interface PipelineEstimate {
   totalUsdLow: number;
@@ -678,31 +792,34 @@ export interface EstimateWarning {
 ```
 
 **API:**
+
 ```ts
 // New MCP tool
-pipeline.estimate({ pipeline: PipelineDefinition })
+pipeline.estimate({ pipeline: PipelineDefinition });
 // Returns: PipelineEstimate
 ```
 
 **Mechanism:** walk the pipeline DAG. For each step:
+
 1. Resolve provider+model (apply F8 routing if present).
 2. Call `provider.estimateCost(inputs)` with inputs computed from upstream step outputs (use `outputUnitsHigh` for chaining).
 3. Sum low/high.
 
 For variable-output ops (LLM with `max_tokens`):
+
 - `low` uses ~30% of `max_tokens`.
 - `high` uses `max_tokens` × pricing.
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| All steps estimable | image-gen + upscale | low+high totals, no warnings |
-| Variable output | LLM `max_tokens: 1000` | high uses 1000, low uses ~300 |
-| Provider lacks estimator | EstimateUnsupportedError | warning code=no-estimator; usdHigh=Infinity for the run |
-| Chained estimation | step2 input depends on step1 output (e.g., transcribe → summarize) | use step1's outputUnitsHigh to bound step2 |
-| Router spread | F8 candidates differ by 10x | warning code=router-spread; range spans cheapest to most expensive |
-| Cached step | step has cache hit available | usdLow=0, usdHigh=0, note cache-hit |
+| Scenario                 | Setup                                                              | Expected                                                           |
+| ------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| All steps estimable      | image-gen + upscale                                                | low+high totals, no warnings                                       |
+| Variable output          | LLM `max_tokens: 1000`                                             | high uses 1000, low uses ~300                                      |
+| Provider lacks estimator | EstimateUnsupportedError                                           | warning code=no-estimator; usdHigh=Infinity for the run            |
+| Chained estimation       | step2 input depends on step1 output (e.g., transcribe → summarize) | use step1's outputUnitsHigh to bound step2                         |
+| Router spread            | F8 candidates differ by 10x                                        | warning code=router-spread; range spans cheapest to most expensive |
+| Cached step              | step has cache hit available                                       | usdLow=0, usdHigh=0, note cache-hit                                |
 
 **Backwards-compat:** new tool. No existing surface affected.
 
@@ -717,6 +834,7 @@ For variable-output ops (LLM with `max_tokens`):
 **Mechanism:** use MCP's JSON-RPC progress notifications (`$/progress`). When a tool call carries a `progressToken` in its `_meta`, the server emits intermediate progress notifications keyed by that token, then returns the final result.
 
 **On-the-wire shape:**
+
 ```json
 {
   "jsonrpc": "2.0",
@@ -739,6 +857,7 @@ For variable-output ops (LLM with `max_tokens`):
 ```
 
 **Types:**
+
 ```ts
 export interface MCPProgressValue {
   kind: 'pipeline-progress';
@@ -750,11 +869,12 @@ export interface MCPProgressValue {
   etaMs?: number;
   message?: string;
   costUsdAccrued?: number;
-  budgetWarning?: boolean;        // F4
+  budgetWarning?: boolean; // F4
 }
 ```
 
 **Mechanism details:**
+
 - `ExecutionEventBus` (§0.3) emits `step-progress` events.
 - MCP server bridges those to JSON-RPC progress notifications keyed by the active call's `progressToken`.
 - **Throttling:** coalesce progress events to one per 500ms per stepId. Status-change events bypass coalescing.
@@ -763,27 +883,27 @@ export interface MCPProgressValue {
 
 **Per-provider bridge:**
 
-| Provider | Bridge mechanism |
-|---|---|
-| replicate | poll prediction endpoint every 2s; emit progress on `logs` change |
-| fal | subscribe to fal queue events via SDK; emit on each event |
-| deepgram (STT) | WS frames map 1:1 to progress events |
-| openai (tts streaming) | bytes-received → estimate pct from `expected_chars` |
-| anthropic (text streaming) | tokens-received → pct of `max_tokens` |
-| others | no progress (single status event on completion) |
+| Provider                   | Bridge mechanism                                                  |
+| -------------------------- | ----------------------------------------------------------------- |
+| replicate                  | poll prediction endpoint every 2s; emit progress on `logs` change |
+| fal                        | subscribe to fal queue events via SDK; emit on each event         |
+| deepgram (STT)             | WS frames map 1:1 to progress events                              |
+| openai (tts streaming)     | bytes-received → estimate pct from `expected_chars`               |
+| anthropic (text streaming) | tokens-received → pct of `max_tokens`                             |
+| others                     | no progress (single status event on completion)                   |
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Streaming provider | replicate prediction | progress events min 1/2s, terminal result |
-| Non-streaming provider | openai image | single step-completed event, no intermediate progress |
-| Mid-stream failure | provider errors after 30% | progress emitted, then step-failed |
-| Cap trips mid-stream | F4 BudgetExceededError mid-stream | progress emitted, then step-failed with code=BUDGET_EXCEEDED |
-| Client disconnect | MCP transport drops | server-side continues; state persisted |
-| Reconnect via status | client calls pipeline.status(runId) after disconnect | replay event log from last seen seq |
-| Backpressure | client slow | only status events delivered; progress dropped |
-| Coalescing | provider emits 20 events in 500ms | one event delivered |
+| Scenario               | Setup                                                | Expected                                                     |
+| ---------------------- | ---------------------------------------------------- | ------------------------------------------------------------ |
+| Streaming provider     | replicate prediction                                 | progress events min 1/2s, terminal result                    |
+| Non-streaming provider | openai image                                         | single step-completed event, no intermediate progress        |
+| Mid-stream failure     | provider errors after 30%                            | progress emitted, then step-failed                           |
+| Cap trips mid-stream   | F4 BudgetExceededError mid-stream                    | progress emitted, then step-failed with code=BUDGET_EXCEEDED |
+| Client disconnect      | MCP transport drops                                  | server-side continues; state persisted                       |
+| Reconnect via status   | client calls pipeline.status(runId) after disconnect | replay event log from last seen seq                          |
+| Backpressure           | client slow                                          | only status events delivered; progress dropped               |
+| Coalescing             | provider emits 20 events in 500ms                    | one event delivered                                          |
 
 **Backwards-compat:** additive. Clients without `progressToken` see only the final result.
 
@@ -798,11 +918,13 @@ export interface MCPProgressValue {
 **Inbound (provider → us):**
 
 **Routes** (registered in `packages/server`):
+
 ```
 POST /webhooks/:provider/:runId
 ```
 
 **Signature verification:**
+
 ```ts
 interface WebhookEndpoint {
   provider: string;
@@ -812,14 +934,16 @@ interface WebhookEndpoint {
 ```
 
 Per-provider signature schemes:
-| Provider | Scheme |
-|---|---|
-| replicate | webhook-signature header, svix-format HMAC-SHA256 |
-| fal | x-fal-signature header, HMAC-SHA256(body) using webhook secret |
-| deepgram | x-deepgram-signature header, HMAC-SHA256 |
-| (others) | not yet supported for webhooks |
+
+| Provider  | Scheme                                                         |
+| --------- | -------------------------------------------------------------- |
+| replicate | webhook-signature header, svix-format HMAC-SHA256              |
+| fal       | x-fal-signature header, HMAC-SHA256(body) using webhook secret |
+| deepgram  | x-deepgram-signature header, HMAC-SHA256                       |
+| (others)  | not yet supported for webhooks                                 |
 
 **Mechanism:**
+
 1. Pipeline executor calls provider with `webhookUrl = server.baseUrl + '/webhooks/' + provider + '/' + runId`.
 2. Step state transitions to `running`, run transitions to `suspended`.
 3. Provider posts back to webhook URL.
@@ -829,12 +953,13 @@ Per-provider signature schemes:
 **Outbound (us → caller):**
 
 **Types:**
+
 ```ts
 export interface AsyncConfig {
   webhookUrl?: string;
   onComplete: 'callback' | 'poll';
-  pollIntervalMs?: number;       // for 'poll' mode; default 5000
-  maxWaitMs?: number;            // default 1h
+  pollIntervalMs?: number; // for 'poll' mode; default 5000
+  maxWaitMs?: number; // default 1h
 }
 
 export interface PipelineSubscriptionRequest {
@@ -842,42 +967,45 @@ export interface PipelineSubscriptionRequest {
   webhookUrl: string;
   events?: PipelineEvent['kind'][];
   headers?: Record<string, string>;
-  secret?: string;               // HMAC key; if omitted, server generates and returns it
+  secret?: string; // HMAC key; if omitted, server generates and returns it
 }
 ```
 
 **API:**
+
 ```ts
 // New MCP tool
 pipeline.subscribe({
   runId: '01HXYZ',
   webhookUrl: 'https://yours.example/cb',
   events: ['run-completed', 'run-failed'],
-})
+});
 // Returns: { subscriptionId, secret }
 ```
 
 **Outbound delivery:**
+
 - Each event POSTs `{ runId, event }` body with `X-Media-Pipeline-Signature: sha256=<hex>` header (HMAC of body using subscription secret).
 - Retry on 5xx with exponential backoff: 1s, 5s, 30s, 5min, 30min. Max 5 attempts.
 - Drop on terminal failure; log to event bus.
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Valid inbound webhook | provider posts with valid HMAC | run resumes from suspended state |
-| Invalid signature | tampered body | 401, log, run stays suspended |
-| Unknown runId | webhook for deleted run | 404 |
-| Wrong provider | replicate webhook to /webhooks/fal/:runId | 400 (WebhookProviderUnknownError) |
-| Duplicate webhook | same jobId arrives twice | second is idempotent (no double-resume) |
-| Late webhook | maxWaitMs passed | 410 Gone; run already terminal-failed |
-| Outbound delivery success | subscriber URL returns 200 | delivered once, marked complete |
-| Outbound retry | URL returns 503 | retried per backoff schedule |
-| Outbound max retries exceeded | 5 failed attempts | logged and dropped |
-| Outbound disabled events | subscribed only to run-completed; step-failed fires | not delivered |
+| Scenario                      | Setup                                               | Expected                                |
+| ----------------------------- | --------------------------------------------------- | --------------------------------------- |
+| Valid inbound webhook         | provider posts with valid HMAC                      | run resumes from suspended state        |
+| Invalid signature             | tampered body                                       | 401, log, run stays suspended           |
+| Unknown runId                 | webhook for deleted run                             | 404                                     |
+| Wrong provider                | replicate webhook to /webhooks/fal/:runId           | 400 (WebhookProviderUnknownError)       |
+| Duplicate webhook             | same jobId arrives twice                            | second is idempotent (no double-resume) |
+| Late webhook                  | maxWaitMs passed                                    | 410 Gone; run already terminal-failed   |
+| Outbound delivery success     | subscriber URL returns 200                          | delivered once, marked complete         |
+| Outbound retry                | URL returns 503                                     | retried per backoff schedule            |
+| Outbound max retries exceeded | 5 failed attempts                                   | logged and dropped                      |
+| Outbound disabled events      | subscribed only to run-completed; step-failed fires | not delivered                           |
 
 **Backwards-compat:**
+
 - `async` field optional in pipeline.execute. Default: `onComplete: 'poll'` (current behavior).
 - `pipeline.subscribe` is a new tool.
 - New webhook routes at `/webhooks/*` — does not collide with MCP transport at `/mcp`.
@@ -948,11 +1076,15 @@ export interface RouterContext {
 
 export class Router {
   constructor(private ctx: RouterContext) {}
-  route(config: RouteConfig, inputs: ProviderInput): Promise<{ decision: RouteDecision; output: ProviderOutput }>;
+  route(
+    config: RouteConfig,
+    inputs: ProviderInput,
+  ): Promise<{ decision: RouteDecision; output: ProviderOutput }>;
 }
 ```
 
 **API:**
+
 ```ts
 step: {
   operation: 'image.generate',
@@ -970,31 +1102,32 @@ step: {
 
 **Strategy semantics:**
 
-| Strategy | Behavior |
-|---|---|
-| `first-success` | Try candidates in array order. On `error`, `maxQueueMs` exceeded, or `BudgetExceededError`, move to next. Return first non-error result. |
-| `cheapest-acceptable` | In parallel: compute `estimateCost` and `healthCheck` for every candidate. Filter out those failing `maxUsd`, `maxQueueMs`, or `healthy`. Pick lowest `usdHigh` (weight breaks ties). Execute exactly that one. |
-| `fastest` | Race all candidates with `AbortController`s. First success wins; signal abort on the others. Only legal when **every** candidate's `pricing.json` reports `expectedDurationMs < 5000`; else throws `RouterFastestIneligibleError` at config-time. |
+| Strategy              | Behavior                                                                                                                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `first-success`       | Try candidates in array order. On `error`, `maxQueueMs` exceeded, or `BudgetExceededError`, move to next. Return first non-error result.                                                                                                          |
+| `cheapest-acceptable` | In parallel: compute `estimateCost` and `healthCheck` for every candidate. Filter out those failing `maxUsd`, `maxQueueMs`, or `healthy`. Pick lowest `usdHigh` (weight breaks ties). Execute exactly that one.                                   |
+| `fastest`             | Race all candidates with `AbortController`s. First success wins; signal abort on the others. Only legal when **every** candidate's `pricing.json` reports `expectedDurationMs < 5000`; else throws `RouterFastestIneligibleError` at config-time. |
 
 **Health signal sourcing:**
 
-| Provider | Health probe (cached `healthTtlMs`) | Latency | Queue depth |
-|---|---|---|---|
-| openai | `GET /v1/models` | probe RTT | n/a (treated as 0) |
-| stability | `GET /v1/user/account` | probe RTT | n/a |
-| replicate | `GET /v1/predictions?limit=1` | probe RTT | p95 of last 20 in-process wait times |
-| fal | fal SDK `getQueueRequests(modelId)` | n/a | reported by API |
-| elevenlabs | `GET /v1/user` | probe RTT | n/a |
-| deepgram | `GET /v1/projects` | probe RTT | n/a |
-| anthropic | `GET /v1/models` | probe RTT | n/a |
-| google | OAuth token refresh probe | probe RTT | n/a |
-| ollama (F10) | `GET /api/tags` | probe RTT | n/a |
-| comfyui (F10) | `GET /system_stats` | probe RTT | reported by API (`queue_remaining`) |
-| provider-core mock | configurable | configurable | configurable |
+| Provider           | Health probe (cached `healthTtlMs`) | Latency      | Queue depth                          |
+| ------------------ | ----------------------------------- | ------------ | ------------------------------------ |
+| openai             | `GET /v1/models`                    | probe RTT    | n/a (treated as 0)                   |
+| stability          | `GET /v1/user/account`              | probe RTT    | n/a                                  |
+| replicate          | `GET /v1/predictions?limit=1`       | probe RTT    | p95 of last 20 in-process wait times |
+| fal                | fal SDK `getQueueRequests(modelId)` | n/a          | reported by API                      |
+| elevenlabs         | `GET /v1/user`                      | probe RTT    | n/a                                  |
+| deepgram           | `GET /v1/projects`                  | probe RTT    | n/a                                  |
+| anthropic          | `GET /v1/models`                    | probe RTT    | n/a                                  |
+| google             | OAuth token refresh probe           | probe RTT    | n/a                                  |
+| ollama (F10)       | `GET /api/tags`                     | probe RTT    | n/a                                  |
+| comfyui (F10)      | `GET /system_stats`                 | probe RTT    | reported by API (`queue_remaining`)  |
+| provider-core mock | configurable                        | configurable | configurable                         |
 
 `expectedDurationMs` lives in each provider's `pricing.json` as a peer of unit pricing per `(operation, model, size?)`. Absence ⇒ candidate is `fastest`-ineligible.
 
 **Mechanism:**
+
 1. Resolve candidate inputs (merge `inputOverrides` into the step inputs).
 2. Per strategy, gate on `estimateCost` (F5) and `healthCheck`.
 3. Wrap the selected execution in a cost-ledger preflight (F4).
@@ -1006,24 +1139,24 @@ step: {
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| First-success happy path | candidate[0] succeeds | candidate[0] selected; `rejected = []` |
-| First-success fallback | candidate[0] 500s; candidate[1] succeeds | candidate[1] selected; rejected[0].reason='error' |
-| First-success queue limit | candidate[0] queue=60s, maxQueueMs=30s | candidate[0] skipped (queue-full); candidate[1] attempted |
-| Cheapest picks lowest | A=$0.05, B=$0.02, C=$0.10 all healthy | B selected |
-| Cheapest skips over-budget | A=$0.10 maxUsd=$0.05; B=$0.03 maxUsd=$0.05 | B selected |
-| Cheapest skips unhealthy | A=cheapest but health=down | next-cheapest selected |
-| Cheapest tiebreaker | A=B=$0.02; A.weight=2, B.weight=1 | A selected |
-| Fastest race | A=200ms, B=400ms, both < 5s | A wins, B aborted (rejected.reason='cancelled') |
-| Fastest disallowed | any candidate `expectedDurationMs >= 5000` | `RouterFastestIneligibleError` at config-time |
-| All fail | every candidate errors | `RouterAllCandidatesFailedError` carrying full attempted list |
-| Empty candidates | candidates=[] | `RouterNoCandidatesError` at config-time |
-| Health cache | two routes within `healthTtlMs` | second skips health probe; one probe in total |
-| Race cancellation accounting | fastest, loser's stream had partial output | loser cost charged to ledger tagged race-loser; selected cost normal |
-| Composes with F4 budget | cheapest=$0.04, remaining=$0.03 | preflight blocks selected; falls to next within budget; if none fit, `BudgetExceededError` |
-| Composes with F1 idempotency | same key, second call | re-uses prior decision from idempotency store; **does not re-route** |
-| Composes with F2 cache | cheapest candidate would hit cache | cache check happens **after** routing; preflight cost rebated to $0 on hit |
+| Scenario                     | Setup                                      | Expected                                                                                   |
+| ---------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| First-success happy path     | candidate[0] succeeds                      | candidate[0] selected; `rejected = []`                                                     |
+| First-success fallback       | candidate[0] 500s; candidate[1] succeeds   | candidate[1] selected; rejected[0].reason='error'                                          |
+| First-success queue limit    | candidate[0] queue=60s, maxQueueMs=30s     | candidate[0] skipped (queue-full); candidate[1] attempted                                  |
+| Cheapest picks lowest        | A=$0.05, B=$0.02, C=$0.10 all healthy      | B selected                                                                                 |
+| Cheapest skips over-budget   | A=$0.10 maxUsd=$0.05; B=$0.03 maxUsd=$0.05 | B selected                                                                                 |
+| Cheapest skips unhealthy     | A=cheapest but health=down                 | next-cheapest selected                                                                     |
+| Cheapest tiebreaker          | A=B=$0.02; A.weight=2, B.weight=1          | A selected                                                                                 |
+| Fastest race                 | A=200ms, B=400ms, both < 5s                | A wins, B aborted (rejected.reason='cancelled')                                            |
+| Fastest disallowed           | any candidate `expectedDurationMs >= 5000` | `RouterFastestIneligibleError` at config-time                                              |
+| All fail                     | every candidate errors                     | `RouterAllCandidatesFailedError` carrying full attempted list                              |
+| Empty candidates             | candidates=[]                              | `RouterNoCandidatesError` at config-time                                                   |
+| Health cache                 | two routes within `healthTtlMs`            | second skips health probe; one probe in total                                              |
+| Race cancellation accounting | fastest, loser's stream had partial output | loser cost charged to ledger tagged race-loser; selected cost normal                       |
+| Composes with F4 budget      | cheapest=$0.04, remaining=$0.03            | preflight blocks selected; falls to next within budget; if none fit, `BudgetExceededError` |
+| Composes with F1 idempotency | same key, second call                      | re-uses prior decision from idempotency store; **does not re-route**                       |
+| Composes with F2 cache       | cheapest candidate would hit cache         | cache check happens **after** routing; preflight cost rebated to $0 on hit                 |
 
 **Backwards-compat:** purely additive. `step.route` is optional; absent ⇒ legacy single-provider `step.provider`/`step.model` path preserved.
 
@@ -1039,9 +1172,9 @@ step: {
 
 ```ts
 export interface VariantsConfig {
-  n: number;                                // 2..16
+  n: number; // 2..16
   seedStrategy?: 'random' | 'sequential' | 'fixed-list';
-  seeds?: number[];                         // required if seedStrategy='fixed-list'
+  seeds?: number[]; // required if seedStrategy='fixed-list'
   judge: JudgeConfig;
   /** What to do with non-winners. Default 'archive' (kept in artifact registry, tagged loser). */
   loserAction?: 'archive' | 'discard';
@@ -1054,8 +1187,8 @@ export interface VariantsConfig {
 export type JudgeConfig =
   | { type: 'llm-judge'; criteria: string; model?: string; provider?: string; rubric?: JudgeRubric }
   | { type: 'image-judge'; criteria: 'clip-score' | 'aesthetic'; reference?: string }
-  | { type: 'rule'; expression: string }      // JSONata-like, evaluated against each variant's outputs
-  | { type: 'custom'; toolName: string };     // MCP tool with signature (VariantInput[]) -> { winnerIndex, rationale? }
+  | { type: 'rule'; expression: string } // JSONata-like, evaluated against each variant's outputs
+  | { type: 'custom'; toolName: string }; // MCP tool with signature (VariantInput[]) -> { winnerIndex, rationale? }
 
 export interface JudgeRubric {
   /** Weights sum to 1.0. */
@@ -1064,9 +1197,9 @@ export interface JudgeRubric {
 
 export interface VariantResult {
   variantIndex: number;
-  artifactId?: string;                      // absent if generation failed
+  artifactId?: string; // absent if generation failed
   costUsd: number;
-  judgeScore?: number;                      // 0..1
+  judgeScore?: number; // 0..1
   judgeRationale?: string;
   winner: boolean;
   rejected?: 'safety' | 'judge-low' | 'gate-fail' | 'generation-error';
@@ -1074,7 +1207,7 @@ export interface VariantResult {
 }
 
 export interface VariantsStepOutput {
-  winner?: VariantResult;                   // absent if every variant rejected
+  winner?: VariantResult; // absent if every variant rejected
   losers: VariantResult[];
   totalCostUsd: number;
   judgeUsdCost: number;
@@ -1082,6 +1215,7 @@ export interface VariantsStepOutput {
 ```
 
 **API:**
+
 ```ts
 step: {
   operation: 'image.generate',
@@ -1097,15 +1231,16 @@ step: {
 
 **Judge implementations:**
 
-| Judge type | Backend | Cost source | Notes |
-|---|---|---|---|
-| `llm-judge` | anthropic (default), openai, google, ollama (F10) | per-token via F5 | structured-output prompt; expects `{ winner_index, scores[], rationale }` |
-| `image-judge / clip-score` | in-process CLIP model (`@xenova/transformers` ONNX) | $0 | cosine sim vs prompt or `reference` image |
-| `image-judge / aesthetic` | replicate `improved-aesthetic-predictor` (default), local via F10 | per-call | uses Laion aesthetic score 0..10 normalized to 0..1 |
-| `rule` | in-process expression evaluator | $0 | e.g., `outputs.metadata.score > 0.7 && outputs.width >= 1024` |
-| `custom` | any registered MCP tool | per-call | tool receives `{ variants: VariantInput[] }`; returns `{ winnerIndex, rationale? }` |
+| Judge type                 | Backend                                                           | Cost source      | Notes                                                                               |
+| -------------------------- | ----------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------- |
+| `llm-judge`                | anthropic (default), openai, google, ollama (F10)                 | per-token via F5 | structured-output prompt; expects `{ winner_index, scores[], rationale }`           |
+| `image-judge / clip-score` | in-process CLIP model (`@xenova/transformers` ONNX)               | $0               | cosine sim vs prompt or `reference` image                                           |
+| `image-judge / aesthetic`  | replicate `improved-aesthetic-predictor` (default), local via F10 | per-call         | uses Laion aesthetic score 0..10 normalized to 0..1                                 |
+| `rule`                     | in-process expression evaluator                                   | $0               | e.g., `outputs.metadata.score > 0.7 && outputs.width >= 1024`                       |
+| `custom`                   | any registered MCP tool                                           | per-call         | tool receives `{ variants: VariantInput[] }`; returns `{ winnerIndex, rationale? }` |
 
 **Mechanism:**
+
 1. Generate N variant input sets per `seedStrategy`. If `perVariantCandidate=true` and `step.route.candidates.length >= 1`, distribute variants round-robin across candidates.
 2. Fan out in parallel under a single F4 budget preflight (sum of estimates × N).
 3. After all variants resolve (success or generation-error), assemble judge input.
@@ -1122,22 +1257,22 @@ step: {
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| LLM judge happy path | n=4, llm-judge | winner has highest judgeScore; 3 losers archived |
-| Score tie | two variants score 0.95 | first index wins; rationale notes tie |
-| Judge unavailable | judge model 500s | `JudgeUnavailableError`; variants returned with no winner; losers archived if action=archive |
-| All variants fail safety | n=4, every output blocked by F16 | `VariantsAllRejectedError(reason='safety')` |
-| Partial generation failure | 3/4 succeed | judge sees 3; selects winner; failed variant has `rejected='generation-error'` |
-| Below `minScore` | n=4, best score=0.4, minScore=0.7 | `VariantsAllRejectedError(reason='judge-low')` |
-| F2 cache | same prompt+seed run twice | second run's variants are cache hits; judge runs again (judge results are not cached by default) |
-| F4 budget interaction | n=4 × $0.05 each, budget=$0.15 | preflight blocks; depending on `onExceed`, aborts or suspends |
-| Per-variant candidate | n=3, route.candidates=[A,B,C] | one variant per candidate |
-| Image judge / CLIP | n=4 image-gen | CLIP embeds locally; highest cosine to prompt wins; judge cost=$0 |
-| Custom judge | tool `tools/my-judge` returns winnerIndex=2 | variant 2 wins |
-| Rule judge | rule: `outputs.metadata.score > 0.7` | first matching wins; if none, `VariantsAllRejectedError` |
-| Loser action=discard | losers exist | loser artifacts deleted; only winner persists |
-| Composes with F8 routing | per-variant candidates from a router | each variant's `decision` recorded; sum-of-routes cost tallied |
+| Scenario                   | Setup                                       | Expected                                                                                         |
+| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| LLM judge happy path       | n=4, llm-judge                              | winner has highest judgeScore; 3 losers archived                                                 |
+| Score tie                  | two variants score 0.95                     | first index wins; rationale notes tie                                                            |
+| Judge unavailable          | judge model 500s                            | `JudgeUnavailableError`; variants returned with no winner; losers archived if action=archive     |
+| All variants fail safety   | n=4, every output blocked by F16            | `VariantsAllRejectedError(reason='safety')`                                                      |
+| Partial generation failure | 3/4 succeed                                 | judge sees 3; selects winner; failed variant has `rejected='generation-error'`                   |
+| Below `minScore`           | n=4, best score=0.4, minScore=0.7           | `VariantsAllRejectedError(reason='judge-low')`                                                   |
+| F2 cache                   | same prompt+seed run twice                  | second run's variants are cache hits; judge runs again (judge results are not cached by default) |
+| F4 budget interaction      | n=4 × $0.05 each, budget=$0.15              | preflight blocks; depending on `onExceed`, aborts or suspends                                    |
+| Per-variant candidate      | n=3, route.candidates=[A,B,C]               | one variant per candidate                                                                        |
+| Image judge / CLIP         | n=4 image-gen                               | CLIP embeds locally; highest cosine to prompt wins; judge cost=$0                                |
+| Custom judge               | tool `tools/my-judge` returns winnerIndex=2 | variant 2 wins                                                                                   |
+| Rule judge                 | rule: `outputs.metadata.score > 0.7`        | first matching wins; if none, `VariantsAllRejectedError`                                         |
+| Loser action=discard       | losers exist                                | loser artifacts deleted; only winner persists                                                    |
+| Composes with F8 routing   | per-variant candidates from a router        | each variant's `decision` recorded; sum-of-routes cost tallied                                   |
 
 **Backwards-compat:** additive. `variants` field optional. Composes with F2 (cache), F4 (budget), F8 (routing), F16 (safety).
 
@@ -1151,19 +1286,19 @@ step: {
 
 **New packages:**
 
-| Package | npm name | Operations |
-|---|---|---|
-| `packages/ollama` | `@reaatech/media-pipeline-mcp-ollama` | `text.complete`, `embedding.generate`, `image.describe` (multimodal) |
-| `packages/comfyui` | `@reaatech/media-pipeline-mcp-comfyui` | `image.generate`, `image.edit`, `video.generate` (per workflow) |
+| Package            | npm name                               | Operations                                                           |
+| ------------------ | -------------------------------------- | -------------------------------------------------------------------- |
+| `packages/ollama`  | `@reaatech/media-pipeline-mcp-ollama`  | `text.complete`, `embedding.generate`, `image.describe` (multimodal) |
+| `packages/comfyui` | `@reaatech/media-pipeline-mcp-comfyui` | `image.generate`, `image.edit`, `video.generate` (per workflow)      |
 
 **Ollama provider:**
 
 ```ts
 // packages/ollama/src/ollama-provider.ts
 export interface OllamaConfig {
-  baseUrl: string;                          // default 'http://localhost:11434'
-  defaultModel?: string;                    // e.g., 'llama3.1:8b'
-  timeoutMs?: number;                       // default 120_000
+  baseUrl: string; // default 'http://localhost:11434'
+  defaultModel?: string; // e.g., 'llama3.1:8b'
+  timeoutMs?: number; // default 120_000
   /** Headers for reverse-proxy auth. */
   headers?: Record<string, string>;
   /** Pull model on first use if not present. Default false. */
@@ -1183,25 +1318,25 @@ export class OllamaProvider extends BaseProvider {
 ```ts
 // packages/comfyui/src/comfyui-provider.ts
 export interface ComfyUIConfig {
-  baseUrl: string;                          // default 'http://localhost:8188'
+  baseUrl: string; // default 'http://localhost:8188'
   /** Path to user-supplied workflow JSON files. */
   workflowsDir?: string;
   /** Copy outputs to the storage backend rather than leaving them in ComfyUI's output dir. */
   downloadOutputs?: boolean;
-  pollIntervalMs?: number;                  // default 1000
+  pollIntervalMs?: number; // default 1000
   /** Server-side workflow retention before output cleanup. Default 600s. */
   retentionMs?: number;
 }
 
 export interface ComfyUIWorkflow {
   name: string;
-  apiFormat: object;                        // ComfyUI's "API format" graph, parameterized
+  apiFormat: object; // ComfyUI's "API format" graph, parameterized
   inputs: Record<string, ComfyParamSpec>;
   outputs: Record<string, 'image' | 'video' | 'mask' | 'latent'>;
 }
 
 export interface ComfyParamSpec {
-  path: string;                             // dotted path into apiFormat (e.g., 'nodes.6.inputs.text')
+  path: string; // dotted path into apiFormat (e.g., 'nodes.6.inputs.text')
   type: 'string' | 'number' | 'boolean' | 'enum';
   enum?: string[];
   default?: unknown;
@@ -1211,12 +1346,12 @@ export interface ComfyParamSpec {
 
 **Built-in workflows** (shipped in `packages/comfyui/src/workflows/*.json`):
 
-| Slug | Operation | Underlying model |
-|---|---|---|
-| `sdxl-text2img` | image.generate | Stable Diffusion XL base |
-| `sdxl-img2img` | image.edit | Stable Diffusion XL base + denoising |
-| `flux-text2img` | image.generate | Black Forest Labs Flux.1-dev |
-| `svd-img2vid` | video.generate | Stable Video Diffusion |
+| Slug            | Operation      | Underlying model                     |
+| --------------- | -------------- | ------------------------------------ |
+| `sdxl-text2img` | image.generate | Stable Diffusion XL base             |
+| `sdxl-img2img`  | image.edit     | Stable Diffusion XL base + denoising |
+| `flux-text2img` | image.generate | Black Forest Labs Flux.1-dev         |
+| `svd-img2vid`   | video.generate | Stable Video Diffusion               |
 
 User workflows discovered at construction time from `workflowsDir`. Selecting a workflow uses `model: 'workflow:<slug>'` (built-ins) or `model: 'workflow:custom/<file-basename>'`.
 
@@ -1236,6 +1371,7 @@ variants: { n: 4, judge: { type: 'llm-judge', provider: 'ollama', model: 'llama3
 ```
 
 **Mechanism (ComfyUI):**
+
 1. On provider construction, load built-in + `workflowsDir/*.json` and validate each against the workflow shape.
 2. Per execution: clone the workflow's `apiFormat`, write inputs at their declared `path`s, POST `/prompt` → `{ prompt_id }`.
 3. Persist `prompt_id` to step state immediately (enables F3 resume).
@@ -1246,35 +1382,35 @@ variants: { n: 4, judge: { type: 'llm-judge', provider: 'ollama', model: 'llama3
 
 **Per-implementation features:**
 
-| Feature | Ollama | ComfyUI |
-|---|---|---|
-| `estimateCost` | `{ usdLow: 0, usdHigh: 0 }` | `{ 0, 0 }` |
-| Streaming (F6) | yes (SSE per token) | yes (per-node progress) |
-| Webhooks (F7) | no | no |
-| `healthCheck` | `GET /api/tags` | `GET /system_stats` (also reports `queue_remaining`) |
-| Cache (F2) | text non-det by default | det per fixed `seed`; cache enabled when seed is provided and non-negative |
-| Variants (F9) | as `llm-judge` backend | as image-gen backend |
-| Resume (F3) | trivial (synchronous-ish) | resumes via persisted `prompt_id` |
+| Feature        | Ollama                      | ComfyUI                                                                    |
+| -------------- | --------------------------- | -------------------------------------------------------------------------- |
+| `estimateCost` | `{ usdLow: 0, usdHigh: 0 }` | `{ 0, 0 }`                                                                 |
+| Streaming (F6) | yes (SSE per token)         | yes (per-node progress)                                                    |
+| Webhooks (F7)  | no                          | no                                                                         |
+| `healthCheck`  | `GET /api/tags`             | `GET /system_stats` (also reports `queue_remaining`)                       |
+| Cache (F2)     | text non-det by default     | det per fixed `seed`; cache enabled when seed is provided and non-negative |
+| Variants (F9)  | as `llm-judge` backend      | as image-gen backend                                                       |
+| Resume (F3)    | trivial (synchronous-ish)   | resumes via persisted `prompt_id`                                          |
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Ollama text completion | local server up | result returned, cost=$0 |
-| Ollama streaming | progressToken on text.complete | per-token events, then final result |
-| Ollama auto-pull | `autoPull=true`, model absent | provider pulls model, then runs |
-| Ollama server down | `ECONNREFUSED` | `ProviderUnavailableError` (retryable) |
-| Ollama as F9 judge | provider=ollama in JudgeConfig | judge runs locally; judge cost=$0 |
-| ComfyUI builtin workflow | `model: 'workflow:sdxl-text2img'` | image returned and stored |
-| ComfyUI custom workflow | workflowsDir has `my-flow.json` | `model: 'workflow:custom/my-flow'` resolves |
-| ComfyUI unknown workflow | `model: 'workflow:nope'` | `WorkflowNotFoundError` at execute |
-| ComfyUI param mismatch | workflow needs `cfg`, inputs provide `cfg_scale` | `InvalidInputError` listing missing/extra params |
-| ComfyUI resume | restart mid-poll | re-attaches via `prompt_id`; same outputs |
-| ComfyUI expired | resume after `retentionMs` | `WorkflowExpiredError` |
-| ComfyUI download outputs | `downloadOutputs=true` | files copied to configured storage backend, not just ComfyUI's dir |
-| F8 routing with local | strategy=cheapest-acceptable, ollama+openai | ollama wins (always $0) |
-| F4 budget | run includes ollama and openai steps | preflight returns $0 for ollama; only openai counted against cap |
-| F2 cache (ComfyUI) | same seed + workflow | cache hit, no provider call |
+| Scenario                 | Setup                                            | Expected                                                           |
+| ------------------------ | ------------------------------------------------ | ------------------------------------------------------------------ |
+| Ollama text completion   | local server up                                  | result returned, cost=$0                                           |
+| Ollama streaming         | progressToken on text.complete                   | per-token events, then final result                                |
+| Ollama auto-pull         | `autoPull=true`, model absent                    | provider pulls model, then runs                                    |
+| Ollama server down       | `ECONNREFUSED`                                   | `ProviderUnavailableError` (retryable)                             |
+| Ollama as F9 judge       | provider=ollama in JudgeConfig                   | judge runs locally; judge cost=$0                                  |
+| ComfyUI builtin workflow | `model: 'workflow:sdxl-text2img'`                | image returned and stored                                          |
+| ComfyUI custom workflow  | workflowsDir has `my-flow.json`                  | `model: 'workflow:custom/my-flow'` resolves                        |
+| ComfyUI unknown workflow | `model: 'workflow:nope'`                         | `WorkflowNotFoundError` at execute                                 |
+| ComfyUI param mismatch   | workflow needs `cfg`, inputs provide `cfg_scale` | `InvalidInputError` listing missing/extra params                   |
+| ComfyUI resume           | restart mid-poll                                 | re-attaches via `prompt_id`; same outputs                          |
+| ComfyUI expired          | resume after `retentionMs`                       | `WorkflowExpiredError`                                             |
+| ComfyUI download outputs | `downloadOutputs=true`                           | files copied to configured storage backend, not just ComfyUI's dir |
+| F8 routing with local    | strategy=cheapest-acceptable, ollama+openai      | ollama wins (always $0)                                            |
+| F4 budget                | run includes ollama and openai steps             | preflight returns $0 for ollama; only openai counted against cap   |
+| F2 cache (ComfyUI)       | same seed + workflow                             | cache hit, no provider call                                        |
 
 **Backwards-compat:** purely additive; new packages, no changes to existing providers.
 
@@ -1327,6 +1463,7 @@ export interface RatioFanOutOutput {
 ```
 
 **API:**
+
 ```ts
 step: {
   operation: 'image.generate',
@@ -1337,16 +1474,17 @@ step: {
 
 **Per-provider native-ratio support:**
 
-| Provider | Operation | Native ratios | Notes |
-|---|---|---|---|
-| openai | image.generate (dall-e-3) | 1:1, 16:9 (1024×1792 swapped), 9:16 (1792×1024 swapped) | size param: 1024×1024 / 1024×1792 / 1792×1024 |
-| stability | image.generate (sd3-medium) | 1:1, 16:9, 21:9, 2:3, 3:2, 4:5, 5:4, 9:16 | aspect_ratio param |
-| replicate (sdxl) | image.generate | any W,H ∈ {512,768,1024,1152,1216,1344,1536} | quantize to nearest valid pair |
-| fal (flux-pro) | image.generate | 1:1, 4:3, 3:4, 16:9, 9:16 | image_size param |
-| google (imagen) | image.generate | 1:1, 9:16, 16:9, 3:4, 4:3 | aspectRatio param |
-| comfyui (F10) | per workflow | width/height inputs; quantization per workflow | |
+| Provider         | Operation                   | Native ratios                                           | Notes                                         |
+| ---------------- | --------------------------- | ------------------------------------------------------- | --------------------------------------------- |
+| openai           | image.generate (dall-e-3)   | 1:1, 16:9 (1024×1792 swapped), 9:16 (1792×1024 swapped) | size param: 1024×1024 / 1024×1792 / 1792×1024 |
+| stability        | image.generate (sd3-medium) | 1:1, 16:9, 21:9, 2:3, 3:2, 4:5, 5:4, 9:16               | aspect_ratio param                            |
+| replicate (sdxl) | image.generate              | any W,H ∈ {512,768,1024,1152,1216,1344,1536}            | quantize to nearest valid pair                |
+| fal (flux-pro)   | image.generate              | 1:1, 4:3, 3:4, 16:9, 9:16                               | image_size param                              |
+| google (imagen)  | image.generate              | 1:1, 9:16, 16:9, 3:4, 4:3                               | aspectRatio param                             |
+| comfyui (F10)    | per workflow                | width/height inputs; quantization per workflow          |                                               |
 
 **Fallback mechanism:**
+
 1. Partition requested ratios into `native` (the provider supports directly) and `derived`.
 2. Generate native ratios as separate provider calls (cached independently via F2).
 3. For `derived`:
@@ -1361,19 +1499,19 @@ step: {
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| All native | openai, ratios=[1:1,9:16,16:9] | 3 native calls, no crops; cost=3× |
-| Mixed | sdxl, ratios=[1:1, 21:9] | 1:1 native; 21:9 cropped from 1:1; cost=2× one native call |
-| `reuseLargest=true` | sd3, ratios=[1:1, 9:16, 4:5] | one largest-native call (e.g., 9:16 base), 1:1 and 4:5 cropped |
-| `reuseLargest=false` | sd3, ratios=[1:1, 9:16] | two native calls; no derived |
-| `fallback=fail` | provider can't do 21:9 | `RatioUnsupportedError` |
-| `fallback=pad` | provider does 16:9, asked 1:1 | source 16:9 padded with `padColor` to fit a 1:1 bbox |
-| Face-aware crop | face detected near edge | crop window biased to keep face whole |
-| F2 cache | re-run same prompt + ratios | native artifacts cached; crops recomputed only if missing |
-| Custom ratio | `'7:3'` | accepted (validated 1..32), routed to largest-native + crop |
-| Invalid ratio | `'0:1'` | `InvalidInputError` at parse |
-| Video op | video.generate ratios=[16:9, 9:16] | ffmpeg crop applied to derived; cost=1× native |
+| Scenario             | Setup                              | Expected                                                       |
+| -------------------- | ---------------------------------- | -------------------------------------------------------------- |
+| All native           | openai, ratios=[1:1,9:16,16:9]     | 3 native calls, no crops; cost=3×                              |
+| Mixed                | sdxl, ratios=[1:1, 21:9]           | 1:1 native; 21:9 cropped from 1:1; cost=2× one native call     |
+| `reuseLargest=true`  | sd3, ratios=[1:1, 9:16, 4:5]       | one largest-native call (e.g., 9:16 base), 1:1 and 4:5 cropped |
+| `reuseLargest=false` | sd3, ratios=[1:1, 9:16]            | two native calls; no derived                                   |
+| `fallback=fail`      | provider can't do 21:9             | `RatioUnsupportedError`                                        |
+| `fallback=pad`       | provider does 16:9, asked 1:1      | source 16:9 padded with `padColor` to fit a 1:1 bbox           |
+| Face-aware crop      | face detected near edge            | crop window biased to keep face whole                          |
+| F2 cache             | re-run same prompt + ratios        | native artifacts cached; crops recomputed only if missing      |
+| Custom ratio         | `'7:3'`                            | accepted (validated 1..32), routed to largest-native + crop    |
+| Invalid ratio        | `'0:1'`                            | `InvalidInputError` at parse                                   |
+| Video op             | video.generate ratios=[16:9, 9:16] | ffmpeg crop applied to derived; cost=1× native                 |
 
 **Backwards-compat:** `ratios` field optional. Existing single-artifact response preserved when absent.
 
@@ -1393,13 +1531,13 @@ step: {
 export type SubtitleFormat = 'srt' | 'vtt' | 'ass';
 
 export interface SubtitleConfig {
-  artifactId: string;                       // input video or audio
-  language?: string;                        // BCP-47; auto-detect if absent
-  format?: SubtitleFormat;                  // default 'srt'
+  artifactId: string; // input video or audio
+  language?: string; // BCP-47; auto-detect if absent
+  format?: SubtitleFormat; // default 'srt'
   /** STT provider override. Default: project default; resolves through F8 if `route` set. */
   sttProvider?: string;
   sttModel?: string;
-  burnIn?: BurnInOptions;                   // omit = sidecar only
+  burnIn?: BurnInOptions; // omit = sidecar only
   /** Speaker labels (Deepgram diarization). Default false. */
   diarize?: boolean;
   /** Translate to target language using anthropic/google. */
@@ -1407,19 +1545,19 @@ export interface SubtitleConfig {
 }
 
 export interface BurnInOptions {
-  font?: string;                            // default 'Inter'
-  fontSize?: number;                        // px at 1080p, scaled. Default 32
-  fontColor?: string;                       // default '#FFFFFF'
+  font?: string; // default 'Inter'
+  fontSize?: number; // px at 1080p, scaled. Default 32
+  fontColor?: string; // default '#FFFFFF'
   outline?: { color: string; widthPx: number }; // default { '#000000', 2 }
-  position?: 'top' | 'middle' | 'bottom';   // default 'bottom'
-  marginPx?: number;                        // default 60 at 1080p
+  position?: 'top' | 'middle' | 'bottom'; // default 'bottom'
+  marginPx?: number; // default 60 at 1080p
   /** Box behind text for legibility. */
   background?: { color: string; opacity: number };
 }
 
 export interface SubtitleOutput {
-  subtitleArtifactId: string;               // .srt/.vtt/.ass sidecar
-  burnedArtifactId?: string;                // present only if burnIn set
+  subtitleArtifactId: string; // .srt/.vtt/.ass sidecar
+  burnedArtifactId?: string; // present only if burnIn set
   language: string;
   segments: SubtitleSegment[];
   totalCostUsd: number;
@@ -1430,18 +1568,20 @@ export interface SubtitleSegment {
   startMs: number;
   endMs: number;
   text: string;
-  speaker?: string;                         // diarized
+  speaker?: string; // diarized
   confidence?: number;
 }
 ```
 
 **API:**
+
 ```ts
 { operation: 'video.subtitle',
   inputs: { artifactId: 'art_1', language: 'en', format: 'srt', burnIn: { fontSize: 28 } } }
 ```
 
 **Mechanism:**
+
 1. Resolve input artifact; if it's a video, extract audio (`ffmpeg -i in.mp4 -vn -ac 1 -ar 16000 out.wav`).
 2. Run STT via provider (Deepgram default; OpenAI Whisper as alternate). Emit `step-progress` per STT chunk.
 3. Build subtitle segments respecting max line length (42 chars) and CPS limit (17). Merge runs from the same speaker within 200ms gaps.
@@ -1455,37 +1595,38 @@ export interface SubtitleSegment {
 8. Emit `SubtitleOutput`.
 
 **ffmpeg runtime contract:**
+
 - Production: system ffmpeg required (documented in `docs/development.md`). Detected via `which ffmpeg` at server bootstrap; absence emits a startup warning if any video op is enabled.
 - Dev fallback: `@ffmpeg-installer/ffmpeg` as a `devDependencies` peer; loaded if system ffmpeg is missing.
 - All ffmpeg invocations go through `packages/video-gen/src/ffmpeg.ts` wrapper which logs the full command line for reproducibility.
 
 **Per-STT-provider notes:**
 
-| Provider | Diarization | Languages | Streaming progress |
-|---|---|---|---|
-| deepgram | yes (`diarize=true`) | 30+ | WS streamed; native progress |
-| openai (whisper-1) | no | 99 | one-shot; progress via bytes-read |
-| google (chirp) | yes | 100+ | streaming via Vertex |
+| Provider           | Diarization          | Languages | Streaming progress                |
+| ------------------ | -------------------- | --------- | --------------------------------- |
+| deepgram           | yes (`diarize=true`) | 30+       | WS streamed; native progress      |
+| openai (whisper-1) | no                   | 99        | one-shot; progress via bytes-read |
+| google (chirp)     | yes                  | 100+      | streaming via Vertex              |
 
 **Affected:** `packages/video-gen/src/subtitle.ts` (new), `packages/video-gen/src/ffmpeg.ts` (new wrapper, also used by F14), `packages/server` (registers `video.subtitle`), pipeline.
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Audio in, SRT out | mp3 input, format=srt | sidecar .srt with valid segments |
-| Video in, sidecar only | mp4 input, no burnIn | sidecar; no derived video |
-| Burn-in default | mp4 + burnIn={} | new mp4 with subtitles rendered |
-| Diarization | diarize=true, deepgram | segments carry `speaker` |
-| Translation | en→es, translateTo=es | translated text, original timing |
-| Auto-detect language | language absent | language set in output from STT |
-| ASS format with positioning | format=ass, burnIn.position=top | ass styling reflects position |
-| Long line wrap | one 80-char utterance | split into two lines under 42 chars each |
-| ffmpeg missing | no system ffmpeg, no fallback installed | startup warning; op throws `FfmpegUnavailableError` |
-| F2 cache | same artifactId + params | cached subtitle artifact returned, no STT call |
-| F6 streaming | progressToken | per-chunk progress as STT progresses |
-| Cost accounting | STT $0.012, no burn-in | totalCostUsd = STT only |
-| CPS over limit | dense audio, > 17 cps | segments split to respect cps |
+| Scenario                    | Setup                                   | Expected                                            |
+| --------------------------- | --------------------------------------- | --------------------------------------------------- |
+| Audio in, SRT out           | mp3 input, format=srt                   | sidecar .srt with valid segments                    |
+| Video in, sidecar only      | mp4 input, no burnIn                    | sidecar; no derived video                           |
+| Burn-in default             | mp4 + burnIn={}                         | new mp4 with subtitles rendered                     |
+| Diarization                 | diarize=true, deepgram                  | segments carry `speaker`                            |
+| Translation                 | en→es, translateTo=es                   | translated text, original timing                    |
+| Auto-detect language        | language absent                         | language set in output from STT                     |
+| ASS format with positioning | format=ass, burnIn.position=top         | ass styling reflects position                       |
+| Long line wrap              | one 80-char utterance                   | split into two lines under 42 chars each            |
+| ffmpeg missing              | no system ffmpeg, no fallback installed | startup warning; op throws `FfmpegUnavailableError` |
+| F2 cache                    | same artifactId + params                | cached subtitle artifact returned, no STT call      |
+| F6 streaming                | progressToken                           | per-chunk progress as STT progresses                |
+| Cost accounting             | STT $0.012, no burn-in                  | totalCostUsd = STT only                             |
+| CPS over limit              | dense audio, > 17 cps                   | segments split to respect cps                       |
 
 **Backwards-compat:** new operation; no existing tool changed. ffmpeg becomes a documented runtime requirement for any installation enabling video ops.
 
@@ -1526,7 +1667,7 @@ export interface StyleRef {
 }
 
 export interface BrandKit {
-  primaryColor?: string;                    // hex
+  primaryColor?: string; // hex
   secondaryColor?: string;
   fontFamily?: string;
   logoArtifactId?: string;
@@ -1541,34 +1682,42 @@ export type ContextRef =
 ```
 
 **API:**
+
 ```ts
 pipeline.execute({
   context: {
     voices: { narrator: { provider: 'elevenlabs', voiceId: '...', settings: { stability: 0.6 } } },
-    styles: { hero:    { description: 'cinematic, golden hour, shallow depth of field' } },
+    styles: { hero: { description: 'cinematic, golden hour, shallow depth of field' } },
     brandKit: { primaryColor: '#FF6B35', fontFamily: 'Inter' },
   },
   steps: [
-    { id: 's1', operation: 'audio.tts',
-      inputs: { text: '...', voice: { $ref: { kind: 'voice', name: 'narrator' } } } },
-    { id: 's2', operation: 'image.generate',
-      inputs: { prompt: 'cyberpunk skyline', style: { $ref: { kind: 'style', name: 'hero' } } } },
+    {
+      id: 's1',
+      operation: 'audio.tts',
+      inputs: { text: '...', voice: { $ref: { kind: 'voice', name: 'narrator' } } },
+    },
+    {
+      id: 's2',
+      operation: 'image.generate',
+      inputs: { prompt: 'cyberpunk skyline', style: { $ref: { kind: 'style', name: 'hero' } } },
+    },
   ],
-})
+});
 ```
 
 **Resolution rules:**
 
-| Reference target | Resolves to |
-|---|---|
-| `voice` in `audio.tts` | provider+voiceId+settings merged into step `inputs` |
+| Reference target            | Resolves to                                                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `voice` in `audio.tts`      | provider+voiceId+settings merged into step `inputs`                                                                                    |
 | `style` in `image.generate` | concatenated to `inputs.prompt` (description) and `inputs.negative_prompt` (negative); `perProvider` overrides win per active provider |
-| `style` in `video.generate` | same as image |
-| `brand.primaryColor` etc. | replaced inline anywhere `{ $ref: { kind: 'brand', key: 'primaryColor' } }` appears |
-| Unknown name | `ContextRefUnknownError(kind, name)` at step-prepare time |
-| Type mismatch | `ContextRefTypeError(stepOp, refKind)` |
+| `style` in `video.generate` | same as image                                                                                                                          |
+| `brand.primaryColor` etc.   | replaced inline anywhere `{ $ref: { kind: 'brand', key: 'primaryColor' } }` appears                                                    |
+| Unknown name                | `ContextRefUnknownError(kind, name)` at step-prepare time                                                                              |
+| Type mismatch               | `ContextRefTypeError(stepOp, refKind)`                                                                                                 |
 
 **Mechanism:**
+
 - `RunContext` is part of the `PipelineRun` data (persisted via §0.1). Resolution happens at step-prepare, after F8 routing decides the candidate (so `perProvider` lookups know the provider).
 - All resolutions are pure (no I/O), so they participate in F2 cache key computation: the resolved value contributes to the deterministic input hash, not the raw `$ref` token.
 - Context is immutable per run. `pipeline.resume` reuses the persisted context.
@@ -1577,17 +1726,17 @@ pipeline.execute({
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Voice ref happy path | TTS step with `voice.$ref` | resolved to elevenlabs voiceId+settings |
-| Style ref happy path | image-gen with style.$ref | description appended to prompt |
-| Per-provider style | hero.perProvider.openai overrides description | active provider=openai → override used |
-| Brand color ref | { $ref: { kind: 'brand', key: 'primaryColor' } } in prompt | inline-replaced with hex |
-| Unknown ref name | { $ref: { kind: 'voice', name: 'nope' } } | `ContextRefUnknownError` |
-| Type mismatch | style $ref in audio.tts inputs | `ContextRefTypeError` |
-| Resume reuses context | run resumed | persisted context replayed; no re-validation needed |
-| F2 cache | same prompt + same style ref | hits cache after resolution |
-| F8 routing changes provider | second attempt uses different candidate | `perProvider` override re-applied for new candidate |
+| Scenario                    | Setup                                                      | Expected                                            |
+| --------------------------- | ---------------------------------------------------------- | --------------------------------------------------- |
+| Voice ref happy path        | TTS step with `voice.$ref`                                 | resolved to elevenlabs voiceId+settings             |
+| Style ref happy path        | image-gen with style.$ref                                  | description appended to prompt                      |
+| Per-provider style          | hero.perProvider.openai overrides description              | active provider=openai → override used              |
+| Brand color ref             | { $ref: { kind: 'brand', key: 'primaryColor' } } in prompt | inline-replaced with hex                            |
+| Unknown ref name            | { $ref: { kind: 'voice', name: 'nope' } }                  | `ContextRefUnknownError`                            |
+| Type mismatch               | style $ref in audio.tts inputs                             | `ContextRefTypeError`                               |
+| Resume reuses context       | run resumed                                                | persisted context replayed; no re-validation needed |
+| F2 cache                    | same prompt + same style ref                               | hits cache after resolution                         |
+| F8 routing changes provider | second attempt uses different candidate                    | `perProvider` override re-applied for new candidate |
 
 **Backwards-compat:** additive. Pipelines without `context` behave exactly as today.
 
@@ -1632,22 +1781,23 @@ export interface LoudnessVerdict {
   target: LoudnessTarget;
   status: 'within-tolerance' | 'out-of-tolerance';
   action: LoudnessAction;
-  resultArtifactId?: string;                // present if action='normalize'
+  resultArtifactId?: string; // present if action='normalize'
   delta?: { iLufs: number; lra: number; tpDb: number };
 }
 ```
 
 **Built-in presets:**
 
-| Preset | iLufs | LRA | TP |
-|---|---|---|---|
-| `youtube` | -14 | 11 | -1.0 |
-| `spotify` | -14 | 11 | -1.0 |
-| `podcast` | -16 | 10 | -1.0 |
-| `broadcast-ebu` | -23 | 10 | -1.0 |
-| `broadcast-atsc` | -24 | 10 | -2.0 |
+| Preset           | iLufs | LRA | TP   |
+| ---------------- | ----- | --- | ---- |
+| `youtube`        | -14   | 11  | -1.0 |
+| `spotify`        | -14   | 11  | -1.0 |
+| `podcast`        | -16   | 10  | -1.0 |
+| `broadcast-ebu`  | -23   | 10  | -1.0 |
+| `broadcast-atsc` | -24   | 10  | -2.0 |
 
 **API:**
+
 ```ts
 step: {
   id: 's3',
@@ -1660,6 +1810,7 @@ step: {
 ```
 
 **Mechanism (two-pass ffmpeg loudnorm):**
+
 1. **Measure** — `ffmpeg -i in -af loudnorm=I=<i>:LRA=<lra>:TP=<tp>:print_format=json -f null -`. Parse JSON for measured `input_i`, `input_lra`, `input_tp`, `input_thresh`, `target_offset`.
 2. Determine `status`. If `within-tolerance`:
    - `action=normalize`: skip pass 2; return original artifactId.
@@ -1676,19 +1827,19 @@ step: {
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Within tolerance, normalize | measured=-15.5, target=-16, tol=1 | status=within-tolerance; no pass 2; original artifact returned |
-| Out of tolerance, normalize | measured=-22, target=-16 | pass 2 runs; derived artifact returned at -16±0.5 |
-| Action=warn, out of tolerance | measured=-22, target=-16 | warn event; artifact unchanged |
-| Action=fail, out of tolerance | same | `LoudnessGateFailedError` |
-| inPlace=true | normalize, inPlace=true | source artifact replaced (same ID, new bytes) |
-| Preset overrides target | both fields set | preset used |
-| Custom target | target only | target used |
-| Video input | mp4 | audio stream normalized, video stream copied |
-| ffmpeg missing | no ffmpeg | `FfmpegUnavailableError` (same path as F12) |
-| Cost recorded | any normalize | cost ledger entry $0 tagged `kind: 'gate'` |
-| Composes with F3 resume | failed during pass 2 | resume re-runs pass 2 only; measurement persists |
+| Scenario                      | Setup                             | Expected                                                       |
+| ----------------------------- | --------------------------------- | -------------------------------------------------------------- |
+| Within tolerance, normalize   | measured=-15.5, target=-16, tol=1 | status=within-tolerance; no pass 2; original artifact returned |
+| Out of tolerance, normalize   | measured=-22, target=-16          | pass 2 runs; derived artifact returned at -16±0.5              |
+| Action=warn, out of tolerance | measured=-22, target=-16          | warn event; artifact unchanged                                 |
+| Action=fail, out of tolerance | same                              | `LoudnessGateFailedError`                                      |
+| inPlace=true                  | normalize, inPlace=true           | source artifact replaced (same ID, new bytes)                  |
+| Preset overrides target       | both fields set                   | preset used                                                    |
+| Custom target                 | target only                       | target used                                                    |
+| Video input                   | mp4                               | audio stream normalized, video stream copied                   |
+| ffmpeg missing                | no ffmpeg                         | `FfmpegUnavailableError` (same path as F12)                    |
+| Cost recorded                 | any normalize                     | cost ledger entry $0 tagged `kind: 'gate'`                     |
+| Composes with F3 resume       | failed during pass 2              | resume re-runs pass 2 only; measurement persists               |
 
 **Backwards-compat:** purely additive new gate type; absent ⇒ no behavior change.
 
@@ -1702,11 +1853,11 @@ step: {
 
 **New MCP tools** (in `packages/server`):
 
-| Tool | Purpose |
-|---|---|
-| `pipeline.batch` | start a batch run |
-| `pipeline.batch.status` | get progress / report |
-| `pipeline.batch.retry` | retry failed rows |
+| Tool                    | Purpose                   |
+| ----------------------- | ------------------------- |
+| `pipeline.batch`        | start a batch run         |
+| `pipeline.batch.status` | get progress / report     |
+| `pipeline.batch.retry`  | retry failed rows         |
 | `pipeline.batch.cancel` | cancel an in-flight batch |
 
 **Types** (`packages/pipeline/src/batch.ts`):
@@ -1719,14 +1870,20 @@ export interface BatchRequest {
   /** Max in-flight rows. Default 5. */
   concurrency?: number;
   onRowFailure?: 'continue' | 'stop' | 'retry-once';
-  perRunBudget?: BudgetConfig;              // F4 per row
+  perRunBudget?: BudgetConfig; // F4 per row
   /** Tag every artifact for cohort queries (e.g., 'campaign-2026-05'). */
   artifactTags?: string[];
-  idempotencyKey?: string;                  // F1, batch-level
+  idempotencyKey?: string; // F1, batch-level
 }
 
 export type BatchSource =
-  | { type: 'csv';   uri: string; columnMap?: Record<string, string>; delimiter?: ',' | ';' | '\t'; hasHeader?: boolean }
+  | {
+      type: 'csv';
+      uri: string;
+      columnMap?: Record<string, string>;
+      delimiter?: ',' | ';' | '\t';
+      hasHeader?: boolean;
+    }
   | { type: 'jsonl'; uri: string }
   | { type: 'inline'; rows: Record<string, unknown>[] };
 
@@ -1740,7 +1897,7 @@ export interface BatchStatus {
   costUsd: number;
   startedAt: string;
   completedAt?: string;
-  reportArtifactId?: string;                // present when status terminal
+  reportArtifactId?: string; // present when status terminal
 }
 
 export interface BatchReportRow {
@@ -1750,33 +1907,43 @@ export interface BatchReportRow {
   costUsd: number;
   artifactIds: string[];
   error?: { code: string; message: string };
-  rowInput: Record<string, unknown>;        // echoed for traceability
+  rowInput: Record<string, unknown>; // echoed for traceability
 }
 
 export interface BatchRetryRequest {
   batchId: string;
-  onlyFailed?: boolean;                     // default true
+  onlyFailed?: boolean; // default true
   onlyRowIndexes?: number[];
 }
 ```
 
 **API:**
+
 ```ts
 pipeline.batch({
-  source: { type: 'csv', uri: 's3://my-bucket/inputs.csv', columnMap: { headline: 'col_a', topic: 'col_b' } },
+  source: {
+    type: 'csv',
+    uri: 's3://my-bucket/inputs.csv',
+    columnMap: { headline: 'col_a', topic: 'col_b' },
+  },
   pipeline: {
     steps: [
-      { id: 's1', operation: 'image.generate', inputs: { prompt: 'hero for: {{headline}} on {{topic}}' } },
+      {
+        id: 's1',
+        operation: 'image.generate',
+        inputs: { prompt: 'hero for: {{headline}} on {{topic}}' },
+      },
     ],
   },
   concurrency: 10,
   onRowFailure: 'continue',
-  perRunBudget: { maxUsd: 0.20, onExceed: 'abort' },
+  perRunBudget: { maxUsd: 0.2, onExceed: 'abort' },
 });
 // returns: { batchId, status: 'running' }
 ```
 
 **Mechanism:**
+
 1. `pipeline.batch` parses the source. CSV streamed via `csv-parse`; JSONL line-by-line; inline rows as-is. Up to 100k rows per batch (configurable).
 2. Persist a `BatchRun` in §0.1 store (same Redis instance; key `mp:batch:<batchId>`). Each row gets a deterministic `idempotencyKey` (sha256 of batchId + rowIndex + canonicalJson(row)) so retries are safe.
 3. Worker loop maintains `concurrency` in-flight runs via `pipeline.execute` internally. Per-row F4 budget applied.
@@ -1795,23 +1962,23 @@ pipeline.batch({
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| CSV happy path | 100 rows, all succeed | status=completed; report has 100 rows |
-| Partial failure, continue | row 7 fails, onRowFailure=continue | status=partial; report records error for row 7; others completed |
-| Partial failure, stop | row 7 fails, onRowFailure=stop | status=failed; in-flight rows cancelled |
-| Retry-once | row 7 transient fail | row 7 retried; final success; status=completed |
-| Per-row budget | row 12 exceeds maxUsd | row 12 fails with BUDGET_EXCEEDED; others continue (when 'continue') |
-| Concurrency cap | concurrency=5, 100 rows | never more than 5 in-flight |
-| Resume after server restart | mid-batch crash | on restart, in-flight rows treated as failed; retry resumes them |
-| Cancel mid-batch | 30/100 done | new submissions stop; in-flight runs receive cancel; status=cancelled |
-| `retry({ onlyFailed: true })` | 10 failures from prior run | exactly those 10 re-run; rest skipped |
-| Inline source | 5 rows | runs 5 |
-| JSONL source | s3 uri | streamed line-by-line |
-| Column map | `headline` → `col_a` | substitution uses col_a's value |
-| Batch idempotency | resubmit with same batch idempotencyKey | returns existing batchId, no new run |
-| Report artifact | terminal | report fetchable via artifact registry as JSONL |
-| F18 multi-tenant | tenantId set | per-tenant ledger entries; report restricted by tenant scope |
+| Scenario                      | Setup                                   | Expected                                                              |
+| ----------------------------- | --------------------------------------- | --------------------------------------------------------------------- |
+| CSV happy path                | 100 rows, all succeed                   | status=completed; report has 100 rows                                 |
+| Partial failure, continue     | row 7 fails, onRowFailure=continue      | status=partial; report records error for row 7; others completed      |
+| Partial failure, stop         | row 7 fails, onRowFailure=stop          | status=failed; in-flight rows cancelled                               |
+| Retry-once                    | row 7 transient fail                    | row 7 retried; final success; status=completed                        |
+| Per-row budget                | row 12 exceeds maxUsd                   | row 12 fails with BUDGET_EXCEEDED; others continue (when 'continue')  |
+| Concurrency cap               | concurrency=5, 100 rows                 | never more than 5 in-flight                                           |
+| Resume after server restart   | mid-batch crash                         | on restart, in-flight rows treated as failed; retry resumes them      |
+| Cancel mid-batch              | 30/100 done                             | new submissions stop; in-flight runs receive cancel; status=cancelled |
+| `retry({ onlyFailed: true })` | 10 failures from prior run              | exactly those 10 re-run; rest skipped                                 |
+| Inline source                 | 5 rows                                  | runs 5                                                                |
+| JSONL source                  | s3 uri                                  | streamed line-by-line                                                 |
+| Column map                    | `headline` → `col_a`                    | substitution uses col_a's value                                       |
+| Batch idempotency             | resubmit with same batch idempotencyKey | returns existing batchId, no new run                                  |
+| Report artifact               | terminal                                | report fetchable via artifact registry as JSONL                       |
+| F18 multi-tenant              | tenantId set                            | per-tenant ledger entries; report restricted by tenant scope          |
 
 **Backwards-compat:** new tools, no impact on existing pipelines. Existing `pipeline.execute` continues to work for single runs.
 
@@ -1843,7 +2010,7 @@ export type SafetyCategory =
   | 'illegal'
   | 'pii'
   | 'misinformation'
-  | 'csam';                                 // always blocked unconditionally
+  | 'csam'; // always blocked unconditionally
 
 export interface SafetyGate {
   type: 'safety';
@@ -1869,11 +2036,12 @@ export interface SafetyVerdict {
   model: string;
   action: SafetyGate['action'];
   costUsd: number;
-  redactedArtifactId?: string;              // present if action='redact' and content was image/video
+  redactedArtifactId?: string; // present if action='redact' and content was image/video
 }
 ```
 
 **API:**
+
 ```ts
 step: {
   id: 's1',
@@ -1885,32 +2053,34 @@ step: {
 
 **Per-content-type defaults:**
 
-| Content type | Default provider | Default model | Notes |
-|---|---|---|---|
-| text | openai | `omni-moderation-latest` | free, fast |
-| image | replicate | `falcons-ai/nsfw_image_detection` | also detects CSAM signal |
-| video | replicate | sample 1 frame per second, run image classifier | aggregate max score |
-| audio | google | Speech-to-Text moderation flags | TTS is moderated at text step instead |
+| Content type | Default provider | Default model                                   | Notes                                 |
+| ------------ | ---------------- | ----------------------------------------------- | ------------------------------------- |
+| text         | openai           | `omni-moderation-latest`                        | free, fast                            |
+| image        | replicate        | `falcons-ai/nsfw_image_detection`               | also detects CSAM signal              |
+| video        | replicate        | sample 1 frame per second, run image classifier | aggregate max score                   |
+| audio        | google           | Speech-to-Text moderation flags                 | TTS is moderated at text step instead |
 
 **CSAM handling:** if `csam` score > 0.0, action is **always** `fail`, regardless of configured `action`. Never warn, never redact. The verdict is logged with high severity and the artifact is purged.
 
 **Default-on policy:**
+
 - Server bootstrap sets `features.safetyGate = true` by default in Phase 2.4.
 - When enabled, an implicit `safety` gate with provider defaults is appended to every step that produces a moderable artifact, unless the step explicitly declares its own `safety` gate or sets `gates: [{ type: 'safety', action: 'warn' }]`.
 - Off-switch: `features.safetyGate = false` (documented as opt-out with a clear "you must moderate elsewhere" warning).
 
 **Per-provider moderation backends:**
 
-| Backend | Latency | Cost | Categories |
-|---|---|---|---|
-| openai `omni-moderation-latest` | ~80ms | free | text + image; 13 categories |
-| azure Content Safety | ~120ms | $0.001/call | text + image; configurable thresholds |
-| google Cloud Natural Language moderation | ~100ms | $0.0005/call | text only |
-| replicate `falcons-ai/nsfw_image_detection` | ~600ms | $0.0003/call | image, 5 categories |
-| ollama (F10) llava / llama-guard | local | $0 | text + image; user-configured |
-| comfyui (F10) custom workflow | local | $0 | image; arbitrary |
+| Backend                                     | Latency | Cost         | Categories                            |
+| ------------------------------------------- | ------- | ------------ | ------------------------------------- |
+| openai `omni-moderation-latest`             | ~80ms   | free         | text + image; 13 categories           |
+| azure Content Safety                        | ~120ms  | $0.001/call  | text + image; configurable thresholds |
+| google Cloud Natural Language moderation    | ~100ms  | $0.0005/call | text only                             |
+| replicate `falcons-ai/nsfw_image_detection` | ~600ms  | $0.0003/call | image, 5 categories                   |
+| ollama (F10) llava / llama-guard            | local   | $0           | text + image; user-configured         |
+| comfyui (F10) custom workflow               | local   | $0           | image; arbitrary                      |
 
 **Mechanism:**
+
 1. Resolve provider (explicit > default-by-type).
 2. Submit content to moderation backend. Image/video may require pre-extracting frames (handled in `packages/video-gen`).
 3. Compute per-category max scores; compare against `thresholds`.
@@ -1924,23 +2094,23 @@ step: {
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Safe content passes | benign prompt | safety verdict blocked=false; artifact proceeds |
-| Blocked text | hate-speech prompt | `SafetyGateRejectedError(category='hate')` |
-| Blocked image | NSFW image gen | error; artifact deleted, not stored |
-| Default-on injection | step declares no gates | implicit safety gate runs |
-| Default-on opt-out | feature flag off | no implicit gate |
-| Step-level override | step declares own gate | explicit gate used, not default |
-| CSAM unconditional fail | csam score=0.6, action='warn' | still fails; high-severity audit log |
-| Action=warn | borderline content | emits warning; artifact passes |
-| Action=redact, supported | image with one face | redacted (blurred) artifact returned |
-| Action=redact, unsupported | audio with unsupported redaction | falls back to fail |
-| Skip downstream TTS | text moderated, then TTS step | TTS skips its own safety gate |
-| Provider down | openai moderation 500 | retry once, then `SafetyProviderUnavailableError`; default behavior block |
-| Composes with F9 variants | n=4, one variant blocked | blocked variant rejected; remaining go to judge |
-| Audit log | any verdict | structured log line via security package |
-| Cost recorded | $0.0003 for replicate classifier | ledger entry tagged `kind: 'gate'` |
+| Scenario                   | Setup                            | Expected                                                                  |
+| -------------------------- | -------------------------------- | ------------------------------------------------------------------------- |
+| Safe content passes        | benign prompt                    | safety verdict blocked=false; artifact proceeds                           |
+| Blocked text               | hate-speech prompt               | `SafetyGateRejectedError(category='hate')`                                |
+| Blocked image              | NSFW image gen                   | error; artifact deleted, not stored                                       |
+| Default-on injection       | step declares no gates           | implicit safety gate runs                                                 |
+| Default-on opt-out         | feature flag off                 | no implicit gate                                                          |
+| Step-level override        | step declares own gate           | explicit gate used, not default                                           |
+| CSAM unconditional fail    | csam score=0.6, action='warn'    | still fails; high-severity audit log                                      |
+| Action=warn                | borderline content               | emits warning; artifact passes                                            |
+| Action=redact, supported   | image with one face              | redacted (blurred) artifact returned                                      |
+| Action=redact, unsupported | audio with unsupported redaction | falls back to fail                                                        |
+| Skip downstream TTS        | text moderated, then TTS step    | TTS skips its own safety gate                                             |
+| Provider down              | openai moderation 500            | retry once, then `SafetyProviderUnavailableError`; default behavior block |
+| Composes with F9 variants  | n=4, one variant blocked         | blocked variant rejected; remaining go to judge                           |
+| Audit log                  | any verdict                      | structured log line via security package                                  |
+| Cost recorded              | $0.0003 for replicate classifier | ledger entry tagged `kind: 'gate'`                                        |
 
 **Backwards-compat:** the **default-on flip** is a behavior change (patch+CHANGELOG note per §0.4). Provide a one-step opt-out (`features.safetyGate = false`). Existing pipelines run unchanged structurally.
 
@@ -1952,15 +2122,15 @@ step: {
 
 **Value:** every generative artifact ships with a tamper-evident manifest naming the model, the pipeline DAG, and the operator. Required by emerging EU AI Act and US labeling guidance.
 
-**New package:** `packages/provenance` → `@reaatech/media-pipeline-mcp-provenance`. Uses [`c2pa-node`](https://github.com/contentauth/c2pa-node) for manifest assembly and signing.
+**New package:** `packages/provenance` → `@reaatech/media-pipeline-mcp-provenance`. Uses [`@contentauth/c2pa-node`](https://github.com/contentauth/@contentauth/c2pa-node) for manifest assembly and signing.
 
 **Types** (`packages/provenance/src/types.ts`):
 
 ```ts
 export interface ProvenanceManifest {
   title: string;
-  format: string;                           // mime type
-  claimGenerator: string;                   // e.g., 'media-pipeline-mcp/2.4.0'
+  format: string; // mime type
+  claimGenerator: string; // e.g., 'media-pipeline-mcp/2.4.0'
   assertions: ProvenanceAssertion[];
   ingredients?: ProvenanceIngredient[];
   /** Pipeline DAG hash (sha256 of normalized pipeline JSON) for audit. */
@@ -1970,10 +2140,10 @@ export interface ProvenanceManifest {
 }
 
 export type ProvenanceAssertion =
-  | { kind: 'c2pa.actions';     actions: ProvenanceAction[] }
+  | { kind: 'c2pa.actions'; actions: ProvenanceAction[] }
   | { kind: 'c2pa.ai.training'; allowed: boolean; rationale?: string }
-  | { kind: 'c2pa.model';       providerId: string; modelId: string; modelVersion?: string }
-  | { kind: 'custom';           label: string; data: Record<string, unknown> };
+  | { kind: 'c2pa.model'; providerId: string; modelId: string; modelVersion?: string }
+  | { kind: 'custom'; label: string; data: Record<string, unknown> };
 
 export interface ProvenanceAction {
   action: 'c2pa.created' | 'c2pa.edited' | 'c2pa.placed' | 'c2pa.transcoded';
@@ -1986,15 +2156,15 @@ export interface ProvenanceIngredient {
   artifactId: string;
   title?: string;
   relationship: 'componentOf' | 'parentOf' | 'inputTo';
-  manifestRef?: string;                     // C2PA URI of an upstream manifest
+  manifestRef?: string; // C2PA URI of an upstream manifest
 }
 
 export type KeySource =
-  | { kind: 'pem-file';          path: string; certPath: string }
-  | { kind: 'pem-inline';        privateKey: string; certificate: string }
-  | { kind: 'aws-kms';           keyId: string; certPath: string; region?: string }
-  | { kind: 'gcp-kms';           keyName: string; certPath: string }
-  | { kind: 'azure-key-vault';   vaultUrl: string; keyName: string; certPath: string };
+  | { kind: 'pem-file'; path: string; certPath: string }
+  | { kind: 'pem-inline'; privateKey: string; certificate: string }
+  | { kind: 'aws-kms'; keyId: string; certPath: string; region?: string }
+  | { kind: 'gcp-kms'; keyName: string; certPath: string }
+  | { kind: 'azure-key-vault'; vaultUrl: string; keyName: string; certPath: string };
 
 export interface SigningKeyConfig {
   source: KeySource;
@@ -2014,11 +2184,15 @@ export interface ProvenanceConfig {
 ```
 
 **API (server config, not per-step):**
+
 ```ts
 createMcpServer({
   provenance: {
     enabled: true,
-    signingKey: { source: { kind: 'aws-kms', keyId: 'arn:aws:kms:...', certPath: './ca.pem' }, algorithm: 'es256' },
+    signingKey: {
+      source: { kind: 'aws-kms', keyId: 'arn:aws:kms:...', certPath: './ca.pem' },
+      algorithm: 'es256',
+    },
     signGenerativeOnly: true,
     embedMode: 'in-file',
   },
@@ -2027,35 +2201,37 @@ createMcpServer({
 
 **Per-format embedding support:**
 
-| Format | In-file embed | Sidecar fallback |
-|---|---|---|
-| jpeg, jpg | yes (`jumbf` box) | `<file>.c2pa` |
-| png | yes (`caBX` chunk) | `<file>.c2pa` |
-| mp4, mov | yes (`uuid` box) | `<file>.c2pa` |
-| wav | yes (LIST chunk) | `<file>.c2pa` |
-| webp | no (current `c2pa-node`) | sidecar only |
-| svg | no | sidecar only |
-| any other | no | sidecar only |
+| Format    | In-file embed                         | Sidecar fallback |
+| --------- | ------------------------------------- | ---------------- |
+| jpeg, jpg | yes (`jumbf` box)                     | `<file>.c2pa`    |
+| png       | yes (`caBX` chunk)                    | `<file>.c2pa`    |
+| mp4, mov  | yes (`uuid` box)                      | `<file>.c2pa`    |
+| wav       | yes (LIST chunk)                      | `<file>.c2pa`    |
+| webp      | no (current `@contentauth/c2pa-node`) | sidecar only     |
+| svg       | no                                    | sidecar only     |
+| any other | no                                    | sidecar only     |
 
 **Per-KMS implementation:**
 
-| KMS | Signing path | Cert provisioning |
-|---|---|---|
-| pem-file | local libcrypto via `c2pa-node` | provided alongside key |
-| pem-inline | as above; key from config | inline cert |
-| aws-kms | `KMS.sign` API; algorithm map ES256→`ECDSA_SHA_256` | cert path required (not stored in KMS) |
-| gcp-kms | `kms.cryptoKeyVersions.asymmetricSign` | cert path required |
-| azure-key-vault | `KeyClient.sign` | cert path required |
+| KMS             | Signing path                                        | Cert provisioning                      |
+| --------------- | --------------------------------------------------- | -------------------------------------- |
+| pem-file        | local libcrypto via `@contentauth/c2pa-node`        | provided alongside key                 |
+| pem-inline      | as above; key from config                           | inline cert                            |
+| aws-kms         | `KMS.sign` API; algorithm map ES256→`ECDSA_SHA_256` | cert path required (not stored in KMS) |
+| gcp-kms         | `kms.cryptoKeyVersions.asymmetricSign`              | cert path required                     |
+| azure-key-vault | `KeyClient.sign`                                    | cert path required                     |
 
 **Mechanism:**
+
 1. After each generative step completes, the executor calls `provenance.sign(artifactId, runContext)`.
 2. Manifest assembled from: model + version (from provider metadata), the pipeline DAG hash, the run's ingredient artifacts (upstream artifacts referenced as `inputTo`), and a `c2pa.actions[c2pa.created]` assertion.
 3. Key is fetched via `KeySource` (KMS calls cached for `cacheTtlMs`).
-4. Sign via `c2pa-node`'s `ManifestBuilder.signAsync`.
+4. Sign via `@contentauth/c2pa-node`'s `ManifestBuilder.signAsync`.
 5. Embed per `embedMode`. Write derivative artifact id to step state; original artifact id unchanged.
 6. If signing fails (KMS unavailable etc.): with `signGenerativeOnly=true`, log + emit warning + proceed; with strict mode (config `enforce: true`), throw `ProvenanceSigningFailedError`.
 
 **Manifest scope decisions (encoded in defaults):**
+
 - Sign **generative** outputs: image-gen, video-gen, audio-tts, text-gen.
 - Do not sign **derived transforms**: crop (F11), loudness-normalize (F14), subtitle burn-in (F12) — these become C2PA `edited` actions added to the existing manifest if the parent had one, but do not introduce a new top-level manifest.
 
@@ -2063,20 +2239,20 @@ createMcpServer({
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Sign jpeg in-file | image.generate, jpeg | embedded manifest verifies; original bytes hash recorded |
-| Sign mp4 in-file | video.generate, mp4 | embedded manifest in `uuid` box |
-| Sidecar webp | image.generate, webp | sidecar `.c2pa` next to file |
-| Manifest contents | any | includes model, modelVersion, runId, pipelineDefHash, ingredients |
-| Ingredient chain | step2 derived from step1, both signed | step2 manifest lists step1 artifact as `inputTo` with manifestRef |
-| Derived transform | image → crop (F11) | one manifest; crop appears as `edited` action in parent manifest |
-| KMS unavailable, lenient | enforce=false, KMS down | warning emitted; artifact published unsigned |
-| KMS unavailable, strict | enforce=true | `ProvenanceSigningFailedError` |
-| Key cache | two signings within cacheTtlMs | one KMS sign call (when supported), or one key fetch then local sign |
-| `signGenerativeOnly=false` | crop step | crop produces a new manifest (not parent-amended) |
-| Verify external | `c2patool verify <file>` | succeeds; cert chain checks |
-| Resume (F3) | step signed, then resume | resume does not re-sign; persisted manifest reused |
+| Scenario                   | Setup                                 | Expected                                                             |
+| -------------------------- | ------------------------------------- | -------------------------------------------------------------------- |
+| Sign jpeg in-file          | image.generate, jpeg                  | embedded manifest verifies; original bytes hash recorded             |
+| Sign mp4 in-file           | video.generate, mp4                   | embedded manifest in `uuid` box                                      |
+| Sidecar webp               | image.generate, webp                  | sidecar `.c2pa` next to file                                         |
+| Manifest contents          | any                                   | includes model, modelVersion, runId, pipelineDefHash, ingredients    |
+| Ingredient chain           | step2 derived from step1, both signed | step2 manifest lists step1 artifact as `inputTo` with manifestRef    |
+| Derived transform          | image → crop (F11)                    | one manifest; crop appears as `edited` action in parent manifest     |
+| KMS unavailable, lenient   | enforce=false, KMS down               | warning emitted; artifact published unsigned                         |
+| KMS unavailable, strict    | enforce=true                          | `ProvenanceSigningFailedError`                                       |
+| Key cache                  | two signings within cacheTtlMs        | one KMS sign call (when supported), or one key fetch then local sign |
+| `signGenerativeOnly=false` | crop step                             | crop produces a new manifest (not parent-amended)                    |
+| Verify external            | `c2patool verify <file>`              | succeeds; cert chain checks                                          |
+| Resume (F3)                | step signed, then resume              | resume does not re-sign; persisted manifest reused                   |
 
 **Backwards-compat:** opt-in via config; no API surface change to existing tools. New package only.
 
@@ -2121,12 +2297,12 @@ export interface TenantResolver {
 }
 
 export type TenantResolutionStrategy =
-  | { kind: 'header';        headerName: string }                       // e.g., X-Tenant-Id
-  | { kind: 'jwt';           jwksUri: string; claim: string }
-  | { kind: 'oauth-scope';   scope: string }
-  | { kind: 'mtls-cn';       /* tenant = client cert CN */ }
-  | { kind: 'static';        tenantId: string }                         // single-tenant deployment
-  | { kind: 'custom';        resolver: TenantResolver };
+  | { kind: 'header'; headerName: string } // e.g., X-Tenant-Id
+  | { kind: 'jwt'; jwksUri: string; claim: string }
+  | { kind: 'oauth-scope'; scope: string }
+  | { kind: 'mtls-cn' /* tenant = client cert CN */ }
+  | { kind: 'static'; tenantId: string } // single-tenant deployment
+  | { kind: 'custom'; resolver: TenantResolver };
 ```
 
 **Backing implementations:**
@@ -2168,12 +2344,17 @@ export declare class InMemoryKeyVault implements KeyVault {
 ```
 
 **API (server bootstrap):**
+
 ```ts
 createMcpServer({
   multiTenant: {
     enabled: true,
     keyVault: new AwsSecretsManagerKeyVault({ region: 'us-west-2', secretPrefix: 'mp/tenants' }),
-    resolver: { kind: 'jwt', jwksUri: 'https://auth.example/.well-known/jwks.json', claim: 'tenant_id' },
+    resolver: {
+      kind: 'jwt',
+      jwksUri: 'https://auth.example/.well-known/jwks.json',
+      claim: 'tenant_id',
+    },
     /** Default per-tenant caps applied when KeyVault returns none. */
     defaultBudgetCaps: { dailyUsd: 25, monthlyUsd: 500 },
   },
@@ -2181,6 +2362,7 @@ createMcpServer({
 ```
 
 **Per-request resolution flow:**
+
 1. MCP request lands in `mcp-server.ts` middleware (after F1 idempotency).
 2. `TenantResolver.resolve(request)` → `TenantContext` (or null ⇒ `TenantNotFoundError`).
 3. `KeyVault.resolve(tenantId)` → populate `providerKeys`. Cached `cacheTtlMs` (default 300s) in-process.
@@ -2189,23 +2371,26 @@ createMcpServer({
 6. Cost ledger (§0.2) tags every entry with `tenantId`; tenant-scoped queries surface them.
 
 **Allow-list enforcement:**
+
 - `allowedProviders` / `allowedModels` checked at step-prepare. Rejected steps fail with `TenantPolicyViolationError` (retryable=false).
 - Empty arrays mean "allow none" (deny-all). Absent ⇒ "allow all."
 
 **Budget caps:**
+
 - `budgetCaps.dailyUsd` / `monthlyUsd` enforced via `CostLedger.preflight(scope='tenant')` before every step.
 - F4's per-run cap can be lower than the tenant cap but never higher.
 
 **Per-implementation features:**
 
-| KeyVault | Caching | Rotation handling | Tenant-list discovery |
-|---|---|---|---|
-| AwsSecretsManagerKeyVault | in-process TTL | re-fetch on miss; honors versioning | optional `ListSecrets` with prefix |
-| GcpSecretManagerKeyVault | in-process TTL | re-fetch latest version | optional `listSecrets` |
-| EnvKeyVault | n/a (process env) | not supported (restart required) | n/a |
-| InMemoryKeyVault | n/a | call `set` to rotate | yes (`list()`) |
+| KeyVault                  | Caching           | Rotation handling                   | Tenant-list discovery              |
+| ------------------------- | ----------------- | ----------------------------------- | ---------------------------------- |
+| AwsSecretsManagerKeyVault | in-process TTL    | re-fetch on miss; honors versioning | optional `ListSecrets` with prefix |
+| GcpSecretManagerKeyVault  | in-process TTL    | re-fetch latest version             | optional `listSecrets`             |
+| EnvKeyVault               | n/a (process env) | not supported (restart required)    | n/a                                |
+| InMemoryKeyVault          | n/a               | call `set` to rotate                | yes (`list()`)                     |
 
 **Artifact scoping:**
+
 - Storage backends (`packages/storage`) prefix object keys with `tenants/<tenantId>/...` when multi-tenant is enabled.
 - Cross-tenant artifact access requires a server-level "admin override" flag, audit-logged.
 
@@ -2213,27 +2398,27 @@ createMcpServer({
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Header resolver | X-Tenant-Id=acme | TenantContext loaded, AWS keys resolved |
-| JWT resolver | JWT with `tenant_id` claim | TenantContext loaded |
-| mTLS CN resolver | client cert CN=acme | TenantContext loaded |
-| Tenant not found | unknown id | `TenantNotFoundError` |
-| KeyVault down | AWS Secrets returns 5xx | `KeyVaultUnavailableError` (retryable); retried per resilience policy |
-| Cached resolution | two requests in `cacheTtlMs` | one upstream KMS call |
-| Daily budget cap | tenant daily cap=$5; spend hits | next step `BudgetExceededError(scope='tenant-daily')` |
-| Monthly cap | daily ok, monthly exceeded | blocked |
-| Allow-list provider | tenant blocks 'openai'; step uses openai | `TenantPolicyViolationError` |
-| Allow-list model | tenant model allowlist excludes 'dall-e-3'; step uses it | rejected |
-| Artifact prefix | tenant uploads | object key `tenants/<id>/<artifactId>` |
-| Cross-tenant access denied | tenant A queries artifact in tenant B's scope | `ArtifactAccessDeniedError` |
-| Admin override | admin token + audit reason | allowed; logged via audit-logger |
-| Composes with F1 idempotency | same key from different tenants | separate entries (tenant prefix in idempotency key) |
-| Composes with F2 cache | scope='tenant' | entries keyed by tenantId; no cross-tenant hits |
-| Composes with F17 provenance | signing key from per-tenant KMS | tenant's KMS used |
-| Cost report per tenant | `cost.totalForTenant(tenantId, window)` | sums match ledger entries |
-| Resolver custom | custom resolver returns context | used as-is |
-| Empty allowedProviders | tenant has `allowedProviders: []` | deny-all; any step rejected |
+| Scenario                     | Setup                                                    | Expected                                                              |
+| ---------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------- |
+| Header resolver              | X-Tenant-Id=acme                                         | TenantContext loaded, AWS keys resolved                               |
+| JWT resolver                 | JWT with `tenant_id` claim                               | TenantContext loaded                                                  |
+| mTLS CN resolver             | client cert CN=acme                                      | TenantContext loaded                                                  |
+| Tenant not found             | unknown id                                               | `TenantNotFoundError`                                                 |
+| KeyVault down                | AWS Secrets returns 5xx                                  | `KeyVaultUnavailableError` (retryable); retried per resilience policy |
+| Cached resolution            | two requests in `cacheTtlMs`                             | one upstream KMS call                                                 |
+| Daily budget cap             | tenant daily cap=$5; spend hits                          | next step `BudgetExceededError(scope='tenant-daily')`                 |
+| Monthly cap                  | daily ok, monthly exceeded                               | blocked                                                               |
+| Allow-list provider          | tenant blocks 'openai'; step uses openai                 | `TenantPolicyViolationError`                                          |
+| Allow-list model             | tenant model allowlist excludes 'dall-e-3'; step uses it | rejected                                                              |
+| Artifact prefix              | tenant uploads                                           | object key `tenants/<id>/<artifactId>`                                |
+| Cross-tenant access denied   | tenant A queries artifact in tenant B's scope            | `ArtifactAccessDeniedError`                                           |
+| Admin override               | admin token + audit reason                               | allowed; logged via audit-logger                                      |
+| Composes with F1 idempotency | same key from different tenants                          | separate entries (tenant prefix in idempotency key)                   |
+| Composes with F2 cache       | scope='tenant'                                           | entries keyed by tenantId; no cross-tenant hits                       |
+| Composes with F17 provenance | signing key from per-tenant KMS                          | tenant's KMS used                                                     |
+| Cost report per tenant       | `cost.totalForTenant(tenantId, window)`                  | sums match ledger entries                                             |
+| Resolver custom              | custom resolver returns context                          | used as-is                                                            |
+| Empty allowedProviders       | tenant has `allowedProviders: []`                        | deny-all; any step rejected                                           |
 
 **Backwards-compat:** opt-in via `multiTenant.enabled`. Off ⇒ existing single-tenant behavior preserved exactly. With it on, the env-only `EnvKeyVault` provides a low-friction migration path for installs not yet using KMS.
 
@@ -2268,7 +2453,7 @@ export interface ArtifactResourceConfig {
 }
 
 export interface ArtifactResource {
-  uri: string;                              // 'artifact://<scope>/<id>' or 'artifact://tenant/<tenantId>/<id>'
+  uri: string; // 'artifact://<scope>/<id>' or 'artifact://tenant/<tenantId>/<id>'
   name: string;
   description?: string;
   mimeType: string;
@@ -2286,13 +2471,14 @@ export interface ArtifactResource {
 
 **URI scheme:**
 
-| Scope | URI | Resolution |
-|---|---|---|
-| session | `artifact://session/<artifactId>` | Limited to the MCP session that created the artifact |
-| tenant | `artifact://tenant/<tenantId>/<artifactId>` | Any session with the matching `TenantContext` (F18) |
-| global | `artifact://global/<artifactId>` | Anyone; only used when F18 is off and config sets `defaultScope='global'` |
+| Scope   | URI                                         | Resolution                                                                |
+| ------- | ------------------------------------------- | ------------------------------------------------------------------------- |
+| session | `artifact://session/<artifactId>`           | Limited to the MCP session that created the artifact                      |
+| tenant  | `artifact://tenant/<tenantId>/<artifactId>` | Any session with the matching `TenantContext` (F18)                       |
+| global  | `artifact://global/<artifactId>`            | Anyone; only used when F18 is off and config sets `defaultScope='global'` |
 
 **Mechanism:**
+
 1. Implement `setResourceHandler` on the MCP server with three methods: `list`, `read`, `subscribe`.
 2. **List**: enumerates resources currently in scope. Backed by `packages/storage` listing under the right prefix (session or tenant).
 3. **Read**: fetches an artifact's bytes; under `inlineMaxBytes`, returns `text` or `blob` content; over, returns a single content item of `kind: 'resource'` with a signed URL (15 min TTL, generated by the storage backend's `signUrl`).
@@ -2301,11 +2487,11 @@ export interface ArtifactResource {
 
 **Per-storage-backend behavior:**
 
-| Backend | `signUrl` support | List performance |
-|---|---|---|
-| s3 | yes (presigned URLs, configurable TTL) | `ListObjectsV2` with prefix |
-| gcs | yes (V4 signed URLs) | `bucket.getFiles` with prefix |
-| local | served via short-lived in-process HTTP endpoint | filesystem walk |
+| Backend | `signUrl` support                               | List performance              |
+| ------- | ----------------------------------------------- | ----------------------------- |
+| s3      | yes (presigned URLs, configurable TTL)          | `ListObjectsV2` with prefix   |
+| gcs     | yes (V4 signed URLs)                            | `bucket.getFiles` with prefix |
+| local   | served via short-lived in-process HTTP endpoint | filesystem walk               |
 
 **Composes with F18:** when `multiTenant.enabled`, all reads are tenant-checked; cross-tenant URIs return 403 `ArtifactAccessDeniedError`.
 
@@ -2313,20 +2499,20 @@ export interface ArtifactResource {
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| List session resources | session created 3 artifacts | `resources/list` returns 3 |
-| Read small artifact | size < inlineMaxBytes | content returned inline |
-| Read large artifact | size > inlineMaxBytes | content returns signed URL ref |
-| Subscribe new | new step completes | `list_changed` notification fires |
-| Session retention | session disconnects + sessionRetentionMs elapses | resources GC'd from listing; bytes still in storage until backend TTL |
-| Tenant scope read | tenant A reading tenant A's | OK |
-| Cross-tenant denied | tenant A reading tenant B URI | `ArtifactAccessDeniedError` |
-| Global scope | F18 off, defaultScope=global | anyone can list/read |
-| Unknown URI | malformed scheme | `InvalidResourceUriError` |
-| Storage backend missing signUrl | local backend without signing | in-process HTTP fallback serves it |
-| Composes with F1 | idempotent re-run returns same artifact | URI stable across replays |
-| Composes with F17 | signed artifact | manifest sidecar exposed as related resource (artifact://.../<id>.c2pa) |
+| Scenario                        | Setup                                            | Expected                                                                |
+| ------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------- |
+| List session resources          | session created 3 artifacts                      | `resources/list` returns 3                                              |
+| Read small artifact             | size < inlineMaxBytes                            | content returned inline                                                 |
+| Read large artifact             | size > inlineMaxBytes                            | content returns signed URL ref                                          |
+| Subscribe new                   | new step completes                               | `list_changed` notification fires                                       |
+| Session retention               | session disconnects + sessionRetentionMs elapses | resources GC'd from listing; bytes still in storage until backend TTL   |
+| Tenant scope read               | tenant A reading tenant A's                      | OK                                                                      |
+| Cross-tenant denied             | tenant A reading tenant B URI                    | `ArtifactAccessDeniedError`                                             |
+| Global scope                    | F18 off, defaultScope=global                     | anyone can list/read                                                    |
+| Unknown URI                     | malformed scheme                                 | `InvalidResourceUriError`                                               |
+| Storage backend missing signUrl | local backend without signing                    | in-process HTTP fallback serves it                                      |
+| Composes with F1                | idempotent re-run returns same artifact          | URI stable across replays                                               |
+| Composes with F17               | signed artifact                                  | manifest sidecar exposed as related resource (artifact://.../<id>.c2pa) |
 
 **Backwards-compat:** purely additive MCP surface. Clients that don't speak resources continue to use tool responses' inline `artifactIds`.
 
@@ -2347,8 +2533,8 @@ export interface TranscribeStreamRequest {
   /** Input source. Inline bytes streamed in chunks via separate MCP messages, or a remote URL. */
   source:
     | { kind: 'inline'; encoding: 'linear16' | 'opus' | 'mulaw'; sampleRateHz: number }
-    | { kind: 'url';    url: string }
-    | { kind: 'mic';    /* server-side capture for local-only deployments */ };
+    | { kind: 'url'; url: string }
+    | { kind: 'mic' /* server-side capture for local-only deployments */ };
   language?: string;
   model?: string;
   provider?: 'deepgram' | 'openai' | 'google';
@@ -2362,9 +2548,17 @@ export interface TranscribeStreamRequest {
 
 export type TranscribeStreamEvent =
   | { kind: 'interim'; transcript: string; confidence?: number; words?: WordTiming[] }
-  | { kind: 'final';   transcript: string; confidence?: number; words?: WordTiming[]; startMs: number; endMs: number; speaker?: string }
+  | {
+      kind: 'final';
+      transcript: string;
+      confidence?: number;
+      words?: WordTiming[];
+      startMs: number;
+      endMs: number;
+      speaker?: string;
+    }
   | { kind: 'metadata'; languageDetected?: string; sampleRateHz?: number }
-  | { kind: 'error';   code: string; message: string };
+  | { kind: 'error'; code: string; message: string };
 
 export interface WordTiming {
   word: string;
@@ -2375,13 +2569,17 @@ export interface WordTiming {
 ```
 
 **API (MCP tool):**
+
 ```ts
 // Client opens the stream:
-audio.transcribeStream({
-  source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 },
-  language: 'en',
-  diarize: true,
-}, { _meta: { progressToken: 't1' } })
+audio.transcribeStream(
+  {
+    source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 },
+    language: 'en',
+    diarize: true,
+  },
+  { _meta: { progressToken: 't1' } },
+);
 // Client pushes audio chunks via subsequent JSON-RPC messages keyed to the same progressToken.
 // Server emits MCP progress notifications carrying TranscribeStreamEvent values.
 // On endpoint or client-signaled EOS, server returns the final transcript as the tool result.
@@ -2389,13 +2587,14 @@ audio.transcribeStream({
 
 **Per-provider WS bridge:**
 
-| Provider | WS endpoint | Audio format mapping | Diarization | Interim |
-|---|---|---|---|---|
-| deepgram | `wss://api.deepgram.com/v1/listen` | linear16/opus/mulaw native | yes | yes |
-| google | gRPC streaming (`StreamingRecognize`) via `@google-cloud/speech` | linear16 only; resample others server-side | yes | yes |
-| openai | not currently supported (whisper is batch only) | — | — | — |
+| Provider | WS endpoint                                                      | Audio format mapping                       | Diarization | Interim |
+| -------- | ---------------------------------------------------------------- | ------------------------------------------ | ----------- | ------- |
+| deepgram | `wss://api.deepgram.com/v1/listen`                               | linear16/opus/mulaw native                 | yes         | yes     |
+| google   | gRPC streaming (`StreamingRecognize`) via `@google-cloud/speech` | linear16 only; resample others server-side | yes         | yes     |
+| openai   | not currently supported (whisper is batch only)                  | —                                          | —           | —       |
 
 **Mechanism:**
+
 1. Tool call arrives with `progressToken`. Server opens provider WS / gRPC stream with matching configuration.
 2. Audio chunks streamed in either:
    - **Inline mode**: subsequent MCP notifications with the same `progressToken` carrying `kind: 'audio-chunk'` payloads; server forwards bytes to provider WS.
@@ -2411,20 +2610,20 @@ audio.transcribeStream({
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Inline linear16 happy path | deepgram, 30s audio | interim + final events streamed; final tool result has full transcript |
-| URL source | deepgram, mp3 url | server fetches; same event stream |
-| Diarization | diarize=true | finals carry `speaker` |
-| Endpointing | 1s silence then more audio | endpointing emits final, then new utterance starts |
-| Client end-of-stream | client signals EOS | server returns final result |
-| Resample required | google, opus input | server resamples to linear16 before forwarding |
-| Provider WS drop | mid-stream socket closes | error event; tool result errors out; cost recorded for streamed seconds |
-| F4 cap mid-stream | cap hit after 60s | stream cancelled; `BudgetExceededError` |
-| F6 reuses progress channel | progressToken | uses same MCP progress wire format as F6 |
-| Composes with F18 | multi-tenant | per-tenant key used; cost tagged tenantId |
-| Mic mode missing | mic mode requested in cloud deployment | `MicNotAvailableError` |
-| OpenAI provider | provider=openai | `ProviderUnsupportedError('openai does not support streaming STT')` |
+| Scenario                   | Setup                                  | Expected                                                                |
+| -------------------------- | -------------------------------------- | ----------------------------------------------------------------------- |
+| Inline linear16 happy path | deepgram, 30s audio                    | interim + final events streamed; final tool result has full transcript  |
+| URL source                 | deepgram, mp3 url                      | server fetches; same event stream                                       |
+| Diarization                | diarize=true                           | finals carry `speaker`                                                  |
+| Endpointing                | 1s silence then more audio             | endpointing emits final, then new utterance starts                      |
+| Client end-of-stream       | client signals EOS                     | server returns final result                                             |
+| Resample required          | google, opus input                     | server resamples to linear16 before forwarding                          |
+| Provider WS drop           | mid-stream socket closes               | error event; tool result errors out; cost recorded for streamed seconds |
+| F4 cap mid-stream          | cap hit after 60s                      | stream cancelled; `BudgetExceededError`                                 |
+| F6 reuses progress channel | progressToken                          | uses same MCP progress wire format as F6                                |
+| Composes with F18          | multi-tenant                           | per-tenant key used; cost tagged tenantId                               |
+| Mic mode missing           | mic mode requested in cloud deployment | `MicNotAvailableError`                                                  |
+| OpenAI provider            | provider=openai                        | `ProviderUnsupportedError('openai does not support streaming STT')`     |
 
 **Backwards-compat:** new tool only; non-streaming `audio.stt` (already exists) unchanged.
 
@@ -2438,10 +2637,10 @@ audio.transcribeStream({
 
 **New packages:**
 
-| Package | npm name | Models |
-|---|---|---|
+| Package          | npm name                             | Models                          |
+| ---------------- | ------------------------------------ | ------------------------------- |
 | `packages/meshy` | `@reaatech/media-pipeline-mcp-meshy` | meshy-4 text-to-3d, image-to-3d |
-| `packages/luma` | `@reaatech/media-pipeline-mcp-luma` | genie text-to-3d |
+| `packages/luma`  | `@reaatech/media-pipeline-mcp-luma`  | genie text-to-3d                |
 
 **New operation:** `mesh.generate` (registered in `packages/server` tool registry).
 
@@ -2456,7 +2655,7 @@ export interface MeshGenInput {
   sourceArtifactId?: string;
   format: MeshFormat;
   /** Target polygon count budget. Provider may approximate. */
-  polyBudget?: number;                      // 1_000..200_000
+  polyBudget?: number; // 1_000..200_000
   /** Topology preference for downstream use. */
   topology?: 'quads' | 'tris';
   /** Texture options. */
@@ -2467,7 +2666,7 @@ export interface MeshGenInput {
 
 export interface TextureConfig {
   enabled: boolean;
-  pbr?: boolean;                            // produce roughness/metallic/normal maps
+  pbr?: boolean; // produce roughness/metallic/normal maps
   resolution?: 512 | 1024 | 2048 | 4096;
   /** UV-unwrap method when needed. */
   unwrap?: 'auto' | 'preserve-source';
@@ -2484,6 +2683,7 @@ export interface MeshOutput {
 ```
 
 **API:**
+
 ```ts
 const step = {
   operation: 'mesh.generate',
@@ -2498,14 +2698,15 @@ const step = {
 
 **Per-provider feature support:**
 
-| Provider/Model | text→3d | image→3d | PBR textures | Output formats | Async (F7) | Streaming progress (F6) |
-|---|---|---|---|---|---|---|
-| meshy / meshy-4 | yes | yes | yes | glb, fbx, obj, usdz | yes (webhook + poll) | poll-derived progress |
-| luma / genie | yes | yes | yes | glb, usdz | yes (poll only) | poll-derived progress |
+| Provider/Model  | text→3d | image→3d | PBR textures | Output formats      | Async (F7)           | Streaming progress (F6) |
+| --------------- | ------- | -------- | ------------ | ------------------- | -------------------- | ----------------------- |
+| meshy / meshy-4 | yes     | yes      | yes          | glb, fbx, obj, usdz | yes (webhook + poll) | poll-derived progress   |
+| luma / genie    | yes     | yes      | yes          | glb, usdz           | yes (poll only)      | poll-derived progress   |
 
 **Format conversion:** if a requested format isn't directly produced by the provider, server converts via `assimp` or `gltfpack` (bundled via npm; falls back to system binary). Conversion logged and cost = $0.
 
 **Mechanism:**
+
 1. Route to provider per `step.provider`/`step.model` (or F8 router).
 2. Provider submits job, returns `jobId`. Run transitions to `suspended` if F7 webhook configured; else polls with provider-specific cadence.
 3. On completion, fetch primary mesh + textures, persist as one composite artifact (manifest JSON listing constituent files).
@@ -2513,6 +2714,7 @@ const step = {
 5. Emit `MeshOutput` as step result.
 
 **Cost accounting:**
+
 - meshy: per-generation flat rate (~$0.20 standard quality, ~$0.40 hd) — from bundled `pricing.json`.
 - luma: per-generation flat (~$0.30).
 - estimateCost uses these bundled rates; texture and polyBudget do not affect price in current pricing tables.
@@ -2521,21 +2723,21 @@ const step = {
 
 **Test matrix:**
 
-| Scenario | Setup | Expected |
-|---|---|---|
-| Meshy text→3d glb | prompt, format=glb | glb artifact returned; polyCount populated |
-| Meshy image→3d | sourceArtifactId, format=glb | glb produced from image |
-| Luma text→3d | luma, format=glb | glb produced |
-| Format conversion | provider native=glb, requested=fbx | conversion runs; final artifact is fbx |
-| PBR textures requested | texture.pbr=true, resolution=2048 | composite artifact includes albedo/normal/roughness/metallic |
-| Async via webhook (F7) | meshy + webhook configured | run suspended; resumes on callback |
-| Async via poll | luma | polls until done; progress events |
-| Resume (F3) | server restart mid-poll | resumes via persisted jobId |
-| Budget cap | maxUsd < flat rate | preflight blocks; `BudgetExceededError` |
-| Composes with F2 cache | same prompt + same params | cache hit, no provider call |
-| Composes with F17 provenance | signed glb | manifest sidecar lists mesh as `c2pa.created` |
-| Invalid format for provider | luma + format=ply | `FormatUnsupportedError` (no converter available either) |
-| polyBudget exceeded | provider returns 100k polys, budget=20k | warning emitted; artifact returned as-is (no auto-decimate yet) |
+| Scenario                     | Setup                                   | Expected                                                        |
+| ---------------------------- | --------------------------------------- | --------------------------------------------------------------- |
+| Meshy text→3d glb            | prompt, format=glb                      | glb artifact returned; polyCount populated                      |
+| Meshy image→3d               | sourceArtifactId, format=glb            | glb produced from image                                         |
+| Luma text→3d                 | luma, format=glb                        | glb produced                                                    |
+| Format conversion            | provider native=glb, requested=fbx      | conversion runs; final artifact is fbx                          |
+| PBR textures requested       | texture.pbr=true, resolution=2048       | composite artifact includes albedo/normal/roughness/metallic    |
+| Async via webhook (F7)       | meshy + webhook configured              | run suspended; resumes on callback                              |
+| Async via poll               | luma                                    | polls until done; progress events                               |
+| Resume (F3)                  | server restart mid-poll                 | resumes via persisted jobId                                     |
+| Budget cap                   | maxUsd < flat rate                      | preflight blocks; `BudgetExceededError`                         |
+| Composes with F2 cache       | same prompt + same params               | cache hit, no provider call                                     |
+| Composes with F17 provenance | signed glb                              | manifest sidecar lists mesh as `c2pa.created`                   |
+| Invalid format for provider  | luma + format=ply                       | `FormatUnsupportedError` (no converter available either)        |
+| polyBudget exceeded          | provider returns 100k polys, budget=20k | warning emitted; artifact returned as-is (no auto-decimate yet) |
 
 **Backwards-compat:** new providers, new operation, no impact on existing surface.
 
@@ -2602,40 +2804,40 @@ All 21 features (F1–F21) are **shipped in 0.3.0**. See [PHASE2_DEV_PLAN.md](./
 
 ## Sizing (revised, in person-days)
 
-| Item | Days | Notes |
-|---|---|---|
-| 0.1 PipelineStateStore | 3 | InMemory + Redis + locking; Postgres deferred |
-| 0.2 CostLedger | 2 | Atomic Lua scripts for tenant index |
-| 0.3 Event bus | 0.5 | Typed emitter + `await` |
-| 0.4–0.6 Conventions | 1 | Tool naming, error classes, provider interface |
-| **§0 subtotal** | **6.5** | |
-| F1 Idempotency | 1.5 | Body hash canonicalization + edge cases |
-| F2 Content cache | 4 | Per-provider normalization is the real work |
-| F3 Resume | 4 | Locking + state machine + concurrent resume |
-| F4 Budget caps | 2.5 | Per-provider estimate + streaming cap |
-| F5 Dry-run | 1.5 | Warning surface + chained estimation |
-| F6 Streaming | 3 | Backpressure + persistence + per-provider bridging |
-| F7 Webhooks | 4 | Outbound delivery + HMAC + provider matrix |
-| **Phase 2.1 subtotal** | **20.5** | |
-| F8 Routing | 3 | Multi-strategy + health checks |
-| F9 A/B variants | 1.5 | Mostly composition |
-| F10 Local models | 4 | Ollama + ComfyUI (2 days each) |
-| **Phase 2.2 subtotal** | **8.5** | |
-| F11 Aspect fanout | 1.5 | Smart-crop fallback |
-| F12 Subtitles | 3 | ffmpeg integration + burn-in |
-| F13 Voice context | 1 | RunContext propagation |
-| F14 Loudness | 1 | ffmpeg two-pass |
-| F15 CSV batch | 2 | Standalone package |
-| **Phase 2.3 subtotal** | **8.5** | |
-| F16 Safety gate | 2 | Moderation API + image classifier |
-| F17 C2PA | 8 | KMS + signing test fixtures (was 4 — under-sized) |
-| F18 Multi-tenant | 10 | KeyVault + per-tenant ledger refactor + RLS (was 4 — under-sized) |
-| **Phase 2.4 subtotal** | **20** | |
-| F19 MCP resources | 1.5 | SDK plumbing |
-| F20 STT stream | 2 | Deepgram WS bridge |
-| F21 3D gen | 3 | Two providers + new op |
-| **Phase 2.5 subtotal** | **6.5** | |
-| **Grand total** | **70.5** | |
+| Item                   | Days     | Notes                                                             |
+| ---------------------- | -------- | ----------------------------------------------------------------- |
+| 0.1 PipelineStateStore | 3        | InMemory + Redis + locking; Postgres deferred                     |
+| 0.2 CostLedger         | 2        | Atomic Lua scripts for tenant index                               |
+| 0.3 Event bus          | 0.5      | Typed emitter + `await`                                           |
+| 0.4–0.6 Conventions    | 1        | Tool naming, error classes, provider interface                    |
+| **§0 subtotal**        | **6.5**  |                                                                   |
+| F1 Idempotency         | 1.5      | Body hash canonicalization + edge cases                           |
+| F2 Content cache       | 4        | Per-provider normalization is the real work                       |
+| F3 Resume              | 4        | Locking + state machine + concurrent resume                       |
+| F4 Budget caps         | 2.5      | Per-provider estimate + streaming cap                             |
+| F5 Dry-run             | 1.5      | Warning surface + chained estimation                              |
+| F6 Streaming           | 3        | Backpressure + persistence + per-provider bridging                |
+| F7 Webhooks            | 4        | Outbound delivery + HMAC + provider matrix                        |
+| **Phase 2.1 subtotal** | **20.5** |                                                                   |
+| F8 Routing             | 3        | Multi-strategy + health checks                                    |
+| F9 A/B variants        | 1.5      | Mostly composition                                                |
+| F10 Local models       | 4        | Ollama + ComfyUI (2 days each)                                    |
+| **Phase 2.2 subtotal** | **8.5**  |                                                                   |
+| F11 Aspect fanout      | 1.5      | Smart-crop fallback                                               |
+| F12 Subtitles          | 3        | ffmpeg integration + burn-in                                      |
+| F13 Voice context      | 1        | RunContext propagation                                            |
+| F14 Loudness           | 1        | ffmpeg two-pass                                                   |
+| F15 CSV batch          | 2        | Standalone package                                                |
+| **Phase 2.3 subtotal** | **8.5**  |                                                                   |
+| F16 Safety gate        | 2        | Moderation API + image classifier                                 |
+| F17 C2PA               | 8        | KMS + signing test fixtures (was 4 — under-sized)                 |
+| F18 Multi-tenant       | 10       | KeyVault + per-tenant ledger refactor + RLS (was 4 — under-sized) |
+| **Phase 2.4 subtotal** | **20**   |                                                                   |
+| F19 MCP resources      | 1.5      | SDK plumbing                                                      |
+| F20 STT stream         | 2        | Deepgram WS bridge                                                |
+| F21 3D gen             | 3        | Two providers + new op                                            |
+| **Phase 2.5 subtotal** | **6.5**  |                                                                   |
+| **Grand total**        | **70.5** |                                                                   |
 
 One engineer (focused): ~4–5 months calendar. Two engineers: ~2.5–3 months. Phase 2.1 alone: 27 days (one) / 14 days (two).
 
@@ -2644,31 +2846,32 @@ One engineer (focused): ~4–5 months calendar. Two engineers: ~2.5–3 months. 
 ## Cross-cutting policies
 
 ### Feature flagging
+
 Every Phase 2 feature ships behind a config flag in the server bootstrap. Flags become defaults once a feature has shipped in two minor releases without regressions.
 
-| Feature | Flag | Default |
-|---|---|---|
-| F1 Idempotency | `idempotency` | ON |
-| F2 Content cache | `contentCache` | OFF |
-| F3 Resumable pipelines | `resumablePipelines` | OFF |
-| F4 Budget caps | `budgetCaps` | ON |
-| F5 Dry-run | `dryRun` | ON |
-| F6 Streaming progress | `streaming` | OFF |
-| F7 Webhooks | `webhooks` | OFF |
-| F8 Routing | `routing` | OFF |
-| F9 A/B variants | `variants` | OFF |
-| F10 Local models | (n/a — opt-in via provider config) | n/a |
-| F11 Aspect fan-out | (n/a — per-step option) | n/a |
-| F12 Subtitles | `subtitles` | OFF |
-| F13 RunContext | `runContext` | ON |
-| F14 Loudness gate | (n/a — per-step gate) | n/a |
-| F15 Batch | `batch` | OFF |
-| F16 Safety gate | `safetyGate` | **ON** (default-on once F16 ships) |
-| F17 C2PA | `provenance` | OFF |
-| F18 Multi-tenant | `multiTenant` | OFF |
-| F19 MCP resources | `mcpResources` | OFF |
-| F20 STT stream | `sttStream` | OFF |
-| F21 3D gen | (n/a — opt-in via provider install) | n/a |
+| Feature                | Flag                                | Default                            |
+| ---------------------- | ----------------------------------- | ---------------------------------- |
+| F1 Idempotency         | `idempotency`                       | ON                                 |
+| F2 Content cache       | `contentCache`                      | OFF                                |
+| F3 Resumable pipelines | `resumablePipelines`                | OFF                                |
+| F4 Budget caps         | `budgetCaps`                        | ON                                 |
+| F5 Dry-run             | `dryRun`                            | ON                                 |
+| F6 Streaming progress  | `streaming`                         | OFF                                |
+| F7 Webhooks            | `webhooks`                          | OFF                                |
+| F8 Routing             | `routing`                           | OFF                                |
+| F9 A/B variants        | `variants`                          | OFF                                |
+| F10 Local models       | (n/a — opt-in via provider config)  | n/a                                |
+| F11 Aspect fan-out     | (n/a — per-step option)             | n/a                                |
+| F12 Subtitles          | `subtitles`                         | OFF                                |
+| F13 RunContext         | `runContext`                        | ON                                 |
+| F14 Loudness gate      | (n/a — per-step gate)               | n/a                                |
+| F15 Batch              | `batch`                             | OFF                                |
+| F16 Safety gate        | `safetyGate`                        | **ON** (default-on once F16 ships) |
+| F17 C2PA               | `provenance`                        | OFF                                |
+| F18 Multi-tenant       | `multiTenant`                       | OFF                                |
+| F19 MCP resources      | `mcpResources`                      | OFF                                |
+| F20 STT stream         | `sttStream`                         | OFF                                |
+| F21 3D gen             | (n/a — opt-in via provider install) | n/a                                |
 
 ```ts
 createMcpServer({
@@ -2694,7 +2897,9 @@ createMcpServer({
 ```
 
 ### Observability hooks
+
 Every feature emits:
+
 - **OTel spans:** `pipeline.<op>`, `cache.<lookup|store>`, `router.<decide>`, `webhook.<receive|deliver>`, `gate.<safety|loudness>`, `provenance.<sign>`, `keyvault.<resolve|get>`, `batch.<row>`, `mesh.<generate|convert>`.
 - **Metrics (Prometheus naming):**
   - F2: `mp_cache_hit_total`, `mp_cache_miss_total`
@@ -2711,6 +2916,7 @@ Every feature emits:
 - **Structured log fields:** `runId`, `tenantId`, `stepId`, `idempotencyKey`, `cacheKey`, `routeDecision`, `safetyVerdict`, `provenanceManifestUri` (where applicable). All logs go through `packages/observability/src/structured-logger.ts`.
 
 ### CI / runtime additions
+
 - **ffmpeg (F11, F12, F14):** bundle `@ffmpeg-installer/ffmpeg` as a runtime dep for portability; document system-ffmpeg as the faster production install in `docs/development.md`.
 - **Redis in CI (F1, F2, F3, F6, F7, F15):** add a `redis` service to `.github/workflows/ci.yml`. Integration tests gate on `REDIS_URL`.
 - **Webhook tunneling (F7):** document `ngrok` and `cloudflared` recipes in `docs/development.md` for local dev.
@@ -2723,13 +2929,16 @@ Every feature emits:
 - **node-record-lpcm16 (F20 mic mode):** dev-only optional dep; documented.
 
 ### Backwards-compatibility policy
+
 - New optional fields: minor bump. Existing callers unaffected.
 - New tools: minor bump.
 - Field removal, required-field addition, tool removal/rename: major bump.
 - Behavior change without API change (e.g., default cache on for image.generate, F16 default-on safety): patch + prominent CHANGELOG note. Both safety default-on and any cache default-on changes must ship with a one-line opt-out documented in the README's "Migrating to vX.Y" subsection.
 
 ### Security review checkpoints
+
 Required before merge:
+
 - **F7 webhooks** — HMAC implementation, replay protection, constant-time signature comparison.
 - **F16 safety gate** — default-on coverage matrix; CSAM unconditional fail verified in tests.
 - **F17 C2PA** — key handling, KMS integration audit, cert chain verification.
@@ -2738,6 +2947,7 @@ Required before merge:
 - **F20 STT stream** — per-tenant key isolation in long-lived WS connections, audio retention policy.
 
 ### Performance acceptance criteria
+
 - F1 idempotency lookup: p99 < 10ms.
 - F2 cache lookup: p99 < 20ms; target hit rate ≥40% on iterative-prompt workloads.
 - F3 resume state load: p99 < 50ms for runs with ≤10 steps.

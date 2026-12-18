@@ -60,6 +60,7 @@ artifacts/
 
 # Security
 *.pem
+!packages/provenance/src/fixtures/*.pem
 *.key
 *.p12
 credentials.json

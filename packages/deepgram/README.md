@@ -29,22 +29,22 @@ pnpm add @reaatech/media-pipeline-mcp-deepgram
 ## Quick Start
 
 ```typescript
-import { DeepgramProvider } from "@reaatech/media-pipeline-mcp-deepgram";
+import { DeepgramProvider } from '@reaatech/media-pipeline-mcp-deepgram';
 
 const provider = new DeepgramProvider({ apiKey: process.env.DEEPGRAM_API_KEY! });
 
 // Transcribe audio to text
 const result = await provider.execute({
-  operation: "audio.stt",
-  params: { audio_data: audioBuffer, language: "en", diarize: true },
+  operation: 'audio.stt',
+  params: { audio_data: audioBuffer, language: 'en', diarize: true },
   config: {},
 });
 console.log(JSON.parse(result.data.toString()).transcript);
 
 // Diarize speakers in an audio recording
 const speakers = await provider.execute({
-  operation: "audio.diarize",
-  params: { audio_data: meetingAudioBuffer, language: "en" },
+  operation: 'audio.diarize',
+  params: { audio_data: meetingAudioBuffer, language: 'en' },
   config: {},
 });
 const output = JSON.parse(speakers.data.toString());
@@ -53,29 +53,29 @@ console.log(`Found ${output.speakers} speakers across ${output.segments.length} 
 
 ## Supported Operations
 
-| Operation | Default Model | Description | Output Format |
-|-----------|---------------|-------------|---------------|
-| `audio.stt` | `nova-2` | Speech-to-text with smart formatting, timestamps, and optional diarization | JSON with `transcript`, `confidence`, `segments` |
-| `audio.diarize` | `nova-2` | Speaker identification with labeled utterances, start/end times, and confidence | JSON with `speakers` count and per-speaker `segments` |
+| Operation       | Default Model | Description                                                                     | Output Format                                         |
+| --------------- | ------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `audio.stt`     | `nova-2`      | Speech-to-text with smart formatting, timestamps, and optional diarization      | JSON with `transcript`, `confidence`, `segments`      |
+| `audio.diarize` | `nova-2`      | Speaker identification with labeled utterances, start/end times, and confidence | JSON with `speakers` count and per-speaker `segments` |
 
 ## Configuration Parameters
 
 ### `audio.stt`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `audio_data` | `Buffer` | *required* | Raw audio data buffer |
-| `language` | `string` | `"en"` | BCP-47 language code |
-| `model` | `string` | `"nova-2"` | Model ID (`nova-2`, `whisper`) |
-| `diarize` | `boolean` | `false` | Enable speaker diarization in STT output |
+| Parameter    | Type      | Default    | Description                              |
+| ------------ | --------- | ---------- | ---------------------------------------- |
+| `audio_data` | `Buffer`  | _required_ | Raw audio data buffer                    |
+| `language`   | `string`  | `"en"`     | BCP-47 language code                     |
+| `model`      | `string`  | `"nova-2"` | Model ID (`nova-2`, `whisper`)           |
+| `diarize`    | `boolean` | `false`    | Enable speaker diarization in STT output |
 
 ### `audio.diarize`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `audio_data` | `Buffer` | *required* | Raw audio data buffer |
-| `language` | `string` | `"en"` | BCP-47 language code |
-| `model` | `string` | `"nova-2"` | Model ID |
+| Parameter    | Type     | Default    | Description           |
+| ------------ | -------- | ---------- | --------------------- |
+| `audio_data` | `Buffer` | _required_ | Raw audio data buffer |
+| `language`   | `string` | `"en"`     | BCP-47 language code  |
+| `model`      | `string` | `"nova-2"` | Model ID              |
 
 ## API Reference
 
@@ -83,11 +83,11 @@ console.log(`Found ${output.speakers} speakers across ${output.segments.length} 
 
 ```typescript
 class DeepgramProvider extends MediaProvider {
-  constructor(config: DeepgramProviderConfig)
+  constructor(config: DeepgramProviderConfig);
 
-  healthCheck(): Promise<ProviderHealth>
-  estimateCost(input: ProviderInput): Promise<CostEstimate>
-  execute(input: ProviderInput): Promise<ProviderOutput>
+  healthCheck(): Promise<ProviderHealth>;
+  estimateCost(input: ProviderInput): Promise<CostEstimate>;
+  execute(input: ProviderInput): Promise<ProviderOutput>;
 }
 ```
 
@@ -97,28 +97,28 @@ class DeepgramProvider extends MediaProvider {
 interface DeepgramProviderConfig {
   apiKey: string;
   models?: {
-    stt?: string;      // Default: "nova-2"
-    diarize?: string;  // Default: "nova-2"
+    stt?: string; // Default: "nova-2"
+    diarize?: string; // Default: "nova-2"
   };
-  timeout?: number;    // Request timeout in ms
+  timeout?: number; // Request timeout in ms
 }
 ```
 
 ### Factory Function
 
 ```typescript
-import { defineDeepgramProvider } from "@reaatech/media-pipeline-mcp-deepgram";
+import { defineDeepgramProvider } from '@reaatech/media-pipeline-mcp-deepgram';
 
 const provider = defineDeepgramProvider({ apiKey: process.env.DEEPGRAM_API_KEY! });
 ```
 
 ### Key Methods
 
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `healthCheck()` | `ProviderHealth` | Validates API key by fetching project info from the Deepgram API |
-| `estimateCost(input)` | `CostEstimate` | Estimates cost based on audio size (bytes / 960KB per minute) and model per-minute rate |
-| `execute(input)` | `ProviderOutput` | Runs STT or diarization, returns JSON output with transcript/segments metadata |
+| Method                | Returns          | Description                                                                             |
+| --------------------- | ---------------- | --------------------------------------------------------------------------------------- |
+| `healthCheck()`       | `ProviderHealth` | Validates API key by fetching project info from the Deepgram API                        |
+| `estimateCost(input)` | `CostEstimate`   | Estimates cost based on audio size (bytes / 960KB per minute) and model per-minute rate |
+| `execute(input)`      | `ProviderOutput` | Runs STT or diarization, returns JSON output with transcript/segments metadata          |
 
 ### Non-Retryable Errors
 
@@ -128,11 +128,11 @@ The provider classifies these errors as non-retryable: authentication failed, in
 
 ### Per-Minute Pricing
 
-| Model | Operation | Cost / Minute |
-|-------|-----------|---------------|
-| `nova-2` | `audio.stt` | $0.0059 |
-| `nova-2` | `audio.diarize` | $0.0079 |
-| `whisper` | `audio.stt` | $0.0040 |
+| Model     | Operation       | Cost / Minute |
+| --------- | --------------- | ------------- |
+| `nova-2`  | `audio.stt`     | $0.0059       |
+| `nova-2`  | `audio.diarize` | $0.0079       |
+| `whisper` | `audio.stt`     | $0.0040       |
 
 Cost is estimated by converting the audio buffer size to minutes (using 960KB/min as an approximation), then multiplying by the per-minute rate.
 

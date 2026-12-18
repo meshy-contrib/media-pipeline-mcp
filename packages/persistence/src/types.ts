@@ -1,21 +1,10 @@
 import type { BudgetConfig } from '@reaatech/media-pipeline-mcp-core';
 
 export type PipelineRunStatus =
-  | 'pending'
-  | 'running'
-  | 'suspended'
-  | 'completed'
-  | 'failed'
-  | 'cancelled';
+  'pending' | 'running' | 'suspended' | 'completed' | 'failed' | 'cancelled';
 
 export type StepStatus =
-  | 'pending'
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'gated'
-  | 'cached'
-  | 'cancelled';
+  'pending' | 'running' | 'completed' | 'failed' | 'gated' | 'cached' | 'cancelled';
 
 export interface StepState {
   stepId: string;

@@ -36,6 +36,32 @@ variable "docker_image" {
   type        = string
 }
 
+variable "app_api_keys" {
+  description = "Comma-separated operator-generated API keys for MCP application authentication"
+  type        = string
+  sensitive   = true
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for key in split(",", var.app_api_keys) : length(trimspace(key)) > 0])
+    error_message = "app_api_keys must contain one or more non-empty, comma-separated API keys."
+  }
+}
+
+variable "mcp_allowed_hosts" {
+  description = "Explicit Host header values accepted by the MCP server, including ports when applicable"
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition = length(var.mcp_allowed_hosts) > 0 && alltrue([
+      for host in var.mcp_allowed_hosts :
+      length(host) > 0 && length(regexall("[[:space:],*]", host)) == 0
+    ])
+    error_message = "mcp_allowed_hosts must contain explicit, non-empty hosts without wildcards or commas."
+  }
+}
+
 variable "artifact_retention_days" {
   description = "Number of days before artifacts are deleted"
   type        = number
@@ -85,6 +111,27 @@ resource "google_cloud_run_service" "main" {
           value = var.environment
         }
         env {
+          name  = "HOST"
+          value = "0.0.0.0"
+        }
+        env {
+          name  = "AUTH_ENABLED"
+          value = "true"
+        }
+        env {
+          name  = "MCP_ALLOWED_HOSTS"
+          value = join(",", var.mcp_allowed_hosts)
+        }
+        env {
+          name = "API_KEYS"
+          value_from {
+            secret_key_ref {
+              name = google_secret_manager_secret.app_api_keys.secret_id
+              key  = "latest"
+            }
+          }
+        }
+        env {
           name  = "STORAGE_TYPE"
           value = "gcs"
         }
@@ -111,8 +158,8 @@ resource "google_cloud_run_service" "main" {
 
     metadata {
       annotations = {
-        "autoscaling.knative.dev/maxInstances" = var.max_instances
-        "run.googleapis.com/cloudsql-instances"  = ""
+        "autoscaling.knative.dev/maxInstances"  = var.max_instances
+        "run.googleapis.com/cloudsql-instances" = ""
       }
     }
   }
@@ -122,7 +169,11 @@ resource "google_cloud_run_service" "main" {
     latest_revision = true
   }
 
-  depends_on = [google_storage_bucket_iam_member.service-account-storage]
+  depends_on = [
+    google_storage_bucket_iam_member.service-account-storage,
+    google_secret_manager_secret_version.app_api_keys,
+    google_secret_manager_secret_iam_member.app_api_keys_access,
+  ]
 }
 
 resource "google_cloud_run_service_iam_member" "public" {
@@ -170,22 +221,35 @@ resource "google_service_account" "cloudrun-sa" {
   display_name = "Cloud Run service account for ${var.app_name}"
 }
 
-# Secret Manager for API keys
-resource "google_secret_manager_secret" "api_keys" {
-  secret_id = "${local.name_prefix}-api-keys"
+resource "google_secret_manager_secret" "app_api_keys" {
+  secret_id = "${local.name_prefix}-app-api-keys"
 
   replication {
     auto {}
   }
 }
 
-resource "google_secret_manager_secret_version" "api_keys" {
-  secret      = google_secret_manager_secret.api_keys.id
-  secret_data = "placeholder" # Update with actual API keys via gcloud or API
+resource "google_secret_manager_secret_version" "app_api_keys" {
+  secret      = google_secret_manager_secret.app_api_keys.id
+  secret_data = var.app_api_keys
 }
 
-resource "google_secret_manager_secret_iam_member" "access" {
-  secret_id = google_secret_manager_secret.api_keys.id
+resource "google_secret_manager_secret_iam_member" "app_api_keys_access" {
+  secret_id = google_secret_manager_secret.app_api_keys.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.cloudrun-sa.email}"
+}
+
+resource "google_secret_manager_secret" "provider_api_keys" {
+  secret_id = "${local.name_prefix}-provider-api-keys"
+
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "provider_api_keys_access" {
+  secret_id = google_secret_manager_secret.provider_api_keys.id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.cloudrun-sa.email}"
 }
@@ -275,9 +339,14 @@ output "bucket_name" {
   value       = google_storage_bucket.artifacts.name
 }
 
-output "secret_name" {
-  description = "Name of the Secret Manager secret for API keys"
-  value       = google_secret_manager_secret.api_keys.secret_id
+output "app_secret_name" {
+  description = "Name of the Secret Manager secret for MCP application API keys"
+  value       = google_secret_manager_secret.app_api_keys.secret_id
+}
+
+output "provider_secret_name" {
+  description = "Name of the separate Secret Manager secret for provider API keys"
+  value       = google_secret_manager_secret.provider_api_keys.secret_id
 }
 
 output "service_account" {

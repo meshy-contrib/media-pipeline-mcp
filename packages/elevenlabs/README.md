@@ -29,55 +29,55 @@ pnpm add @reaatech/media-pipeline-mcp-elevenlabs
 ## Quick Start
 
 ```typescript
-import { ElevenLabsProvider } from "@reaatech/media-pipeline-mcp-elevenlabs";
+import { ElevenLabsProvider } from '@reaatech/media-pipeline-mcp-elevenlabs';
 
 const provider = new ElevenLabsProvider({ apiKey: process.env.ELEVENLABS_API_KEY! });
 
 const audio = await provider.execute({
-  operation: "audio.tts",
+  operation: 'audio.tts',
   params: {
-    text: "Welcome to our media pipeline. This audio was generated with ElevenLabs.",
-    voice: "Rachel",
+    text: 'Welcome to our media pipeline. This audio was generated with ElevenLabs.',
+    voice: 'Rachel',
     speed: 1.0,
-    model: "eleven_turbo_v2",
+    model: 'eleven_turbo_v2',
   },
   config: {},
 });
 
 // Save or pipe the audio
-import { writeFileSync } from "node:fs";
-writeFileSync("output.mp3", audio.data);
+import { writeFileSync } from 'node:fs';
+writeFileSync('output.mp3', audio.data);
 console.log(`Generated ${audio.metadata.characterCount} chars in ${audio.metadata.duration}s`);
 ```
 
 ## Supported Operations
 
-| Operation | Default Model | Description | Output Format |
-|-----------|---------------|-------------|---------------|
+| Operation   | Default Model           | Description                                     | Output Format                                        |
+| ----------- | ----------------------- | ----------------------------------------------- | ---------------------------------------------------- |
 | `audio.tts` | `eleven_monolingual_v1` | Text-to-speech with voice and parameter control | Audio bytes in `mp3`, `wav`, `ogg`, `flac`, or `aac` |
 
 ## Configuration Parameters
 
 ### `audio.tts`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `text` | `string` | *required* | Text to convert to speech |
-| `voice` | `string` | `"Rachel"` | Voice name (`Rachel`, `Josh`, `Daniel`, `Charlotte`) or custom voice ID |
-| `speed` | `number` | `1.0` | Speaking rate multiplier (uses SSML prosody) |
-| `model` | `string` | `"eleven_monolingual_v1"` | TTS model ID |
-| `response_format` | `string` | `"mp3"` | Output audio format: `mp3`, `wav`, `ogg`, `flac`, `aac` |
+| Parameter         | Type     | Default                   | Description                                                             |
+| ----------------- | -------- | ------------------------- | ----------------------------------------------------------------------- |
+| `text`            | `string` | _required_                | Text to convert to speech                                               |
+| `voice`           | `string` | `"Rachel"`                | Voice name (`Rachel`, `Josh`, `Daniel`, `Charlotte`) or custom voice ID |
+| `speed`           | `number` | `1.0`                     | Speaking rate multiplier (uses SSML prosody)                            |
+| `model`           | `string` | `"eleven_monolingual_v1"` | TTS model ID                                                            |
+| `response_format` | `string` | `"mp3"`                   | Output audio format: `mp3`, `wav`, `ogg`, `flac`, `aac`                 |
 
 ### Voice Tuning (internal defaults)
 
 The provider applies these voice settings automatically on every request:
 
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `stability` | `0.5` | Voice stability (0 = more variable, 1 = more consistent) |
-| `similarity_boost` | `0.75` | Speaker similarity to target voice (0-1) |
-| `style` | `0.0` | Style exaggeration (0-1) |
-| `use_speaker_boost` | `true` | Enhance speaker clarity |
+| Parameter           | Default | Description                                              |
+| ------------------- | ------- | -------------------------------------------------------- |
+| `stability`         | `0.5`   | Voice stability (0 = more variable, 1 = more consistent) |
+| `similarity_boost`  | `0.75`  | Speaker similarity to target voice (0-1)                 |
+| `style`             | `0.0`   | Style exaggeration (0-1)                                 |
+| `use_speaker_boost` | `true`  | Enhance speaker clarity                                  |
 
 ## API Reference
 
@@ -85,11 +85,11 @@ The provider applies these voice settings automatically on every request:
 
 ```typescript
 class ElevenLabsProvider extends MediaProvider {
-  constructor(config: ElevenLabsProviderConfig)
+  constructor(config: ElevenLabsProviderConfig);
 
-  healthCheck(): Promise<ProviderHealth>
-  estimateCost(input: ProviderInput): Promise<CostEstimate>
-  execute(input: ProviderInput): Promise<ProviderOutput>
+  healthCheck(): Promise<ProviderHealth>;
+  estimateCost(input: ProviderInput): Promise<CostEstimate>;
+  execute(input: ProviderInput): Promise<ProviderOutput>;
 }
 ```
 
@@ -102,15 +102,15 @@ interface ElevenLabsProviderConfig {
     default?: string;
     [voiceName: string]: string | undefined;
   };
-  model?: string;    // Default model ID
-  timeout?: number;  // Request timeout in ms
+  model?: string; // Default model ID
+  timeout?: number; // Request timeout in ms
 }
 ```
 
 ### Factory Function
 
 ```typescript
-import { defineElevenLabsProvider } from "@reaatech/media-pipeline-mcp-elevenlabs";
+import { defineElevenLabsProvider } from '@reaatech/media-pipeline-mcp-elevenlabs';
 
 const provider = defineElevenLabsProvider({ apiKey: process.env.ELEVENLABS_API_KEY! });
 ```
@@ -118,6 +118,7 @@ const provider = defineElevenLabsProvider({ apiKey: process.env.ELEVENLABS_API_K
 ### Voice Resolution Logic
 
 Voice parameters are resolved in this order:
+
 1. If a custom `voices` map is configured, the name is looked up there first
 2. If the value starts with `voice_` or is exactly 20 characters, it's treated as a raw voice ID
 3. If the name matches a built-in preset, that voice ID is used
@@ -125,11 +126,11 @@ Voice parameters are resolved in this order:
 
 ### Key Methods
 
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `healthCheck()` | `ProviderHealth` | Validates API key by fetching `/v1/voices` from the ElevenLabs API |
-| `estimateCost(input)` | `CostEstimate` | Estimates cost based on text character count × per-character rate |
-| `execute(input)` | `ProviderOutput` | Synthesizes audio and returns raw audio bytes with metadata |
+| Method                | Returns          | Description                                                        |
+| --------------------- | ---------------- | ------------------------------------------------------------------ |
+| `healthCheck()`       | `ProviderHealth` | Validates API key by fetching `/v1/voices` from the ElevenLabs API |
+| `estimateCost(input)` | `CostEstimate`   | Estimates cost based on text character count × per-character rate  |
+| `execute(input)`      | `ProviderOutput` | Synthesizes audio and returns raw audio bytes with metadata        |
 
 ### Non-Retryable Errors
 
@@ -139,19 +140,19 @@ The provider classifies these errors as non-retryable: authentication failed, in
 
 ### Per-Character Pricing
 
-| Model | Cost / Character |
-|-------|-----------------|
-| `eleven_turbo_v2` | $0.0002 |
-| `eleven_monolingual_v1` | $0.0003 |
-| `eleven_multilingual_v2` | $0.0005 |
+| Model                    | Cost / Character |
+| ------------------------ | ---------------- |
+| `eleven_turbo_v2`        | $0.0002          |
+| `eleven_monolingual_v1`  | $0.0003          |
+| `eleven_multilingual_v2` | $0.0005          |
 
 ### Example Estimates
 
-| Text Length | Model | Est. Cost |
-|------------|-------|-----------|
-| 100 chars | `eleven_turbo_v2` | $0.02 |
-| 100 chars | `eleven_monolingual_v1` | $0.03 |
-| 500 chars | `eleven_multilingual_v2` | $0.25 |
+| Text Length | Model                    | Est. Cost |
+| ----------- | ------------------------ | --------- |
+| 100 chars   | `eleven_turbo_v2`        | $0.02     |
+| 100 chars   | `eleven_monolingual_v1`  | $0.03     |
+| 500 chars   | `eleven_multilingual_v2` | $0.25     |
 
 ## Cache Configuration
 

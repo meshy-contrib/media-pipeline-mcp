@@ -101,11 +101,14 @@ export abstract class MediaProvider {
           // F2 spec: cache hit is free. Rebate costUsd to 0 so the cost ledger
           // doesn't double-charge for cached responses. The original cost is preserved
           // in `cached.costUsd` for analytics.
-          const out = ProviderOutputFromCacheEntry(cached, cached.outputs);
           return {
-            ...out,
+            ...cached.outputs,
             costUsd: 0,
-            metadata: { ...(out.metadata ?? {}), cached: true, originalCostUsd: cached.costUsd },
+            metadata: {
+              ...cached.outputs.metadata,
+              cached: true,
+              originalCostUsd: cached.costUsd,
+            },
           };
         }
         this.cacheStore.delete(cacheKey);
@@ -120,7 +123,7 @@ export abstract class MediaProvider {
     this.cacheStore.set(cacheKey, {
       key: cacheKey,
       artifactIds: [],
-      outputs: result as unknown as Record<string, unknown>,
+      outputs: result,
       costUsd: result.costUsd ?? 0,
       createdAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
@@ -205,8 +208,8 @@ export abstract class MediaProvider {
    * fall back to "all params except those in `nonDeterministicParams`" — and if both lists are
    * empty, hash every param (legacy behavior).
    */
-  private filterDeterministic(
-    params: Record<string, unknown>,
+  protected filterDeterministic(
+    params: Record<string, unknown> | undefined,
     pcc: ProviderCacheConfig,
   ): Record<string, unknown> {
     if (!params) return {};
@@ -250,7 +253,7 @@ export abstract class MediaProvider {
   }
 
   /** F2: strip trailing zeros from numbers */
-  private canonicalNumber(n: number): string {
+  protected canonicalNumber(n: number): string {
     const s = n.toFixed(10);
     const trimmed = s.replace(/\.?0+$/, '');
     return trimmed;
@@ -301,7 +304,7 @@ export abstract class MediaProvider {
   }
 
   async storeArtifact(
-    data: Buffer | ReadableStream,
+    data: Buffer | NodeJS.ReadableStream,
     type: ArtifactType,
     mimeType: string,
     metadata: Record<string, unknown>,
@@ -324,17 +327,10 @@ export abstract class MediaProvider {
   }
 }
 
-function ProviderOutputFromCacheEntry(
-  _entry: CacheEntry,
-  outputs: Record<string, unknown>,
-): ProviderOutput {
-  return outputs as unknown as ProviderOutput;
-}
-
-export function defineProvider<T extends MediaProvider>(
-  providerClass: new (...args: unknown[]) => T,
+export function defineProvider<T extends MediaProvider, Args extends unknown[]>(
+  providerClass: new (...args: Args) => T,
 ): new (
-  ...args: unknown[]
+  ...args: Args
 ) => T {
   return providerClass;
 }

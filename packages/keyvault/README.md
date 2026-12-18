@@ -74,7 +74,7 @@ import { AwsSecretsManagerKeyVault } from '@reaatech/media-pipeline-mcp-keyvault
 const vault = new AwsSecretsManagerKeyVault({
   region: 'us-east-1',
   secretPrefix: 'mp/tenants', // defaults to 'mp/tenants'
-  cacheTtlMs: 300_000,         // 5 min — default
+  cacheTtlMs: 300_000, // 5 min — default
 });
 
 // Secret stored at mp/tenants/acme:
@@ -88,7 +88,7 @@ const vault = new AwsSecretsManagerKeyVault({
 
 const ctx = await vault.resolve('acme');
 console.log(ctx.budgetCaps?.dailyUsd); // 50
-console.log(ctx.allowedProviders);      // ['openai', 'stability']
+console.log(ctx.allowedProviders); // ['openai', 'stability']
 ```
 
 ### GCP Secret Manager
@@ -110,38 +110,38 @@ const vault = new GcpSecretManagerKeyVault({
 
 ### Types
 
-| Type | Description |
-|------|-------------|
-| `TenantContext` | Resolved tenant: `tenantId`, `providerKeys` (ReadonlyMap), optional `budgetCaps`, `allowedProviders`, `allowedModels`, `metadata` |
-| `KeyVault` | Interface: `resolve(tenantId)`, `get(tenantId, key)`, `health()` |
-| `TenantResolutionStrategy` | Discriminated union of tenant identification strategies: `header`, `jwt`, `oauth-scope`, `mtls-cn`, `static`, `custom` |
+| Type                       | Description                                                                                                                       |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `TenantContext`            | Resolved tenant: `tenantId`, `providerKeys` (ReadonlyMap), optional `budgetCaps`, `allowedProviders`, `allowedModels`, `metadata` |
+| `KeyVault`                 | Interface: `resolve(tenantId)`, `get(tenantId, key)`, `health()`                                                                  |
+| `TenantResolutionStrategy` | Discriminated union of tenant identification strategies: `header`, `jwt`, `oauth-scope`, `mtls-cn`, `static`, `custom`            |
 
 ### Classes
 
-| Class | Description |
-|-------|-------------|
-| `InMemoryKeyVault` | Programmatic seed for development and testing. Call `set(tenantId, keys, overrides?)` to register tenants. |
-| `EnvKeyVault` | Reads keys from env vars matching `${TENANT_ID}_${PROVIDER}_API_KEY` (case-insensitive). Provider list is discovered dynamically. |
-| `AwsSecretsManagerKeyVault` | AWS Secrets Manager backend. One secret per tenant at `${prefix}/${tenantId}`, JSON payload. Supports configurable region, credentials, and cache TTL. |
-| `GcpSecretManagerKeyVault` | GCP Secret Manager backend. One secret per tenant at `projects/${projectId}/secrets/${prefix}-${tenantId}`, latest version. Supports service-account key file and cache TTL. |
+| Class                       | Description                                                                                                                                                                  |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `InMemoryKeyVault`          | Programmatic seed for development and testing. Call `set(tenantId, keys, overrides?)` to register tenants.                                                                   |
+| `EnvKeyVault`               | Reads keys from env vars matching `${TENANT_ID}_${PROVIDER}_API_KEY` (case-insensitive). Provider list is discovered dynamically.                                            |
+| `AwsSecretsManagerKeyVault` | AWS Secrets Manager backend. One secret per tenant at `${prefix}/${tenantId}`, JSON payload. Supports configurable region, credentials, and cache TTL.                       |
+| `GcpSecretManagerKeyVault`  | GCP Secret Manager backend. One secret per tenant at `projects/${projectId}/secrets/${prefix}-${tenantId}`, latest version. Supports service-account key file and cache TTL. |
 
 **`AwsSecretsManagerKeyVaultConfig`:**
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `region` | `string` | _(required)_ | AWS region |
-| `secretPrefix` | `string` | `'mp/tenants'` | Path prefix for tenant secrets |
-| `cacheTtlMs` | `number` | `300_000` | Cache lifetime in ms |
-| `credentials` | `object` | _(none)_ | Explicit AWS credentials (accessKeyId, secretAccessKey, sessionToken) |
+| Option         | Type     | Default        | Description                                                           |
+| -------------- | -------- | -------------- | --------------------------------------------------------------------- |
+| `region`       | `string` | _(required)_   | AWS region                                                            |
+| `secretPrefix` | `string` | `'mp/tenants'` | Path prefix for tenant secrets                                        |
+| `cacheTtlMs`   | `number` | `300_000`      | Cache lifetime in ms                                                  |
+| `credentials`  | `object` | _(none)_       | Explicit AWS credentials (accessKeyId, secretAccessKey, sessionToken) |
 
 **`GcpSecretManagerKeyVaultConfig`:**
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `projectId` | `string` | _(required)_ | GCP project ID |
+| Option         | Type     | Default        | Description                          |
+| -------------- | -------- | -------------- | ------------------------------------ |
+| `projectId`    | `string` | _(required)_   | GCP project ID                       |
 | `secretPrefix` | `string` | `'mp-tenants'` | Prefix segment before `-${tenantId}` |
-| `cacheTtlMs` | `number` | `300_000` | Cache lifetime in ms |
-| `keyFilename` | `string` | _(none)_ | Service account key file path |
+| `cacheTtlMs`   | `number` | `300_000`      | Cache lifetime in ms                 |
+| `keyFilename`  | `string` | _(none)_       | Service account key file path        |
 
 ### Secret Payload Format
 
@@ -167,16 +167,20 @@ Top-level string values are treated as provider API keys. The reserved keys `bud
 
 ```typescript
 const vault = new InMemoryKeyVault();
-vault.set('enterprise', {
-  openai: process.env.OPENAI_KEY,
-  anthropic: process.env.ANTHROPIC_KEY,
-  google: process.env.GOOGLE_KEY,
-}, {
-  budgetCaps: { dailyUsd: 500, monthlyUsd: 10000 },
-  allowedProviders: ['openai', 'anthropic', 'google'],
-  allowedModels: ['gpt-4o', 'claude-3-opus', 'gemini-1.5-pro'],
-  metadata: { tier: 'enterprise' },
-});
+vault.set(
+  'enterprise',
+  {
+    openai: process.env.OPENAI_KEY,
+    anthropic: process.env.ANTHROPIC_KEY,
+    google: process.env.GOOGLE_KEY,
+  },
+  {
+    budgetCaps: { dailyUsd: 500, monthlyUsd: 10000 },
+    allowedProviders: ['openai', 'anthropic', 'google'],
+    allowedModels: ['gpt-4o', 'claude-3-opus', 'gemini-1.5-pro'],
+    metadata: { tier: 'enterprise' },
+  },
+);
 ```
 
 ### Health Check

@@ -6,9 +6,9 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 
 ## MCP Tools
 
-| Tool | Input Schema | Output | Rate Limit |
-|------|-------------|--------|------------|
-| `quality_gate.evaluate` | `{ artifact_id: string, gate: { type: 'llm-judge' \| 'threshold' \| 'dimension-check' \| 'custom', config: Record<string, unknown>, action?: 'fail' \| 'retry' \| 'warn' } }` | `{ pass: boolean, score?: number, reasoning?: string, action: 'pass' \| 'fail' \| 'retry' \| 'warn' }` | 60 RPM |
+| Tool                    | Input Schema                                                                                                                                                                  | Output                                                                                                 | Rate Limit |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- |
+| `quality_gate.evaluate` | `{ artifact_id: string, gate: { type: 'llm-judge' \| 'threshold' \| 'dimension-check' \| 'custom', config: Record<string, unknown>, action?: 'fail' \| 'retry' \| 'warn' } }` | `{ pass: boolean, score?: number, reasoning?: string, action: 'pass' \| 'fail' \| 'retry' \| 'warn' }` | 60 RPM     |
 
 ## Usage Examples
 
@@ -17,6 +17,7 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 **User intent:** Evaluate image quality using an LLM
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-123",
@@ -32,6 +33,7 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 ```
 
 **Expected response:**
+
 ```json
 {
   "pass": true,
@@ -46,6 +48,7 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 **User intent:** Validate image dimensions meet requirements
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-456",
@@ -64,13 +67,20 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 ```
 
 **Expected response:**
+
 ```json
 {
   "pass": true,
   "results": [
     { "field": "metadata.width", "operator": ">=", "value": 1024, "actual": 2048, "pass": true },
     { "field": "metadata.height", "operator": ">=", "value": 1024, "actual": 2048, "pass": true },
-    { "field": "metadata.fileSize", "operator": "<", "value": 10485760, "actual": 5242880, "pass": true }
+    {
+      "field": "metadata.fileSize",
+      "operator": "<",
+      "value": 10485760,
+      "actual": 5242880,
+      "pass": true
+    }
   ],
   "action": "pass"
 }
@@ -81,6 +91,7 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 **User intent:** Verify image dimensions match expected aspect ratio
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-789",
@@ -97,6 +108,7 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 ```
 
 **Expected response:**
+
 ```json
 {
   "pass": true,
@@ -111,6 +123,7 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 **User intent:** Run a custom evaluation function
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-custom",
@@ -125,6 +138,7 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 ```
 
 **Expected response:**
+
 ```json
 {
   "pass": true,
@@ -138,13 +152,13 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 
 ### Known failure modes
 
-| Error | Cause | Recovery |
-|-------|-------|----------|
-| `LLM_JUDGE_TIMEOUT` | LLM API timeout | Return error, pipeline step can retry or fail |
-| `LLM_JUDGE_PARSE_ERROR` | LLM returned invalid JSON | Retry once, then fail with parse error |
+| Error                     | Cause                                   | Recovery                                        |
+| ------------------------- | --------------------------------------- | ----------------------------------------------- |
+| `LLM_JUDGE_TIMEOUT`       | LLM API timeout                         | Return error, pipeline step can retry or fail   |
+| `LLM_JUDGE_PARSE_ERROR`   | LLM returned invalid JSON               | Retry once, then fail with parse error          |
 | `ARTIFACT_NOT_ACCESSIBLE` | Cannot retrieve artifact for evaluation | Fail gate, artifact URI invalid or inaccessible |
-| `INVALID_THRESHOLD_CHECK` | Malformed threshold check | Return validation error, do not evaluate |
-| `METADATA_MISSING` | Required metadata field not found | Fail check, suggest adding metadata |
+| `INVALID_THRESHOLD_CHECK` | Malformed threshold check               | Return validation error, do not evaluate        |
+| `METADATA_MISSING`        | Required metadata field not found       | Fail check, suggest adding metadata             |
 
 ### Recovery strategies
 
@@ -177,6 +191,7 @@ Quality gate evaluation for pipeline steps — validates output quality between 
 ### Audit logging
 
 Log these events for compliance:
+
 - Quality gate evaluations (type, result, artifact_id)
 - LLM-Judge calls (model, prompt_hash, result)
 - Gate failures with reasoning
@@ -190,29 +205,29 @@ Log these events for compliance:
 
 ## Performance Characteristics
 
-| Metric | Target | Measurement |
-|--------|--------|-------------|
-| Threshold check latency | < 1ms | In-memory evaluation |
-| Dimension check latency | < 1ms | Simple numeric comparison |
-| LLM-Judge latency (p50) | < 3s | Includes LLM API call |
-| LLM-Judge latency (p99) | < 10s | Including retries |
-| LLM-Judge cost | $0.001-0.01 | Depends on model and prompt length |
+| Metric                  | Target      | Measurement                        |
+| ----------------------- | ----------- | ---------------------------------- |
+| Threshold check latency | < 1ms       | In-memory evaluation               |
+| Dimension check latency | < 1ms       | Simple numeric comparison          |
+| LLM-Judge latency (p50) | < 3s        | Includes LLM API call              |
+| LLM-Judge latency (p99) | < 10s       | Including retries                  |
+| LLM-Judge cost          | $0.001-0.01 | Depends on model and prompt length |
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `QUALITY_GATE_LLM_MODEL` | `gpt-4o-mini` | Default model for LLM-Judge |
-| `QUALITY_GATE_LLM_TIMEOUT_MS` | `30000` | Timeout for LLM API calls |
-| `QUALITY_GATE_MAX_RETRIES` | `2` | Max retries for failed evaluations |
-| `QUALITY_GATE_RETRY_BACKOFF_MS` | `1000` | Initial backoff for retries |
-| `LLM_JUDGE_MAX_PROMPT_LENGTH` | `4000` | Max characters in LLM prompt |
+| Variable                        | Default       | Description                        |
+| ------------------------------- | ------------- | ---------------------------------- |
+| `QUALITY_GATE_LLM_MODEL`        | `gpt-4o-mini` | Default model for LLM-Judge        |
+| `QUALITY_GATE_LLM_TIMEOUT_MS`   | `30000`       | Timeout for LLM API calls          |
+| `QUALITY_GATE_MAX_RETRIES`      | `2`           | Max retries for failed evaluations |
+| `QUALITY_GATE_RETRY_BACKOFF_MS` | `1000`        | Initial backoff for retries        |
+| `LLM_JUDGE_MAX_PROMPT_LENGTH`   | `4000`        | Max characters in LLM prompt       |
 
 ## Testing
 
 ### Unit tests
 
-```typescript
+````typescript
 describe('quality-gates', () => {
   describe('threshold', () => {
     it('should pass when all checks pass', () => {
@@ -415,3 +430,4 @@ describe('quality-gates integration', () => {
     expect(attemptCount).toBe(3);
   });
 });
+````

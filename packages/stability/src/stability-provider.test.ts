@@ -98,13 +98,7 @@ describe('StabilityProvider', () => {
 
   describe('healthCheck', () => {
     it('should return healthy when API responds ok', async () => {
-      global.fetch = vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          status: 200,
-          statusText: 'OK',
-        } as Response),
-      );
+      global.fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
 
       const result = await provider.healthCheck();
       expect(result.healthy).toBe(true);
@@ -112,13 +106,9 @@ describe('StabilityProvider', () => {
     });
 
     it('should return unhealthy when API responds with error', async () => {
-      global.fetch = vi.fn(() =>
-        Promise.resolve({
-          ok: false,
-          status: 401,
-          statusText: 'Unauthorized',
-        } as Response),
-      );
+      global.fetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(new Response(null, { status: 401, statusText: 'Unauthorized' }));
 
       const result = await provider.healthCheck();
       expect(result.healthy).toBe(false);
@@ -207,10 +197,9 @@ describe('StabilityProvider', () => {
 
     describe('image.generate', () => {
       beforeEach(() => {
-        global.fetch = vi.fn().mockResolvedValue({
-          ok: true,
-          arrayBuffer: async () => new Uint8Array([1, 2, 3, 4]).buffer,
-        } as Response);
+        global.fetch = vi
+          .fn<typeof fetch>()
+          .mockResolvedValue(new Response(new Uint8Array([1, 2, 3, 4])));
       });
 
       it('should generate image with basic params', async () => {
@@ -227,7 +216,7 @@ describe('StabilityProvider', () => {
       });
 
       it('should pass all optional parameters', async () => {
-        const fetchMock = vi.mocked(global.fetch as unknown as typeof globalThis.fetch);
+        const fetchMock = vi.mocked(global.fetch);
         await provider.execute({
           operation: 'image.generate',
           params: {
@@ -244,16 +233,15 @@ describe('StabilityProvider', () => {
 
         const call = fetchMock.mock.calls[0];
         expect(call[0]).toBe('https://api.stability.ai/v2beta/stable-image/generate/sd3');
-        const init = call[1] as RequestInit;
-        expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-api-key');
-        expect(init.body instanceof FormData).toBe(true);
+        const init = call[1];
+        expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-api-key');
+        expect(init?.body instanceof FormData).toBe(true);
       });
 
       it('should throw on API error', async () => {
-        global.fetch = vi.fn().mockResolvedValue({
-          ok: false,
-          text: async () => 'Bad request',
-        } as Response);
+        global.fetch = vi
+          .fn<typeof fetch>()
+          .mockResolvedValue(new Response('Bad request', { status: 400 }));
 
         await expect(
           provider.execute({

@@ -15,6 +15,17 @@ export interface OllamaConfig {
   autoPull?: boolean;
 }
 
+interface OllamaGenerateRequest {
+  model: string;
+  prompt: string;
+  stream: boolean;
+  system?: string;
+  options: {
+    temperature?: number;
+    num_predict?: number;
+  };
+}
+
 interface OllamaGenerateResponse {
   model: string;
   response: string;
@@ -65,9 +76,9 @@ export class OllamaProvider extends MediaProvider {
     },
   };
 
-  private baseUrl: string;
-  private defaultModel: string;
-  private timeoutMs: number;
+  protected baseUrl: string;
+  protected defaultModel: string;
+  protected timeoutMs: number;
   private headers: Record<string, string>;
   private autoPull: boolean;
   /** Models we've already ensured are present (per-process cache, never invalidated). */
@@ -184,18 +195,16 @@ export class OllamaProvider extends MediaProvider {
     const { prompt, model, system, temperature, max_tokens, stream } = input.params;
 
     const effectiveModel = (model as string) ?? this.defaultModel;
-    const body: Record<string, unknown> = {
+    const body: OllamaGenerateRequest = {
       model: effectiveModel,
       prompt: prompt as string,
-      stream: stream ?? false,
+      stream: (stream as boolean | undefined) ?? false,
       options: {},
     };
 
-    if (system) body.system = system;
-    if (temperature !== undefined)
-      (body.options as Record<string, unknown>).temperature = temperature;
-    if (max_tokens !== undefined)
-      (body.options as Record<string, unknown>).num_predict = max_tokens;
+    if (system) body.system = system as string;
+    if (temperature !== undefined) body.options.temperature = temperature as number;
+    if (max_tokens !== undefined) body.options.num_predict = max_tokens as number;
 
     if (body.stream) {
       throw new Error('Streaming not supported in direct execute; use supportsStreaming metadata');

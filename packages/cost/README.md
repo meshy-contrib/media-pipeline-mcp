@@ -87,29 +87,29 @@ const tenantSpent = await ledger.totalForTenant('acme', {
 
 ### Types
 
-| Type | Description |
-|------|-------------|
-| `CostEntry` | Individual cost record: run ID, tenant, provider, operation, model, input/output units, USD amount |
-| `CostEstimate` | Preflight estimate: provider, operation, unit range, USD low/high bound |
-| `TimeWindow` | ISO 8601–bounded window (`start`/`end`, with `since`/`until` spec-compat aliases) |
-| `CostScope` | Discriminated union — scoped by `{ type: 'run', runId }` or `{ type: 'tenant', tenantId, timeWindow }` |
+| Type              | Description                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `CostEntry`       | Individual cost record: run ID, tenant, provider, operation, model, input/output units, USD amount           |
+| `CostEstimate`    | Preflight estimate: provider, operation, unit range, USD low/high bound                                      |
+| `TimeWindow`      | ISO 8601–bounded window (`start`/`end`, with `since`/`until` spec-compat aliases)                            |
+| `CostScope`       | Discriminated union — scoped by `{ type: 'run', runId }` or `{ type: 'tenant', tenantId, timeWindow }`       |
 | `PreflightResult` | Budget check outcome: `allowed`, `currentSpentUsd`, `requestEstimateUsd`, `capUsd`, `remainingUsd`, `reason` |
-| `CostLedger` | Interface: `charge()`, `preflight()`, `totalForRun()`, `totalForTenant()`, `listEntries()` |
+| `CostLedger`      | Interface: `charge()`, `preflight()`, `totalForRun()`, `totalForTenant()`, `listEntries()`                   |
 
 ### Classes
 
-| Class | Description |
-|-------|-------------|
+| Class                | Description                                                          |
+| -------------------- | -------------------------------------------------------------------- |
 | `InMemoryCostLedger` | In-process cost ledger with configurable per-run and per-tenant caps |
 
 **`InMemoryCostLedger` constructor options (`InMemoryCostLedgerConfig`):**
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `defaultRunCapUsd` | `number` | `0` | Default USD cap for any run without a specific override |
-| `runCaps` | `Map<string, number>` | `new Map()` | Per-run cap overrides keyed by `runId` |
-| `tenantDailyCaps` | `Map<string, number>` | `new Map()` | Per-tenant daily USD caps |
-| `tenantMonthlyCaps` | `Map<string, number>` | `new Map()` | Per-tenant monthly USD caps |
+| Option              | Type                  | Default     | Description                                             |
+| ------------------- | --------------------- | ----------- | ------------------------------------------------------- |
+| `defaultRunCapUsd`  | `number`              | `0`         | Default USD cap for any run without a specific override |
+| `runCaps`           | `Map<string, number>` | `new Map()` | Per-run cap overrides keyed by `runId`                  |
+| `tenantDailyCaps`   | `Map<string, number>` | `new Map()` | Per-tenant daily USD caps                               |
+| `tenantMonthlyCaps` | `Map<string, number>` | `new Map()` | Per-tenant monthly USD caps                             |
 
 ## Usage Patterns
 

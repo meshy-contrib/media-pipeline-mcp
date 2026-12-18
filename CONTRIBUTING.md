@@ -8,8 +8,8 @@ Thank you for your interest in contributing! This guide covers how to add new pr
 
 ### Prerequisites
 
-- Node.js 18+
-- pnpm 8+
+- Node.js 22.18 or newer (CI tests 22.18, 24, and 26)
+- pnpm 12.29
 - Docker (for local testing)
 
 ### Development Setup
@@ -22,8 +22,11 @@ cd media-pipeline-mcp
 # Install dependencies
 pnpm install
 
-# Start development server
-pnpm dev
+# Build all packages
+pnpm build
+
+# Start the server
+pnpm --filter=@reaatech/media-pipeline-mcp-server start
 
 # Run tests
 pnpm test
@@ -52,14 +55,15 @@ cp ../provider-core/vitest.config.ts .
 
 ```typescript
 // packages/providers/your-provider/src/your-provider.ts
-import { MediaProvider, ProviderInput, ProviderOutput } from '@reaatech/media-pipeline-mcp-provider-core';
+import {
+  MediaProvider,
+  ProviderInput,
+  ProviderOutput,
+} from '@reaatech/media-pipeline-mcp-provider-core';
 
 export class YourProvider extends MediaProvider {
   readonly name = 'your-provider';
-  readonly supportedOperations = [
-    'image.generate',
-    'image.upscale'
-  ];
+  readonly supportedOperations = ['image.generate', 'image.upscale'];
 
   constructor(private config: YourProviderConfig) {
     super();
@@ -90,26 +94,26 @@ export class YourProvider extends MediaProvider {
     const response = await fetch('https://api.your-provider.com/generate', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${this.config.apiKey}`,
-        'Content-Type': 'application/json'
+        Authorization: `Bearer ${this.config.apiKey}`,
+        'Content-Type': 'application/json',
       },
       body: JSON.stringify({
         prompt: input.prompt,
-        dimensions: input.config.dimensions
-      })
+        dimensions: input.config.dimensions,
+      }),
     });
 
     const result = await response.json();
-    
+
     return {
       artifactType: 'image',
       data: result.image_url,
       metadata: {
         width: result.width,
         height: result.height,
-        format: 'png'
+        format: 'png',
       },
-      cost_usd: result.cost
+      cost_usd: result.cost,
     };
   }
 
@@ -141,7 +145,7 @@ describe('YourProvider', () => {
   it('should generate image from prompt', async () => {
     const result = await provider.execute('image.generate', {
       prompt: 'A test image',
-      config: { dimensions: '1024x1024' }
+      config: { dimensions: '1024x1024' },
     });
 
     expect(result.artifactType).toBe('image');
@@ -163,14 +167,14 @@ export default {
   providers: {
     'your-provider': {
       instance: new YourProvider({
-        apiKey: process.env.YOUR_PROVIDER_API_KEY
+        apiKey: process.env.YOUR_PROVIDER_API_KEY,
       }),
       operations: {
         'image.generate': 'your-provider',
-        'image.upscale': 'your-provider'
-      }
-    }
-  }
+        'image.upscale': 'your-provider',
+      },
+    },
+  },
 };
 ```
 
@@ -197,40 +201,36 @@ import { z } from 'zod';
 export const yourOperation: Operation = {
   name: 'your.operation',
   description: 'Description of what this operation does',
-  
+
   inputSchema: z.object({
     artifact_id: z.string(),
     param1: z.string().optional(),
-    param2: z.number().optional()
+    param2: z.number().optional(),
   }),
 
   outputSchema: z.object({
-    artifact_id: z.string()
+    artifact_id: z.string(),
   }),
 
   async execute(input: z.infer<typeof this.inputSchema>, ctx: OperationContext): Promise<Artifact> {
     // Get input artifact
     const inputArtifact = await ctx.artifactStore.get(input.artifact_id);
-    
+
     // Process the artifact
     const result = await processArtifact(inputArtifact, input.param1, input.param2);
-    
+
     // Store output artifact
     const outputArtifact: Artifact = {
       id: ctx.generateArtifactId(),
       type: result.type,
-      uri: await ctx.artifactStore.put(
-        ctx.generateArtifactId(),
-        result.data,
-        result.metadata
-      ),
+      uri: await ctx.artifactStore.put(ctx.generateArtifactId(), result.data, result.metadata),
       mimeType: result.mimeType,
       metadata: result.metadata,
-      sourceStep: ctx.stepId
+      sourceStep: ctx.stepId,
     };
 
     return outputArtifact;
-  }
+  },
 };
 ```
 
@@ -252,18 +252,18 @@ export function registerYourOperation(server: Server) {
         content: [
           {
             type: 'text',
-            text: `Created artifact: ${artifact.id}`
+            text: `Created artifact: ${artifact.id}`,
           },
           {
             type: 'resource',
             resource: {
               uri: artifact.uri,
-              mimeType: artifact.mimeType
-            }
-          }
-        ]
+              mimeType: artifact.mimeType,
+            },
+          },
+        ],
       };
-    }
+    },
   );
 }
 ```
@@ -280,15 +280,15 @@ describe('your-operation', () => {
     const mockContext = {
       artifactStore: {
         get: vi.fn().mockResolvedValue({ data: 'test', metadata: {} }),
-        put: vi.fn().mockResolvedValue('uri')
+        put: vi.fn().mockResolvedValue('uri'),
       },
       generateArtifactId: vi.fn().mockReturnValue('artifact-123'),
-      stepId: 'step-1'
+      stepId: 'step-1',
     };
 
     const result = await yourOperation.execute(
       { artifact_id: 'input-123', param1: 'value' },
-      mockContext
+      mockContext,
     );
 
     expect(result.id).toBe('artifact-123');
@@ -316,24 +316,24 @@ export const yourTemplate: PipelineDefinition = {
       id: 'step1',
       operation: 'image.generate',
       inputs: {
-        prompt: '{{user_prompt}}'
+        prompt: '{{user_prompt}}',
       },
       config: {
         dimensions: '1024x1024',
-        model: 'sd3'
-      }
+        model: 'sd3',
+      },
     },
     {
       id: 'step2',
       operation: 'image.upscale',
       inputs: {
-        artifact_id: '{{step1.output}}'
+        artifact_id: '{{step1.output}}',
       },
       config: {
-        scale: '4x'
-      }
-    }
-  ]
+        scale: '4x',
+      },
+    },
+  ],
 };
 ```
 
@@ -345,7 +345,7 @@ import { yourTemplate } from './your-template';
 
 export const templates = [
   // ... existing templates
-  yourTemplate
+  yourTemplate,
 ];
 ```
 
@@ -360,7 +360,7 @@ import { executePipeline } from '@reaatech/media-pipeline-mcp';
 describe('your-template', () => {
   it('should execute successfully with mock providers', async () => {
     const result = await executePipeline(yourTemplate, {
-      providers: [mockProvider]
+      providers: [mockProvider],
     });
 
     expect(result.status).toBe('completed');
@@ -379,13 +379,13 @@ All providers must implement this interface:
 interface MediaProvider {
   // Provider name (must be unique)
   readonly name: string;
-  
+
   // List of operations this provider supports
   readonly supportedOperations: string[];
-  
+
   // Health check - returns true if provider is operational
   healthCheck(): Promise<boolean>;
-  
+
   // Execute an operation
   execute(operation: string, input: ProviderInput): Promise<ProviderOutput>;
 }

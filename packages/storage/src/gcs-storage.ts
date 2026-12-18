@@ -1,5 +1,11 @@
 import type { Storage } from '@google-cloud/storage';
-import type { ArtifactMeta, ArtifactStore, GCSStorageConfig, StorageResult } from './types.js';
+import type {
+  ArtifactData,
+  ArtifactMeta,
+  ArtifactStore,
+  GCSStorageConfig,
+  StorageResult,
+} from './types.js';
 
 export class GCSStorage implements ArtifactStore {
   private bucket: string;
@@ -33,7 +39,7 @@ export class GCSStorage implements ArtifactStore {
     return this.prefix ? `${this.prefix}${id}` : id;
   }
 
-  async put(id: string, data: Buffer | NodeJS.ReadableStream, meta: ArtifactMeta): Promise<string> {
+  async put(id: string, data: ArtifactData, meta: ArtifactMeta): Promise<string> {
     const storage = await this.getClient();
     const bucket = storage.bucket(this.bucket);
     const file = bucket.file(this.getName(id));
@@ -223,8 +229,7 @@ export class GCSStorage implements ArtifactStore {
   private async streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
     const chunks: Uint8Array[] = [];
 
-    const nodeStream = stream as unknown as NodeJS.ReadableStream;
-    for await (const chunk of nodeStream) {
+    for await (const chunk of stream) {
       chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
     }
 

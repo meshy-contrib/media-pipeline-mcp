@@ -7,7 +7,48 @@ import {
 } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { ProvenanceSigningFailedError } from '@reaatech/media-pipeline-mcp-core';
-import type { ProvenanceConfig, ProvenanceManifest, SigningKeyConfig } from './types.js';
+import type {
+  KeySource,
+  ProvenanceAction,
+  ProvenanceAssertion,
+  ProvenanceConfig,
+  ProvenanceManifest,
+  SigningKeyConfig,
+} from './types.js';
+
+interface C2paCallbackSigner {
+  sign(data: Buffer): Promise<Buffer>;
+  alg(): SigningKeyConfig['algorithm'];
+  certs(): Buffer[];
+  reserveSize(): number;
+  timeAuthorityUrl(): string | undefined;
+  directCoseHandling(): boolean;
+}
+
+interface C2paBuilder {
+  signAsync(
+    signer: C2paCallbackSigner,
+    input: { buffer: Buffer; mimeType: string },
+    output: { buffer: Buffer | null },
+  ): Promise<Buffer>;
+}
+
+interface C2paNodeModule {
+  Builder: {
+    withJsonAsync(manifest: Record<string, unknown>): Promise<C2paBuilder>;
+  };
+  CallbackSigner: {
+    newSigner(
+      config: {
+        alg: SigningKeyConfig['algorithm'];
+        certs: Buffer[];
+        reserveSize: number;
+        directCoseHandling: false;
+      },
+      callback: (data: Buffer) => Promise<Buffer>,
+    ): C2paCallbackSigner;
+  };
+}
 
 /**
  * Provenance signing (F17).
@@ -20,7 +61,7 @@ import type { ProvenanceConfig, ProvenanceManifest, SigningKeyConfig } from './t
  *
  * Output format depends on embedMode:
  *   - 'sidecar' (default): data: URI containing a signed JSON sidecar manifest
- *   - 'in-file': c2pa-node embedding into the artifact bytes (requires storage handle)
+ *   - 'in-file': @contentauth/c2pa-node embedding into the artifact bytes (requires storage handle)
  *   - 'both': both
  *
  * For in-file embedding, the signer must be constructed with `storage` so it can
@@ -40,12 +81,12 @@ import type { ProvenanceConfig, ProvenanceManifest, SigningKeyConfig } from './t
  */
 export interface SignerStorage {
   get(id: string): Promise<{
-    data: Buffer | unknown;
+    data: Buffer;
     meta: { id: string; mimeType: string; type: string; metadata?: Record<string, unknown> };
   }>;
   put(
     id: string,
-    data: Buffer | unknown,
+    data: Buffer,
     meta: { id: string; type: string; mimeType: string; metadata?: Record<string, unknown> },
   ): Promise<string>;
 }
@@ -77,7 +118,7 @@ export class ProvenanceSigner {
       return { signedArtifactId: artifactId, manifestUri: '' };
     }
 
-    // Consumer-supplied signer wins — they may implement their own c2pa-node, KMS,
+    // Consumer-supplied signer wins — they may implement their own C2PA SDK, KMS,
     // or HSM flow. The built-in implementation below is a sensible default.
     if (this.config.customSigner) {
       return this.config.customSigner({ artifactId, manifest, config: this.config });
@@ -114,7 +155,7 @@ export class ProvenanceSigner {
         );
       } else {
         try {
-          const result = await this.embedInFile(artifactId, manifest, signature, algorithm);
+          const result = await this.embedInFile(artifactId, manifest, algorithm);
           signedArtifactId = result.signedArtifactId;
           inFileEmbedded = true;
         } catch (err) {
@@ -214,104 +255,60 @@ export class ProvenanceSigner {
     return key;
   }
 
-  // ─── In-file embedding (c2pa-node) ───────────────────────────────────────
+  // ─── In-file embedding (@contentauth/c2pa-node) ──────────────────────────
 
   private async embedInFile(
     artifactId: string,
     manifest: ProvenanceManifest,
-    signature: Buffer,
     algorithm: SigningKeyConfig['algorithm'],
   ): Promise<{ signedArtifactId: string }> {
     if (!this.storage) {
       throw new Error('embedInFile called without storage handle');
     }
 
-    // Dynamic import: c2pa-node is a heavy native binding (~50MB binaries per
-    // platform). Only deployments that actually want in-file embedding pay the
-    // install cost. String-variable indirection keeps TS from resolving at
-    // compile time so the provenance package builds without c2pa-node installed.
-    const moduleName: string = 'c2pa-node';
-    let c2paMod: { createC2pa: (opts?: unknown) => unknown };
-    try {
-      c2paMod = (await import(moduleName)) as { createC2pa: (opts?: unknown) => unknown };
-    } catch {
-      throw new Error(
-        "embedMode='in-file' requires the 'c2pa-node' peer dependency. Install with: pnpm add c2pa-node",
-      );
-    }
-
-    // Load the source artifact bytes.
+    const c2paMod = await loadC2paNode();
     const original = await this.storage.get(artifactId);
-    const sourceBuf = original.data as Buffer;
+    const sourceBuf = original.data;
     if (!Buffer.isBuffer(sourceBuf)) {
       throw new Error(
         `Storage returned non-Buffer data for artifact ${artifactId}; in-file embedding requires Buffer`,
       );
     }
 
-    // c2pa-node's signing API expects a signer callback. We've already produced the
-    // signature over the canonical manifest above, but c2pa-node prefers to control
-    // the canonicalization itself. We give it a Signer object that signs whatever
-    // bytes it asks us to (typically the COSE payload).
-    const c2pa = (
-      c2paMod.createC2pa as (opts?: unknown) => {
-        sign: (opts: {
-          asset: { buffer: Buffer; mimeType: string };
-          manifest: unknown;
-        }) => Promise<{ signedAsset: { buffer: Buffer; mimeType: string }; manifest: unknown }>;
-      }
-    )({
-      // The c2pa-node Signer interface — we delegate back into our own
-      // signDigest() so the same key material is used everywhere.
-      signer: {
-        type: 'local',
-        certificates:
-          this.config.signingKey.source.kind === 'pem-inline'
-            ? [(this.config.signingKey.source as { certificate?: string }).certificate ?? '']
-            : [],
-        alg: c2paAlgFor(algorithm),
-        async sign(payload: Buffer): Promise<Buffer> {
-          // Re-sign the c2pa payload with the same key. We can't reuse the
-          // pre-computed `signature` because c2pa hashes its own canonical form.
-          // For PEM keys this is a synchronous local crypto call; for KMS it
-          // round-trips to the cloud.
-          const dgst = createHash(hashForAlgorithm(algorithm)).update(payload).digest();
-          // Call back into the outer signer via closure on `this` below.
-          return await self.signDigest(self.config.signingKey, payload, dgst);
-        },
+    const certificate = await resolveC2paCertificate(this.config.signingKey.source);
+    const builder = await c2paMod.Builder.withJsonAsync(toC2paManifest(manifest));
+    const callbackSigner = c2paMod.CallbackSigner.newSigner(
+      {
+        alg: algorithm,
+        certs: [certificate],
+        reserveSize: 10_000,
+        directCoseHandling: false,
       },
-    });
-
-    // Closure indirection so the c2pa-node sign callback can reach back into us.
-    const self = this;
-    void self; // silence linter
-
-    const result = await c2pa.sign({
-      asset: { buffer: sourceBuf, mimeType: original.meta.mimeType },
-      manifest: {
-        title: manifest.title,
-        format: manifest.format,
-        claim_generator: manifest.claimGenerator,
-        assertions: manifest.assertions.map((a) => ({ label: a.kind, data: a })),
-        ingredients: manifest.ingredients ?? [],
+      async (payload) => {
+        const digest = createHash(hashForAlgorithm(algorithm)).update(payload).digest();
+        return this.signDigest(this.config.signingKey, payload, digest);
       },
-    });
+    );
+    const destination: { buffer: Buffer | null } = { buffer: null };
+    await builder.signAsync(
+      callbackSigner,
+      { buffer: sourceBuf, mimeType: original.meta.mimeType },
+      destination,
+    );
+    if (!destination.buffer) {
+      throw new Error(`C2PA SDK returned no signed bytes for artifact ${artifactId}`);
+    }
 
-    // Persist the embedded artifact under a new ID.
     const signedId = `${artifactId}-c2pa`;
-    await this.storage.put(signedId, result.signedAsset.buffer, {
+    await this.storage.put(signedId, destination.buffer, {
       id: signedId,
       type: original.meta.type,
-      mimeType: result.signedAsset.mimeType,
+      mimeType: original.meta.mimeType,
       metadata: {
         ...(original.meta.metadata ?? {}),
         c2pa: { signedFrom: artifactId, algorithm, signedAt: new Date().toISOString() },
       },
     });
-
-    // signature param is unused here — c2pa-node produced its own — but the call
-    // signature is kept for symmetry with the sidecar path. Suppress the warning.
-    void signature;
 
     return { signedArtifactId: signedId };
   }
@@ -555,16 +552,88 @@ function hashForAlgorithm(algorithm: SigningKeyConfig['algorithm']): string {
   }
 }
 
-function c2paAlgFor(algorithm: SigningKeyConfig['algorithm']): string {
-  // c2pa-node's algorithm names mirror the COSE algorithm registry.
-  switch (algorithm) {
-    case 'es256':
-      return 'es256';
-    case 'es384':
-      return 'es384';
-    case 'ps256':
-      return 'ps256';
-    case 'ed25519':
-      return 'ed25519';
+async function loadC2paNode(): Promise<C2paNodeModule> {
+  // Keep the optional native SDK out of the compile-time and sidecar-only paths.
+  const moduleName: string = '@contentauth/c2pa-node';
+  try {
+    return (await import(moduleName)) as C2paNodeModule;
+  } catch (err) {
+    throw new Error(
+      "embedMode='in-file' requires the '@contentauth/c2pa-node' peer dependency. " +
+        'Install with: pnpm add @contentauth/c2pa-node@0.12.4. ' +
+        `Load error: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
+}
+
+async function resolveC2paCertificate(source: KeySource): Promise<Buffer> {
+  let certificate: string;
+  if (source.kind === 'pem-inline') {
+    certificate = source.certificate;
+  } else {
+    try {
+      certificate = await readFile(source.certPath, 'utf8');
+    } catch (err) {
+      throw new Error(
+        `Failed to read C2PA certificate chain from ${source.certPath}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
+  if (!certificate.trim()) {
+    throw new Error(
+      `In-file C2PA signing requires a certificate chain for key source '${source.kind}'`,
+    );
+  }
+  return Buffer.from(certificate, 'utf8');
+}
+
+function toC2paManifest(manifest: ProvenanceManifest): Record<string, unknown> {
+  return {
+    title: manifest.title,
+    format: manifest.format,
+    claim_generator: manifest.claimGenerator,
+    claim_generator_info: [{ name: manifest.claimGenerator }],
+    assertions: [
+      ...manifest.assertions.map(toC2paAssertion),
+      {
+        label: 'media-pipeline-mcp.provenance',
+        data: {
+          pipelineDefHash: manifest.pipelineDefHash,
+          runId: manifest.runId,
+          generatedAt: manifest.generatedAt,
+        },
+      },
+    ],
+    ingredients: (manifest.ingredients ?? []).map((ingredient) => ({
+      title: ingredient.title ?? ingredient.artifactId,
+      instance_id: ingredient.artifactId,
+      relationship: ingredient.relationship,
+      ...(ingredient.manifestRef ? { provenance: ingredient.manifestRef } : {}),
+    })),
+  };
+}
+
+function toC2paAssertion(assertion: ProvenanceAssertion): Record<string, unknown> {
+  if (assertion.kind === 'custom') {
+    return { label: assertion.label, data: assertion.data };
+  }
+  if (assertion.kind === 'c2pa.actions') {
+    return {
+      label: assertion.kind,
+      data: { actions: assertion.actions.map(toC2paAction) },
+    };
+  }
+  const { kind, ...data } = assertion;
+  return { label: kind, data };
+}
+
+function toC2paAction(action: ProvenanceAction): Record<string, unknown> {
+  return {
+    ...action,
+    ...(action.action === 'c2pa.created' && !action.digitalSourceType
+      ? { digitalSourceType: 'http://c2pa.org/digitalsourcetype/empty' }
+      : {}),
+  };
 }

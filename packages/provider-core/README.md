@@ -31,11 +31,16 @@ pnpm add @reaatech/media-pipeline-mcp-provider-core
 ## Quick Start
 
 ```typescript
-import { MediaProvider, defineProvider, type ProviderInput, type ProviderOutput } from "@reaatech/media-pipeline-mcp-provider-core";
+import {
+  MediaProvider,
+  defineProvider,
+  type ProviderInput,
+  type ProviderOutput,
+} from '@reaatech/media-pipeline-mcp-provider-core';
 
 class MyCustomProvider extends MediaProvider {
-  readonly name = "my-custom-provider";
-  readonly supportedOperations = ["image.generate", "image.upscale"];
+  readonly name = 'my-custom-provider';
+  readonly supportedOperations = ['image.generate', 'image.upscale'];
 
   constructor(private apiKey: string) {
     super();
@@ -43,23 +48,23 @@ class MyCustomProvider extends MediaProvider {
 
   async healthCheck() {
     try {
-      const response = await fetch("https://api.example.com/health");
+      const response = await fetch('https://api.example.com/health');
       return { healthy: response.ok, latency: 120 };
     } catch {
-      return { healthy: false, error: "Connection refused" };
+      return { healthy: false, error: 'Connection refused' };
     }
   }
 
   async estimateCost(input: ProviderInput) {
-    return { costUsd: 0.007, currency: "USD", estimatedDurationMs: 2000 };
+    return { costUsd: 0.007, currency: 'USD', estimatedDurationMs: 2000 };
   }
 
   async execute(input: ProviderInput): Promise<ProviderOutput> {
-    const response = await fetch("https://api.example.com/generate", {
-      method: "POST",
+    const response = await fetch('https://api.example.com/generate', {
+      method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
-        "Content-Type": "application/json",
+        'Content-Type': 'application/json',
       },
       body: JSON.stringify({ prompt: input.params.prompt, width: 1024, height: 1024 }),
     });
@@ -68,8 +73,8 @@ class MyCustomProvider extends MediaProvider {
 
     return {
       data: buffer,
-      mimeType: "image/png",
-      metadata: { width: 1024, height: 1024, model: "v2" },
+      mimeType: 'image/png',
+      metadata: { width: 1024, height: 1024, model: 'v2' },
       costUsd: 0.007,
       durationMs: 1500,
     };
@@ -99,7 +104,13 @@ abstract class MediaProvider {
   executeWithRetry(input: ProviderInput): Promise<ProviderOutput>;
   executeWithCache(input: ProviderInput, cacheConfig?: CacheConfig): Promise<ProviderOutput>;
   generateArtifactId(): string;
-  storeArtifact(data: Buffer | ReadableStream, type: ArtifactType, mimeType: string, metadata: Record<string, unknown>, sourceStep?: string): Promise<string>;
+  storeArtifact(
+    data: Buffer | ReadableStream,
+    type: ArtifactType,
+    mimeType: string,
+    metadata: Record<string, unknown>,
+    sourceStep?: string,
+  ): Promise<string>;
 
   // Caching internals
   protected computeCacheKey(input: ProviderInput, cacheConfig?: CacheConfig): string;
@@ -119,7 +130,9 @@ Identity helper that passes through a provider class for registration.
 ```typescript
 function defineProvider<T extends MediaProvider>(
   providerClass: new (...args: unknown[]) => T,
-): new (...args: unknown[]) => T;
+): new (
+  ...args: unknown[]
+) => T;
 ```
 
 ### `ProviderInput`
@@ -169,11 +182,11 @@ interface CostEstimate {
 
 #### `CacheConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `mode` | `"use" \| "refresh" \| "skip"` | — | Cache mode: read-first, always-write, or bypass |
-| `ttlSeconds` | `number` | `2592000` | Cache entry lifespan (30 days) |
-| `scope` | `"global" \| "tenant"` | `"global"` | Key scoping: global or per-tenant |
+| Property     | Type                           | Default    | Description                                     |
+| ------------ | ------------------------------ | ---------- | ----------------------------------------------- |
+| `mode`       | `"use" \| "refresh" \| "skip"` | —          | Cache mode: read-first, always-write, or bypass |
+| `ttlSeconds` | `number`                       | `2592000`  | Cache entry lifespan (30 days)                  |
+| `scope`      | `"global" \| "tenant"`         | `"global"` | Key scoping: global or per-tenant               |
 
 #### `ProviderCacheConfig`
 
@@ -181,8 +194,8 @@ Per-provider static caching configuration controlling which params participate i
 
 ```typescript
 interface ProviderCacheConfig {
-  deterministicParams: string[];       // Only these params drive the cache key
-  nonDeterministicParams: string[];   // These params are excluded from the key
+  deterministicParams: string[]; // Only these params drive the cache key
+  nonDeterministicParams: string[]; // These params are excluded from the key
   normalize: (inputs: Record<string, unknown>) => Record<string, unknown>;
 }
 ```
@@ -204,7 +217,7 @@ sha256(provider :: modelId :: modelVersion :: scopeTag :: operation :: canonical
 class MyProvider extends MediaProvider {
   async safeExecute(operation: string, input: ProviderInput) {
     return this.executeWithCache(input, {
-      mode: "use",
+      mode: 'use',
       ttlSeconds: 3600,
     });
   }
@@ -212,6 +225,7 @@ class MyProvider extends MediaProvider {
 ```
 
 Cache modes:
+
 - **`skip`** — bypass cache entirely, no read or write
 - **`use`** — read from cache first; on miss, execute and store; cache hit rebates `costUsd` to 0
 - **`refresh`** — always execute and overwrite the cache entry
@@ -227,6 +241,7 @@ class MyProvider extends MediaProvider {
 ```
 
 Built-in retry behavior:
+
 - Up to 3 retries (configurable via `retryConfig`)
 - Exponential backoff: `baseDelay × 2^(attempt-1)` capped at `maxDelay`
 - Non-retryable errors detected by message patterns: `"authentication"`, `"unauthorized"`, `"validation"`, `"invalid api key"`
@@ -238,7 +253,10 @@ Multi-strategy provider routing for selecting among multiple provider/model cand
 ```typescript
 class Router {
   constructor(ctx: RouterContext);
-  route(config: RouteConfig, inputs: ProviderInput): Promise<{ decision: RouteDecision; output: ProviderOutput }>;
+  route(
+    config: RouteConfig,
+    inputs: ProviderInput,
+  ): Promise<{ decision: RouteDecision; output: ProviderOutput }>;
 }
 ```
 
@@ -249,8 +267,14 @@ Injection interface the router uses to interact with the host.
 ```typescript
 interface RouterContext {
   estimateCost(candidate: RouteCandidate, inputs: ProviderInput): Promise<CostEstimate>;
-  health(candidate: RouteCandidate): Promise<{ healthy: boolean; latencyMs?: number; queueDepth?: number }>;
-  execute(candidate: RouteCandidate, inputs: ProviderInput, signal: AbortSignal): Promise<ProviderOutput>;
+  health(
+    candidate: RouteCandidate,
+  ): Promise<{ healthy: boolean; latencyMs?: number; queueDepth?: number }>;
+  execute(
+    candidate: RouteCandidate,
+    inputs: ProviderInput,
+    signal: AbortSignal,
+  ): Promise<ProviderOutput>;
   expectedDurationMs?(candidate: RouteCandidate, inputs: ProviderInput): number | undefined;
   queueMs?(candidate: RouteCandidate): Promise<number | undefined>;
 }
@@ -258,67 +282,67 @@ interface RouterContext {
 
 #### `RouteConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `strategy` | `"first-success" \| "cheapest-acceptable" \| "fastest"` | — | Routing strategy |
-| `candidates` | `RouteCandidate[]` | — | Provider/model candidates to route across |
-| `timeoutMs` | `number` | — | Global timeout for the route attempt |
-| `healthTtlMs` | `number` | `30000` | Health probe cache TTL |
+| Property      | Type                                                    | Default | Description                               |
+| ------------- | ------------------------------------------------------- | ------- | ----------------------------------------- |
+| `strategy`    | `"first-success" \| "cheapest-acceptable" \| "fastest"` | —       | Routing strategy                          |
+| `candidates`  | `RouteCandidate[]`                                      | —       | Provider/model candidates to route across |
+| `timeoutMs`   | `number`                                                | —       | Global timeout for the route attempt      |
+| `healthTtlMs` | `number`                                                | `30000` | Health probe cache TTL                    |
 
 #### `RouteCandidate`
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `provider` | `string` | Provider name |
-| `model` | `string` | Model identifier |
-| `maxQueueMs` | `number` | Maximum acceptable queue depth in ms |
-| `maxUsd` | `number` | Maximum acceptable cost per call |
-| `inputOverrides` | `Record<string, unknown>` | Per-candidate parameter overrides |
-| `weight` | `number` | Tiebreaker weight for equal-cost candidates (default: 1) |
+| Property         | Type                      | Description                                              |
+| ---------------- | ------------------------- | -------------------------------------------------------- |
+| `provider`       | `string`                  | Provider name                                            |
+| `model`          | `string`                  | Model identifier                                         |
+| `maxQueueMs`     | `number`                  | Maximum acceptable queue depth in ms                     |
+| `maxUsd`         | `number`                  | Maximum acceptable cost per call                         |
+| `inputOverrides` | `Record<string, unknown>` | Per-candidate parameter overrides                        |
+| `weight`         | `number`                  | Tiebreaker weight for equal-cost candidates (default: 1) |
 
 #### Routing Strategies
 
-| Strategy | Behavior |
-|----------|----------|
-| `first-success` | Try candidates in order; return first successful result |
-| `cheapest-acceptable` | Parallel health/estimate/queue probes; pick the cheapest healthy candidate under budget |
-| `fastest` | Race all candidates simultaneously; return first to complete (all must be <5s expected duration) |
+| Strategy              | Behavior                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------ |
+| `first-success`       | Try candidates in order; return first successful result                                          |
+| `cheapest-acceptable` | Parallel health/estimate/queue probes; pick the cheapest healthy candidate under budget          |
+| `fastest`             | Race all candidates simultaneously; return first to complete (all must be <5s expected duration) |
 
 #### Router Errors
 
 ```typescript
 class RouterNoCandidatesError extends Error {
-  readonly code = "ROUTER_NO_CANDIDATES";
+  readonly code = 'ROUTER_NO_CANDIDATES';
 }
 
 class RouterAllCandidatesFailedError extends Error {
-  readonly code = "ROUTER_ALL_CANDIDATES_FAILED";
+  readonly code = 'ROUTER_ALL_CANDIDATES_FAILED';
   readonly rejections: RouteRejection[];
 }
 
 class RouterFastestIneligibleError extends Error {
-  readonly code = "ROUTER_FASTEST_INELIGIBLE";
+  readonly code = 'ROUTER_FASTEST_INELIGIBLE';
   readonly ineligibleCandidates: RouteCandidate[];
 }
 ```
 
 #### Rejection Reasons
 
-| Reason | Trigger |
-|--------|---------|
-| `over-budget` | Candidate cost estimate exceeds `maxUsd` |
-| `unhealthy` | Health check returned unhealthy |
-| `queue-full` | Queue depth exceeds `maxQueueMs` |
-| `error` | Execution error |
-| `cancelled` | AbortSignal triggered (timeout or cancellation) |
-| `fastest-ineligible` | Candidate exceeds 5s expected duration cap |
+| Reason               | Trigger                                         |
+| -------------------- | ----------------------------------------------- |
+| `over-budget`        | Candidate cost estimate exceeds `maxUsd`        |
+| `unhealthy`          | Health check returned unhealthy                 |
+| `queue-full`         | Queue depth exceeds `maxQueueMs`                |
+| `error`              | Execution error                                 |
+| `cancelled`          | AbortSignal triggered (timeout or cancellation) |
+| `fastest-ineligible` | Candidate exceeds 5s expected duration cap      |
 
 ### Webhook Types (F7)
 
 ```typescript
 interface WebhookPayload {
   jobId: string;
-  status: "completed" | "failed" | "progress";
+  status: 'completed' | 'failed' | 'progress';
   output?: unknown;
   pct?: number;
   error?: { code: string; message: string };
@@ -328,14 +352,14 @@ interface WebhookPayload {
 ### Mesh Generation Types (F21)
 
 ```typescript
-type MeshFormat = "glb" | "fbx" | "obj" | "usdz" | "ply";
+type MeshFormat = 'glb' | 'fbx' | 'obj' | 'usdz' | 'ply';
 
 interface MeshGenInput {
   prompt?: string;
   sourceArtifactId?: string;
   format: MeshFormat;
   polyBudget?: number;
-  topology?: "quads" | "tris";
+  topology?: 'quads' | 'tris';
   texture?: TextureConfig;
   animated?: boolean;
 }
@@ -344,7 +368,7 @@ interface TextureConfig {
   enabled: boolean;
   pbr?: boolean;
   resolution?: 512 | 1024 | 2048 | 4096;
-  unwrap?: "auto" | "preserve-source";
+  unwrap?: 'auto' | 'preserve-source';
 }
 
 interface MeshOutput {
@@ -391,23 +415,23 @@ Every provider must extend `MediaProvider` and implement:
 
 ```typescript
 class OpenAIImageProvider extends MediaProvider {
-  readonly name = "openai-image";
-  readonly supportedOperations = ["image.generate"];
+  readonly name = 'openai-image';
+  readonly supportedOperations = ['image.generate'];
 
   static cacheConfig: ProviderCacheConfig = {
-    deterministicParams: ["prompt", "size", "n"],
-    nonDeterministicParams: ["seed"],
+    deterministicParams: ['prompt', 'size', 'n'],
+    nonDeterministicParams: ['seed'],
     normalize: (inputs) => {
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(inputs)) {
-        out[k] = typeof v === "string" ? v.trim().replace(/\s+/g, " ") : v;
+        out[k] = typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : v;
       }
       return out;
     },
   };
 
   async estimateCost(input: ProviderInput) {
-    return { costUsd: 0.04, currency: "USD" };
+    return { costUsd: 0.04, currency: 'USD' };
   }
 
   async execute(input: ProviderInput): Promise<ProviderOutput> {
@@ -421,11 +445,11 @@ class OpenAIImageProvider extends MediaProvider {
 ```typescript
 const router = new Router({
   estimateCost: async (candidate, inputs) => {
-    return { costUsd: candidate.provider === "stability" ? 0.007 : 0.04, currency: "USD" };
+    return { costUsd: candidate.provider === 'stability' ? 0.007 : 0.04, currency: 'USD' };
   },
   health: async (candidate) => ({
     healthy: true,
-    latencyMs: candidate.model === "sd3" ? 1200 : 2000,
+    latencyMs: candidate.model === 'sd3' ? 1200 : 2000,
   }),
   execute: async (candidate, inputs, signal) => {
     const provider = getProvider(candidate.provider);
@@ -435,14 +459,14 @@ const router = new Router({
 
 const { decision, output } = await router.route(
   {
-    strategy: "cheapest-acceptable",
+    strategy: 'cheapest-acceptable',
     candidates: [
-      { provider: "stability", model: "sd3", maxUsd: 0.05 },
-      { provider: "openai", model: "dall-e-3", maxUsd: 0.08 },
+      { provider: 'stability', model: 'sd3', maxUsd: 0.05 },
+      { provider: 'openai', model: 'dall-e-3', maxUsd: 0.08 },
     ],
     timeoutMs: 30000,
   },
-  { operation: "image.generate", params: { prompt: "sunset" }, config: {} },
+  { operation: 'image.generate', params: { prompt: 'sunset' }, config: {} },
 );
 
 console.log(decision.selected.provider); // "stability"
@@ -454,13 +478,13 @@ console.log(decision.reason); // "cheapest-acceptable: lowest cost among healthy
 ```typescript
 const { decision, output } = await router.route(
   {
-    strategy: "fastest",
+    strategy: 'fastest',
     candidates: [
-      { provider: "fal", model: "flux-pro-1.1" },
-      { provider: "replicate", model: "sdxl" },
+      { provider: 'fal', model: 'flux-pro-1.1' },
+      { provider: 'replicate', model: 'sdxl' },
     ],
   },
-  { operation: "image.generate", params: { prompt: "cat" }, config: {} },
+  { operation: 'image.generate', params: { prompt: 'cat' }, config: {} },
 );
 // Both candidates are raced; the first to complete wins
 ```

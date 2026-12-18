@@ -15,10 +15,10 @@ vi.mock('../config.js', () => ({
 }));
 
 vi.mock('../mcp-server.js', () => ({
-  // biome-ignore lint/complexity/useArrowFunction: must use function expression for `new` constructor mock
-  MCPServer: vi.fn().mockImplementation(function () {
-    return { start: mockStart, stop: mockStop };
-  }),
+  MCPServer: class MockMCPServer {
+    start = mockStart;
+    stop = mockStop;
+  },
 }));
 
 describe('CLI', () => {

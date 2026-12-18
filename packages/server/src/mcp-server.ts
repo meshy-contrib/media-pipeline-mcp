@@ -1,6 +1,12 @@
 import http from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import type {
+  CallToolResult,
+  ServerNotification,
+  ServerRequest,
+} from '@modelcontextprotocol/sdk/types.js';
 import {
   CallToolRequestSchema,
   ListResourcesRequestSchema,
@@ -23,11 +29,7 @@ import {
 } from '@reaatech/media-pipeline-mcp-core';
 import type { KeyVault, TenantContext } from '@reaatech/media-pipeline-mcp-keyvault';
 import { InMemoryKeyVault } from '@reaatech/media-pipeline-mcp-keyvault';
-import type {
-  BatchRequest,
-  BatchSource,
-  VariantsExecutorContext,
-} from '@reaatech/media-pipeline-mcp-pipeline';
+import type { BatchRequest, VariantsExecutorContext } from '@reaatech/media-pipeline-mcp-pipeline';
 import {
   BatchExecutor,
   ContextResolver,
@@ -48,11 +50,17 @@ import type { ArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
 import { createStorage, TenantScopedArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
 import type { SubtitleConfig } from '@reaatech/media-pipeline-mcp-video-gen';
 import { createSubtitlePipeline } from '@reaatech/media-pipeline-mcp-video-gen';
-import type { FeaturesConfig, ServerConfig } from './config.js';
+import type { FeaturesConfig, IdempotencyKVStore, ServerConfig } from './config.js';
+import { assertSecureServerConfig, isLoopbackHost } from './config.js';
 import { CostTracker } from './cost-tracker.js';
 import type { PipelineEstimator } from './estimate-handler.js';
 import { handlePipelineEstimate } from './estimate-handler.js';
-import type { IdempotencyStore } from './idempotency.js';
+import {
+  resolveAllowedHosts,
+  resolveAllowedOrigins,
+  validateRequestHeaders,
+} from './http-security.js';
+import type { IdempotencyEntry, IdempotencyStore } from './idempotency.js';
 import {
   computeBodyHash,
   IdempotencyConflictError,
@@ -72,26 +80,44 @@ import {
   tenantStorage,
 } from './tenant-context.js';
 import { toolRegistry } from './tool-registry.js';
+import { SERVER_VERSION } from './version.js';
 import { createInboundWebhookHandler } from './webhooks/inbound.js';
 import { SubscriptionManager, WebhookDeliveryService } from './webhooks/index.js';
 
-/** Structural shape of a provider that may expose the optional `estimateCost` method. */
-interface ProviderWithEstimateCost {
-  estimateCost?: (input: {
-    operation: string;
-    params: Record<string, unknown>;
-    config: Record<string, unknown>;
-  }) => Promise<{ costUsd: number; estimatedDurationMs?: number; currency?: string }>;
-}
-
-/** Shape returned by all `handle*` methods — an MCP CallToolResult with extra fields. */
-type ToolHandlerResult = {
+export type ToolHandlerResult = CallToolResult & {
   content: Array<{ type: 'text'; text: string }>;
   success?: boolean;
   error?: string;
-  isError?: boolean;
-  [extra: string]: unknown;
 };
+
+export type ToolRequestExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
+
+export interface MCPHttpRequest {
+  headers: Record<string, string | string[] | undefined>;
+  method?: string;
+  socket?: { remoteAddress?: string };
+  auth?: AuthContext;
+  [Symbol.asyncIterator]?: () => AsyncIterator<string | Buffer | Uint8Array>;
+}
+
+export interface MCPHttpResponse {
+  writeHead(statusCode: number, headers?: Record<string, string>): void;
+  end(body?: string): void;
+  setHeader?(name: string, value: string | number | readonly string[]): void;
+}
+
+type SubtitleProvider =
+  Parameters<typeof createSubtitlePipeline>[0] extends ReadonlyMap<string, infer ProviderType>
+    ? ProviderType
+    : never;
+
+function adaptIdempotencyStore(store: IdempotencyKVStore): IdempotencyStore {
+  return {
+    get: (key) => store.get<IdempotencyEntry>(key),
+    set: (entry) => store.set(entry.key, entry),
+    delete: (key) => store.delete(key),
+  };
+}
 
 export class MCPServer {
   private server: Server;
@@ -104,6 +130,8 @@ export class MCPServer {
   private static readonly MAX_PIPELINE_HISTORY = 1000;
   private config: ServerConfig;
   private httpServer: http.Server | null = null;
+  private allowedHosts = new Set<string>();
+  private allowedOrigins = new Set<string>();
   // Auth and rate limiter are initialized for future HTTP gateway integration
   // Currently they require transport-level header access not available in MCP protocol
   private authMiddleware?: AuthMiddleware;
@@ -131,7 +159,8 @@ export class MCPServer {
   private routerDurationCache: Map<string, number> = new Map();
 
   constructor(config: ServerConfig) {
-    this.config = config;
+    assertSecureServerConfig(config);
+    this.config = { ...config, host: config.host ?? '127.0.0.1' };
     this.features = config.features ?? {
       idempotency: true,
       contentCache: false,
@@ -154,7 +183,7 @@ export class MCPServer {
     this.server = new Server(
       {
         name: 'media-pipeline-mcp',
-        version: '0.1.0',
+        version: SERVER_VERSION,
       },
       {
         capabilities: {
@@ -232,14 +261,10 @@ export class MCPServer {
 
     // Phase 2: F1 Idempotency Middleware
     if (this.features.idempotency) {
-      const store = config.pipelineStateStore ?? new InMemoryIdempotencyStore();
-      this.idempotencyMiddleware = new IdempotencyMiddleware({
-        // PipelineStateStore and IdempotencyStore share the same get/set/delete surface
-        // for idempotency tracking but are not nominally compatible — the structural cast
-        // bridges them without forcing one interface to extend the other.
-        store: store as unknown as IdempotencyStore,
-        ttlMs: 86_400_000,
-      });
+      const store = config.pipelineStateStore
+        ? adaptIdempotencyStore(config.pipelineStateStore)
+        : new InMemoryIdempotencyStore();
+      this.idempotencyMiddleware = new IdempotencyMiddleware({ store, ttlMs: 86_400_000 });
     }
 
     // Phase 2: F6 Streaming Bridge
@@ -351,7 +376,7 @@ export class MCPServer {
             const manifest = {
               title: `${operation} via ${providerId}`,
               format: artifactObj.mimeType,
-              claimGenerator: 'media-pipeline-mcp/0.1.0',
+              claimGenerator: `media-pipeline-mcp/${SERVER_VERSION}`,
               assertions: [
                 {
                   kind: 'c2pa.actions' as const,
@@ -392,7 +417,7 @@ export class MCPServer {
           // 'cheapest-acceptable' meaningless (everyone tied). Now we ask each
           // candidate's provider what *they* think a call costs given the inputs.
           estimateCost: async (candidate: RouteCandidate, routerInputs: ProviderInput) => {
-            const p = getProviderByName(candidate.provider) as unknown as ProviderWithEstimateCost;
+            const p = getProviderByName(candidate.provider);
             if (!p || typeof p.estimateCost !== 'function') {
               return { costUsd: 0, currency: 'USD' };
             }
@@ -427,7 +452,7 @@ export class MCPServer {
           // enforce its <5000ms eligibility rule (§F8). Without this every fastest
           // route throws RouterFastestIneligibleError on the first candidate.
           expectedDurationMs: (candidate: RouteCandidate, routerInputs: ProviderInput) => {
-            const p = getProviderByName(candidate.provider) as unknown as ProviderWithEstimateCost;
+            const p = getProviderByName(candidate.provider);
             if (!p || typeof p.estimateCost !== 'function') return undefined;
             // The provider's estimateCost result carries estimatedDurationMs. We can't
             // call it sync, so use the cached value from a recent estimate cycle. The
@@ -600,7 +625,7 @@ export class MCPServer {
           // Ratio fan-out multiplies this by the number of native renders so the
           // upstream cost telemetry needs to be accurate.
           estimateCost: async (input: ProviderInput) => {
-            const providerEst = provider as unknown as ProviderWithEstimateCost;
+            const providerEst = provider;
             if (typeof providerEst.estimateCost === 'function') {
               try {
                 const est = await providerEst.estimateCost(input);
@@ -618,9 +643,7 @@ export class MCPServer {
           resolvedInputs,
           ratios as Parameters<typeof ratioExecutor.executeFanOut>[2],
           {
-            provider: mediaProvider as unknown as Parameters<
-              typeof ratioExecutor.executeFanOut
-            >[3]['provider'],
+            provider: mediaProvider,
             storage: this.storage,
             operation,
           },
@@ -1134,12 +1157,10 @@ export class MCPServer {
 
   // dispatchTool extracted so the multi-tenant AsyncLocalStorage wrap doesn't bloat
   // setupToolHandlers. Body retains the legacy idempotency + streaming + switch dispatch.
-  // Return type left untyped (any) to match the SDK's CallToolResult shape, which is
-  // structurally constrained but uses optional fields the legacy handler returns ad hoc.
   private async dispatchTool(
     name: string,
     args: Record<string, unknown>,
-    _extra: unknown,
+    _extra: ToolRequestExtra,
   ): Promise<ToolHandlerResult> {
     // Phase 2: F1 Idempotency check
     // Resolves: lookup-existing, body-mismatch, in-flight conflict, completed replay,
@@ -1256,7 +1277,7 @@ export class MCPServer {
         // F15: Batch pipeline operations
         case 'media.pipeline.batch':
         case 'pipeline.batch':
-          result = await this.handleBatchStart(args as Parameters<typeof this.handleBatchStart>[0]);
+          result = await this.handleBatchStart(args as Record<string, unknown> & BatchRequest);
           break;
 
         case 'media.pipeline.batch.status':
@@ -1372,7 +1393,7 @@ export class MCPServer {
           result = await this.handleOperation(args as Record<string, unknown>, 'video.generate');
           break;
         case 'video.subtitle':
-          result = await this.handleSubtitle(args as unknown as SubtitleConfig);
+          result = await this.handleSubtitle(args as SubtitleConfig & Record<string, unknown>);
           break;
         case 'video.image_to_video':
           result = await this.handleOperation(
@@ -1561,7 +1582,7 @@ export class MCPServer {
       // (legacy mocks); the budget tracker handles best-effort allowances. Spec §F4 says
       // EstimateUnsupportedError → skip preflight, log; we treat "no estimator" the same way.
       let estimatedCost = 0.01;
-      const providerEst = provider as unknown as ProviderWithEstimateCost;
+      const providerEst = provider;
       if (typeof providerEst.estimateCost === 'function') {
         try {
           const est = await providerEst.estimateCost({ operation, params: inputs, config });
@@ -2000,15 +2021,7 @@ export class MCPServer {
   }
 
   // F15: Batch pipeline handlers
-  private async handleBatchStart(args: {
-    pipeline: unknown;
-    source: BatchSource;
-    concurrency?: number;
-    onRowFailure?: string;
-    perRunBudget?: { maxUsd: number; onExceed: 'abort' | 'suspend' };
-    artifactTags?: string[];
-    idempotencyKey?: string;
-  }): Promise<ToolHandlerResult> {
+  private async handleBatchStart(args: BatchRequest): Promise<ToolHandlerResult> {
     if (!this.features.batch) {
       return {
         content: [{ type: 'text', text: 'Batch pipeline feature is disabled' }],
@@ -2017,15 +2030,7 @@ export class MCPServer {
       };
     }
 
-    const request: BatchRequest = {
-      pipeline: args.pipeline,
-      source: args.source,
-      concurrency: args.concurrency,
-      onRowFailure: args.onRowFailure as BatchRequest['onRowFailure'],
-      perRunBudget: args.perRunBudget,
-      artifactTags: args.artifactTags,
-      idempotencyKey: args.idempotencyKey,
-    };
+    const request: BatchRequest = args;
 
     try {
       const result = await this.batchExecutor.start(request);
@@ -2360,15 +2365,25 @@ export class MCPServer {
 
     try {
       const providers = this.providerRegistry.getAllProviders();
-      const mediaProviderMap = new Map<string, (typeof providers)[number]>();
-      for (const p of providers) {
-        mediaProviderMap.set(p.name, p);
+      const subtitleProviders = new Map<string, SubtitleProvider>();
+      for (const provider of providers) {
+        subtitleProviders.set(provider.name, {
+          name: provider.name,
+          supportedOperations: provider.supportedOperations,
+          execute: async (input) => {
+            const result = await provider.execute(input.operation, input.params, input.config);
+            return {
+              data: result.data as Buffer | ReadableStream,
+              mimeType: result.artifact.mimeType,
+              metadata: result.artifact.metadata,
+              costUsd: result.cost_usd,
+              durationMs: result.duration_ms,
+            };
+          },
+        });
       }
 
-      const subtitlePipeline = createSubtitlePipeline(
-        mediaProviderMap as unknown as Parameters<typeof createSubtitlePipeline>[0],
-        this.storage,
-      );
+      const subtitlePipeline = createSubtitlePipeline(subtitleProviders, this.storage);
       const output = await subtitlePipeline.generate(args);
 
       const duration = Date.now() - startTime;
@@ -2731,7 +2746,21 @@ export class MCPServer {
   }
 
   async start(): Promise<void> {
+    assertSecureServerConfig(this.config);
+    this.allowedHosts = resolveAllowedHosts(this.config, this.config.port);
+    this.allowedOrigins = resolveAllowedOrigins(this.config, this.allowedHosts);
+
     await this.initPromise;
+
+    if (
+      this.features.webhooks &&
+      !isLoopbackHost(this.config.host) &&
+      Object.keys(this.webhookSecrets).length === 0
+    ) {
+      throw new Error(
+        'Non-loopback webhooks require at least one provider webhook secret (REPLICATE_WEBHOOK_SECRET, FAL_WEBHOOK_SECRET, or DEEPGRAM_WEBHOOK_SECRET)',
+      );
+    }
 
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),
@@ -2768,6 +2797,18 @@ export class MCPServer {
     this.httpServer = http.createServer(async (req, res) => {
       const url = req.url ?? '';
 
+      if (url === '/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() }));
+        return;
+      }
+
+      if (!validateRequestHeaders(req, this.allowedHosts, this.allowedOrigins)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Forbidden' }));
+        return;
+      }
+
       // Phase 2: F7 Webhook inbound routes — POST /webhooks/:provider/:runId
       if (this.features.webhooks && url.startsWith('/webhooks/')) {
         const pathSegments = url.split('/').filter(Boolean);
@@ -2795,6 +2836,7 @@ export class MCPServer {
               await this.handleResumePipeline({ runId });
             },
             webhookSecrets: this.webhookSecrets,
+            ...(isLoopbackHost(this.config.host) ? { allowUnsigned: true } : {}),
           });
           try {
             await inboundHandler(req, res, pathSegments);
@@ -2806,12 +2848,6 @@ export class MCPServer {
           }
           return;
         }
-      }
-
-      if (url === '/health') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() }));
-        return;
       }
 
       const authResult = await this.authorizeRequest(req, res);
@@ -2849,6 +2885,13 @@ export class MCPServer {
       this.httpServer?.listen(this.config.port, this.config.host, () => resolve());
       this.httpServer?.on('error', reject);
     });
+
+    const address = this.httpServer.address?.();
+    if (address && typeof address === 'object') {
+      this.config.port = address.port;
+    }
+    this.allowedHosts = resolveAllowedHosts(this.config, this.config.port);
+    this.allowedOrigins = resolveAllowedOrigins(this.config, this.allowedHosts);
 
     // Check provider health on startup
     await this.providerRegistry.checkAllHealth();
@@ -2892,8 +2935,8 @@ export class MCPServer {
   }
 
   private async authorizeRequest(
-    req: http.IncomingMessage,
-    res: http.ServerResponse,
+    req: MCPHttpRequest,
+    res: MCPHttpResponse,
   ): Promise<{ allowed: boolean }> {
     if (!this.authMiddleware) {
       return { allowed: true };
@@ -2913,15 +2956,11 @@ export class MCPServer {
       return { allowed: false };
     }
 
-    (req as http.IncomingMessage & { auth?: AuthContext }).auth = context;
+    req.auth = context;
     return { allowed: true };
   }
 
-  private applyRateLimit(
-    req: http.IncomingMessage,
-    res: http.ServerResponse,
-    parsedBody?: unknown,
-  ): boolean {
+  private applyRateLimit(req: MCPHttpRequest, res: MCPHttpResponse, parsedBody?: unknown): boolean {
     if (!this.rateLimiter) {
       return true;
     }
@@ -2931,7 +2970,7 @@ export class MCPServer {
     const result = this.rateLimiter.checkLimit(clientId, operation);
     const headers = this.rateLimiter.getHeaders(result);
     for (const [key, value] of Object.entries(headers)) {
-      res.setHeader(key, value);
+      res.setHeader?.(key, value);
     }
 
     if (!result.allowed) {
@@ -2944,8 +2983,8 @@ export class MCPServer {
   }
 
   private async parseRequestBody(
-    req: http.IncomingMessage,
-    res: http.ServerResponse,
+    req: MCPHttpRequest,
+    res: MCPHttpResponse,
   ): Promise<unknown | undefined> {
     if (req.method !== 'POST') {
       return undefined;
@@ -2954,7 +2993,7 @@ export class MCPServer {
     const chunks: Buffer[] = [];
 
     try {
-      for await (const chunk of req) {
+      for await (const chunk of req as AsyncIterable<string | Buffer | Uint8Array>) {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
       }
     } catch {
@@ -2996,13 +3035,13 @@ export class MCPServer {
     return undefined;
   }
 
-  private getClientId(req: http.IncomingMessage): string {
+  private getClientId(req: MCPHttpRequest): string {
     const explicitClientId = req.headers['x-client-id'];
     if (typeof explicitClientId === 'string' && explicitClientId.trim().length > 0) {
       return explicitClientId;
     }
 
-    return req.socket.remoteAddress || 'anonymous';
+    return req.socket?.remoteAddress || 'anonymous';
   }
 
   private async persistArtifact(params: {

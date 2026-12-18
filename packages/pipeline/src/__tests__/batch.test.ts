@@ -1,3 +1,4 @@
+import type { PipelineDefinition } from '@reaatech/media-pipeline-mcp-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BatchReportRow, RowExecutorResult } from '../batch.js';
 import { BatchExecutor, interpolateRow } from '../batch.js';
@@ -9,7 +10,7 @@ describe('BatchExecutor', () => {
 
   function createExecutor(
     mockFn?: (
-      pipeline: unknown,
+      pipeline: PipelineDefinition,
       row: Record<string, unknown>,
       batchId: string,
     ) => Promise<RowExecutorResult>,
@@ -44,7 +45,7 @@ describe('BatchExecutor', () => {
     const { executor, executeRow } = createExecutor();
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ prompt: 'a' }, { prompt: 'b' }, { prompt: 'c' }] },
     });
 
@@ -68,7 +69,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ prompt: 'a' }, { prompt: 'b' }, { prompt: 'c' }] },
       onRowFailure: 'continue',
     });
@@ -90,7 +91,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ prompt: 'a' }, { prompt: 'b' }, { prompt: 'c' }] },
       onRowFailure: 'stop',
       // Pin concurrency=1 so the test deterministically observes row 0 succeed,
@@ -120,7 +121,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ prompt: 'a' }] },
       onRowFailure: 'continue',
     });
@@ -156,7 +157,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: {
         type: 'inline',
         rows: [{ prompt: 0 }, { prompt: 1 }, { prompt: 2 }, { prompt: 3 }, { prompt: 4 }],
@@ -184,7 +185,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ p: 'a' }, { p: 'b' }, { p: 'c' }] },
       concurrency: 1,
     });
@@ -218,7 +219,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ prompt: 'a' }, { prompt: 'b' }] },
     });
 
@@ -248,7 +249,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: {
         type: 'csv',
         rows: 'prompt,steps\nsunset,20\nocean,15',
@@ -280,7 +281,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: {
         type: 'jsonl',
         rows: '{"prompt":"sunset","steps":20}\n{"prompt":"ocean","steps":15}',
@@ -304,6 +305,17 @@ describe('BatchExecutor', () => {
     );
   });
 
+  it('JSONL parsing rejects non-object rows at the dynamic JSON boundary', async () => {
+    const { executor } = createExecutor();
+
+    await expect(
+      executor.start({
+        pipeline: { id: 'test-pipeline', steps: [] },
+        source: { type: 'jsonl', rows: '["not-an-object"]' },
+      }),
+    ).rejects.toThrow('JSONL batch rows must be objects');
+  });
+
   it('per-run budget: row exceeds maxUsd → row fails with budget error', async () => {
     const maxUsd = 0.05;
     const rowCost = 0.1;
@@ -320,7 +332,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ prompt: 'a' }, { prompt: 'b' }] },
     });
 
@@ -341,7 +353,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ p: 'a' }, { p: 'b' }, { p: 'c' }, { p: 'd' }] },
       concurrency: 1,
       perRunBudget: { maxUsd: 0.05, onExceed: 'abort' },
@@ -364,7 +376,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ p: 'a' }, { p: 'b' }, { p: 'c' }, { p: 'd' }] },
       concurrency: 1,
       perRunBudget: { maxUsd: 0.05, onExceed: 'suspend' },
@@ -386,7 +398,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ prompt: 'a' }, { prompt: 'b' }] },
       onRowFailure: 'retry-once',
     });
@@ -411,7 +423,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: {
         type: 'csv',
         rows: 'input_prompt,num_steps\nsunset,20',
@@ -438,7 +450,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor();
 
     const startResult = await executor.start({
-      pipeline: { id: 'test' },
+      pipeline: { id: 'test', steps: [] },
       source: { type: 'inline', rows: [{ a: 1 }] },
     });
 
@@ -458,7 +470,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor(mockFn);
 
     const result = await executor.start({
-      pipeline: { id: 'test-pipeline' },
+      pipeline: { id: 'test-pipeline', steps: [] },
       source: { type: 'inline', rows: [{ p: 'a' }, { p: 'b' }] },
     });
 
@@ -490,7 +502,7 @@ describe('BatchExecutor', () => {
     const { executor } = createExecutor();
 
     const startResult = await executor.start({
-      pipeline: { id: 'test' },
+      pipeline: { id: 'test', steps: [] },
       source: { type: 'inline', rows: [{ a: 1 }] },
     });
 
@@ -517,24 +529,27 @@ describe('F15 interpolateRow — {{column}} substitution', () => {
   });
 
   it('walks nested objects and arrays', () => {
-    const pipeline = {
+    const pipeline: PipelineDefinition = {
+      id: 'interpolated-pipeline',
       steps: [
         {
           id: 's1',
           operation: 'image.generate',
           inputs: { prompt: 'hero for {{headline}} on {{topic}}' },
+          config: {},
         },
         {
           id: 's2',
           operation: 'text.complete',
-          inputs: { prompt: 'summarize {{topic}}', max_tokens: 100 },
+          inputs: { prompt: 'summarize {{topic}}' },
+          config: { max_tokens: 100 },
         },
       ],
     };
-    const out = interpolateRow(pipeline, { headline: 'sale', topic: 'spring' }) as typeof pipeline;
+    const out = interpolateRow(pipeline, { headline: 'sale', topic: 'spring' });
     expect(out.steps[0].inputs.prompt).toBe('hero for sale on spring');
     expect(out.steps[1].inputs.prompt).toBe('summarize spring');
-    expect(out.steps[1].inputs.max_tokens).toBe(100);
+    expect(out.steps[1].config.max_tokens).toBe(100);
   });
 
   it('leaves unrecognized placeholders intact (caller can detect)', () => {
@@ -571,7 +586,7 @@ describe('F15 interpolateRow — {{column}} substitution', () => {
     });
 
     const start = executor.start({
-      pipeline: { id: 'p' },
+      pipeline: { id: 'p', steps: [] },
       source: { type: 'inline', rows: [{ x: 1 }, { x: 2 }, { x: 3 }] },
       // concurrency omitted on purpose — default must be ≥3 to admit all rows.
     });
@@ -594,7 +609,7 @@ describe('F15 interpolateRow — {{column}} substitution', () => {
     });
 
     const { batchId } = await executor.start({
-      pipeline: { id: 'p' },
+      pipeline: { id: 'p', steps: [] },
       source: { type: 'inline', rows: [{ a: 1 }, { a: 2 }] },
     });
 
@@ -615,7 +630,7 @@ describe('F15 interpolateRow — {{column}} substitution', () => {
   });
 
   it('processBatch substitutes row values into the pipeline before runExecutor sees it', async () => {
-    let seenPipeline: unknown;
+    let seenPipeline: PipelineDefinition | undefined;
     const executor = new BatchExecutor();
     executor.setRowExecutor(async (pipeline, _row, _batchId) => {
       seenPipeline = pipeline;
@@ -624,7 +639,15 @@ describe('F15 interpolateRow — {{column}} substitution', () => {
 
     await executor.start({
       pipeline: {
-        steps: [{ id: 's1', operation: 'image.generate', inputs: { prompt: 'hero {{topic}}' } }],
+        id: 'interpolated-pipeline',
+        steps: [
+          {
+            id: 's1',
+            operation: 'image.generate',
+            inputs: { prompt: 'hero {{topic}}' },
+            config: {},
+          },
+        ],
       },
       source: { type: 'inline', rows: [{ topic: 'sunset' }] },
     });
@@ -640,7 +663,6 @@ describe('F15 interpolateRow — {{column}} substitution', () => {
       { timeout: 3000 },
     );
 
-    const p = seenPipeline as { steps: Array<{ inputs: { prompt: string } }> };
-    expect(p.steps[0].inputs.prompt).toBe('hero sunset');
+    expect(seenPipeline?.steps[0]?.inputs.prompt).toBe('hero sunset');
   });
 });

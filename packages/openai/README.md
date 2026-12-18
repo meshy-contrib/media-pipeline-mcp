@@ -30,83 +30,93 @@ pnpm add @reaatech/media-pipeline-mcp-openai
 ## Quick Start
 
 ```typescript
-import { OpenAIProvider } from "@reaatech/media-pipeline-mcp-openai";
+import { OpenAIProvider } from '@reaatech/media-pipeline-mcp-openai';
 
 const provider = new OpenAIProvider({ apiKey: process.env.OPENAI_API_KEY! });
 
 // Generate an image
 const image = await provider.execute({
-  operation: "image.generate",
-  params: { prompt: "A futuristic city skyline at sunset", dimensions: "1024x1024", quality: "standard", style: "vivid" },
+  operation: 'image.generate',
+  params: {
+    prompt: 'A futuristic city skyline at sunset',
+    dimensions: '1024x1024',
+    quality: 'standard',
+    style: 'vivid',
+  },
   config: {},
 });
 
 // Describe an image
 const description = await provider.execute({
-  operation: "image.describe",
-  params: { artifact_data: imageBuffer, detail_level: "detailed", mime_type: "image/png" },
+  operation: 'image.describe',
+  params: { artifact_data: imageBuffer, detail_level: 'detailed', mime_type: 'image/png' },
   config: {},
 });
 
 // Text to speech
 const audio = await provider.execute({
-  operation: "audio.tts",
-  params: { text: "Hello, welcome to our service", voice: "alloy", speed: 1.0, output_format: "mp3" },
+  operation: 'audio.tts',
+  params: {
+    text: 'Hello, welcome to our service',
+    voice: 'alloy',
+    speed: 1.0,
+    output_format: 'mp3',
+  },
   config: {},
 });
 
 // Speech to text
 const transcript = await provider.execute({
-  operation: "audio.stt",
-  params: { audio_data: audioBuffer, language: "en" },
+  operation: 'audio.stt',
+  params: { audio_data: audioBuffer, language: 'en' },
   config: {},
 });
 ```
 
 ## Supported Operations
 
-| Operation | Default Model | Description | Output Format |
-|-----------|---------------|-------------|---------------|
-| `image.generate` | `dall-e-3` | Text-to-image with size/quality/style options | PNG image buffer |
-| `image.describe` | `gpt-4o` | Vision-based image description at brief, detailed, or structured levels | Plain text |
-| `audio.tts` | `tts-1` | Text-to-speech with voice and speed control | Audio bytes (mp3, wav, opus) |
-| `audio.stt` | `whisper-1` | Speech-to-text transcription with verbose JSON output | JSON with `text` and `segments` |
+| Operation        | Default Model | Description                                                             | Output Format                   |
+| ---------------- | ------------- | ----------------------------------------------------------------------- | ------------------------------- |
+| `image.generate` | `dall-e-3`    | Text-to-image with size/quality/style options                           | PNG image buffer                |
+| `image.describe` | `gpt-4o`      | Vision-based image description at brief, detailed, or structured levels | Plain text                      |
+| `audio.tts`      | `tts-1`       | Text-to-speech with voice and speed control                             | Audio bytes (mp3, wav, opus)    |
+| `audio.stt`      | `whisper-1`   | Speech-to-text transcription with verbose JSON output                   | JSON with `text` and `segments` |
 
 ## Configuration Parameters
 
 ### `image.generate`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `prompt` | `string` | *required* | Text description of the desired image |
-| `dimensions` | `string` | `"1024x1024"` | Image size: `1024x1024`, `1024x1792`, `1792x1024` |
-| `quality` | `string` | `"standard"` | Image quality: `standard` or `hd` |
-| `style` | `string` | `"vivid"` | Image style: `vivid` or `natural` |
-| `num_outputs` | `number` | `1` | Number of images to generate |
+| Parameter     | Type     | Default       | Description                                       |
+| ------------- | -------- | ------------- | ------------------------------------------------- |
+| `prompt`      | `string` | _required_    | Text description of the desired image             |
+| `dimensions`  | `string` | `"1024x1024"` | Image size: `1024x1024`, `1024x1792`, `1792x1024` |
+| `quality`     | `string` | `"standard"`  | Image quality: `standard` or `hd`                 |
+| `style`       | `string` | `"vivid"`     | Image style: `vivid` or `natural`                 |
+| `num_outputs` | `number` | `1`           | Number of images to generate                      |
 
 ### `image.describe`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `artifact_data` | `Buffer` | *required* | Image as raw buffer |
-| `detail_level` | `string` | `"detailed"` | Description detail: `brief`, `detailed`, `structured` |
-| `mime_type` | `string` | `"image/png"` | Image MIME type |
+| Parameter       | Type     | Default       | Description                                           |
+| --------------- | -------- | ------------- | ----------------------------------------------------- |
+| `artifact_data` | `Buffer` | _required_    | Image as raw buffer                                   |
+| `detail_level`  | `string` | `"detailed"`  | Description detail: `brief`, `detailed`, `structured` |
+| `mime_type`     | `string` | `"image/png"` | Image MIME type                                       |
 
 ### `audio.tts`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `text` | `string` | *required* | Text to convert to speech |
-| `voice` | `string` | `"alloy"` | Voice: `alloy`, `echo`, `fable`, `onyx`, `nova`, `shimmer` |
-| `speed` | `number` | `1.0` | Speaking speed (0.25 to 4.0) |
-| `output_format` | `string` | `"mp3"` | Audio format: `mp3`, `wav`, `opus` |
+| Parameter       | Type     | Default    | Description                                                |
+| --------------- | -------- | ---------- | ---------------------------------------------------------- |
+| `text`          | `string` | _required_ | Text to convert to speech                                  |
+| `voice`         | `string` | `"alloy"`  | Voice: `alloy`, `echo`, `fable`, `onyx`, `nova`, `shimmer` |
+| `speed`         | `number` | `1.0`      | Speaking speed (0.25 to 4.0)                               |
+| `output_format` | `string` | `"mp3"`    | Audio format: `mp3`, `wav`, `opus`                         |
 
 ### `audio.stt`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `audio_data` | `Buffer` | *required* | Audio data as raw buffer |
-| `language` | `string` | — | Optional BCP-47 language code hint |
+| Parameter    | Type     | Default    | Description                        |
+| ------------ | -------- | ---------- | ---------------------------------- |
+| `audio_data` | `Buffer` | _required_ | Audio data as raw buffer           |
+| `language`   | `string` | —          | Optional BCP-47 language code hint |
 
 ## API Reference
 
@@ -114,11 +124,11 @@ const transcript = await provider.execute({
 
 ```typescript
 class OpenAIProvider extends MediaProvider {
-  constructor(config: OpenAIConfig)
+  constructor(config: OpenAIConfig);
 
-  healthCheck(): Promise<ProviderHealth>
-  estimateCost(input: ProviderInput): Promise<CostEstimate>
-  execute(input: ProviderInput): Promise<ProviderOutput>
+  healthCheck(): Promise<ProviderHealth>;
+  estimateCost(input: ProviderInput): Promise<CostEstimate>;
+  execute(input: ProviderInput): Promise<ProviderOutput>;
 }
 ```
 
@@ -126,28 +136,28 @@ class OpenAIProvider extends MediaProvider {
 
 ```typescript
 interface OpenAIConfig {
-  apiKey: string;          // OpenAI API key (required)
-  organization?: string;   // Optional org ID for multi-org accounts
-  project?: string;        // Optional project ID for scoped access
-  baseUrl?: string;        // Default: "https://api.openai.com/v1"
+  apiKey: string; // OpenAI API key (required)
+  organization?: string; // Optional org ID for multi-org accounts
+  project?: string; // Optional project ID for scoped access
+  baseUrl?: string; // Default: "https://api.openai.com/v1"
 }
 ```
 
 ### Factory Function
 
 ```typescript
-import { createOpenAIProvider } from "@reaatech/media-pipeline-mcp-openai";
+import { createOpenAIProvider } from '@reaatech/media-pipeline-mcp-openai';
 
 const provider = createOpenAIProvider({ apiKey: process.env.OPENAI_API_KEY! });
 ```
 
 ### Key Methods
 
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `healthCheck()` | `ProviderHealth` | Validates API key by listing available models |
-| `estimateCost(input)` | `CostEstimate` | Estimates cost per operation with size/quality multipliers |
-| `execute(input)` | `ProviderOutput` | Routes to DALL-E, GPT-4o, TTS-1, or Whisper-1 based on operation |
+| Method                | Returns          | Description                                                      |
+| --------------------- | ---------------- | ---------------------------------------------------------------- |
+| `healthCheck()`       | `ProviderHealth` | Validates API key by listing available models                    |
+| `estimateCost(input)` | `CostEstimate`   | Estimates cost per operation with size/quality multipliers       |
+| `execute(input)`      | `ProviderOutput` | Routes to DALL-E, GPT-4o, TTS-1, or Whisper-1 based on operation |
 
 ### Non-Retryable Errors
 
@@ -157,32 +167,32 @@ Non-retryable errors are determined by OpenAI HTTP status codes. The provider re
 
 ### DALL-E 3 Image Generation
 
-| Quality | Size | Cost |
-|---------|------|------|
-| `standard` | 1024×1024 | $0.04 |
+| Quality    | Size                  | Cost  |
+| ---------- | --------------------- | ----- |
+| `standard` | 1024×1024             | $0.04 |
 | `standard` | 1024×1792 / 1792×1024 | $0.08 |
-| `hd` | 1024×1024 | $0.08 |
-| `hd` | 1024×1792 / 1792×1024 | $0.12 |
+| `hd`       | 1024×1024             | $0.08 |
+| `hd`       | 1024×1792 / 1792×1024 | $0.12 |
 
 ### GPT-4o Image Description
 
-| Model | Input (per 1K tokens) | Output (per 1K tokens) |
-|-------|----------------------|------------------------|
-| `gpt-4o` | $0.0025 | $0.01 |
-| `gpt-4o-mini` | $0.00015 | $0.0006 |
+| Model         | Input (per 1K tokens) | Output (per 1K tokens) |
+| ------------- | --------------------- | ---------------------- |
+| `gpt-4o`      | $0.0025               | $0.01                  |
+| `gpt-4o-mini` | $0.00015              | $0.0006                |
 
 ### TTS-1 Text-to-Speech
 
-| Model | Cost (per 1M chars) |
-|-------|---------------------|
-| `tts-1` | $15.00 |
-| `tts-1-hd` | $30.00 |
+| Model      | Cost (per 1M chars) |
+| ---------- | ------------------- |
+| `tts-1`    | $15.00              |
+| `tts-1-hd` | $30.00              |
 
 ### Whisper-1 Speech-to-Text
 
-| Model | Cost (per minute) |
-|-------|-------------------|
-| `whisper-1` | $0.006 |
+| Model       | Cost (per minute) |
+| ----------- | ----------------- |
+| `whisper-1` | $0.006            |
 
 ## Cache Configuration
 

@@ -134,6 +134,7 @@ describe('S3Storage', () => {
       const uri = await storage.put(id, readable, meta);
 
       expect(uri).toBe('s3://test-bucket/test-prefix/string-stream');
+      expect(mockSend.mock.lastCall?.[0].input.Body).toEqual(Buffer.from('string data'));
     });
 
     it('should handle buffer chunks in streamToBuffer', async () => {
@@ -187,6 +188,15 @@ describe('S3Storage', () => {
 
       expect(result.meta.mimeType).toBe('image/png');
       expect(result.meta.type).toBe('image');
+    });
+
+    it('should preserve a Node readable response body without buffering it', async () => {
+      const body = Readable.from(['test data']);
+      mockSend.mockResolvedValue({ Body: body, ContentType: 'text/plain' });
+
+      const result = await storage.get('stream-artifact');
+
+      expect(result.data).toBe(body);
     });
 
     it('should throw error for non-existent artifact with NoSuchKey', async () => {
@@ -385,12 +395,12 @@ describe('S3Storage', () => {
       expect(list[1].id).toBe('second.png');
     });
 
-    it('should use stored metadata when present in list', async () => {
+    it('should derive list type and MIME from the filename, ignoring nonexistent S3 metadata', async () => {
       mockSend.mockResolvedValue({
         Contents: [
           {
             Key: 'test-prefix/photo.png',
-            Metadata: { artifacttype: 'image', mimetype: 'image/png' },
+            Metadata: { artifacttype: 'video', mimetype: 'video/mp4' },
           },
         ],
       });

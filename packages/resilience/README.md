@@ -30,21 +30,18 @@ pnpm add @reaatech/media-pipeline-mcp-resilience
 ## Quick Start
 
 ```typescript
-import {
-  createCircuitBreaker,
-  createRetryPolicy,
-} from "@reaatech/media-pipeline-mcp-resilience";
+import { createCircuitBreaker, createRetryPolicy } from '@reaatech/media-pipeline-mcp-resilience';
 
 // Circuit breaker protecting an external API
-const breaker = createCircuitBreaker("stability-api", {
+const breaker = createCircuitBreaker('stability-api', {
   failureThreshold: 5,
   successThreshold: 3,
   timeout: 30000,
 });
 
 const result = await breaker.execute(async () => {
-  const response = await fetch("https://api.provider.com/generate");
-  if (!response.ok) throw new Error("Provider error");
+  const response = await fetch('https://api.provider.com/generate');
+  if (!response.ok) throw new Error('Provider error');
   return response.json();
 });
 
@@ -76,20 +73,20 @@ class CircuitBreaker {
   constructor(name: string, config?: Partial<CircuitBreakerConfig>);
 
   execute<T>(fn: () => Promise<T>): Promise<T>;
-  reset(): void;         // Force-close the circuit
-  forceOpen(): void;     // Force-open the circuit
+  reset(): void; // Force-close the circuit
+  forceOpen(): void; // Force-open the circuit
   getStats(): CircuitBreakerStats;
 }
 ```
 
 #### `CircuitBreakerConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `failureThreshold` | `number` | `5` | Consecutive failures to open the circuit |
-| `successThreshold` | `number` | `3` | Successful requests needed in half-open to close |
-| `timeout` | `number` | `60000` | Time in ms before attempting half-open transition |
-| `monitoringWindow` | `number` | `60000` | Time window for counting failures |
+| Property           | Type     | Default | Description                                       |
+| ------------------ | -------- | ------- | ------------------------------------------------- |
+| `failureThreshold` | `number` | `5`     | Consecutive failures to open the circuit          |
+| `successThreshold` | `number` | `3`     | Successful requests needed in half-open to close  |
+| `timeout`          | `number` | `60000` | Time in ms before attempting half-open transition |
+| `monitoringWindow` | `number` | `60000` | Time window for counting failures                 |
 
 #### State Machine
 
@@ -108,12 +105,12 @@ class CircuitBreaker {
 
 ```typescript
 interface CircuitBreakerStats {
-  state: CircuitState;           // "closed" | "open" | "half-open"
+  state: CircuitState; // "closed" | "open" | "half-open"
   failures: number;
   successes: number;
-  lastFailureTime?: number;      // Unix ms
-  lastSuccessTime?: number;      // Unix ms
-  openedAt?: number;              // Unix ms (when circuit opened)
+  lastFailureTime?: number; // Unix ms
+  lastSuccessTime?: number; // Unix ms
+  openedAt?: number; // Unix ms (when circuit opened)
 }
 ```
 
@@ -124,7 +121,7 @@ Thrown when a request is rejected because the circuit is open.
 ```typescript
 class CircuitBreakerError extends Error {
   readonly cause?: Error;
-  readonly retryAfter?: number;  // Suggested wait time in ms
+  readonly retryAfter?: number; // Suggested wait time in ms
 }
 ```
 
@@ -143,14 +140,14 @@ class RetryPolicy {
 
 #### `RetryPolicyConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `maxAttempts` | `number` | `3` | Maximum execution attempts (including initial) |
-| `initialDelayMs` | `number` | `1000` | Delay before first retry |
-| `maxDelayMs` | `number` | `30000` | Maximum delay cap |
-| `backoffMultiplier` | `number` | `2` | Exponential backoff multiplier |
-| `jitter` | `boolean` | `true` | Add ±25% random jitter to delay |
-| `retryableErrors` | `string[]` | `["ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "TimeoutError"]` | Error names/codes/messages that trigger retry |
+| Property            | Type       | Default                                                       | Description                                    |
+| ------------------- | ---------- | ------------------------------------------------------------- | ---------------------------------------------- |
+| `maxAttempts`       | `number`   | `3`                                                           | Maximum execution attempts (including initial) |
+| `initialDelayMs`    | `number`   | `1000`                                                        | Delay before first retry                       |
+| `maxDelayMs`        | `number`   | `30000`                                                       | Maximum delay cap                              |
+| `backoffMultiplier` | `number`   | `2`                                                           | Exponential backoff multiplier                 |
+| `jitter`            | `boolean`  | `true`                                                        | Add ±25% random jitter to delay                |
+| `retryableErrors`   | `string[]` | `["ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "TimeoutError"]` | Error names/codes/messages that trigger retry  |
 
 #### Delay Calculation
 
@@ -164,10 +161,10 @@ Passed to retry listeners on each retry.
 
 ```typescript
 interface RetryContext {
-  attempt: number;         // Current attempt number (0-indexed)
-  maxAttempts: number;     // Total configured attempts
-  delay: number;           // Delay before next attempt in ms
-  lastError?: Error;       // Error that triggered this retry
+  attempt: number; // Current attempt number (0-indexed)
+  maxAttempts: number; // Total configured attempts
+  delay: number; // Delay before next attempt in ms
+  lastError?: Error; // Error that triggered this retry
 }
 
 type RetryListener = (context: RetryContext) => void;
@@ -179,8 +176,8 @@ Thrown when all retry attempts are exhausted.
 
 ```typescript
 class MaxRetriesExceededError extends Error {
-  readonly cause?: Error;        // The last error encountered
-  readonly attempts: number;     // Total attempts made
+  readonly cause?: Error; // The last error encountered
+  readonly attempts: number; // Total attempts made
 }
 ```
 
@@ -196,7 +193,7 @@ function createRetryPolicy(config?: Partial<RetryPolicyConfig>): RetryPolicy;
 ### Circuit Breaker + Retry Combo (Recommended)
 
 ```typescript
-const breaker = createCircuitBreaker("provider-api", {
+const breaker = createCircuitBreaker('provider-api', {
   failureThreshold: 3,
   timeout: 60000,
 });
@@ -240,10 +237,10 @@ const retry = createRetryPolicy({
   maxAttempts: 5,
   initialDelayMs: 2000,
   retryableErrors: [
-    "ECONNREFUSED",         // Connection refused
-    "ETIMEDOUT",            // Timeout
-    "TooManyRequestsError",  // 429 rate limit
-    "*rate limit*",          // Wildcard message match
+    'ECONNREFUSED', // Connection refused
+    'ETIMEDOUT', // Timeout
+    'TooManyRequestsError', // 429 rate limit
+    '*rate limit*', // Wildcard message match
   ],
 });
 ```
@@ -251,15 +248,18 @@ const retry = createRetryPolicy({
 ### Circuit Breaker State Monitoring
 
 ```typescript
-const breaker = createCircuitBreaker("critical-api", { failureThreshold: 5 });
+const breaker = createCircuitBreaker('critical-api', { failureThreshold: 5 });
 
 setInterval(() => {
   const stats = breaker.getStats();
-  metrics.gauge("circuit_breaker.state", stats.state === "closed" ? 1 : stats.state === "half-open" ? 0.5 : 0);
-  metrics.gauge("circuit_breaker.failures", stats.failures);
+  metrics.gauge(
+    'circuit_breaker.state',
+    stats.state === 'closed' ? 1 : stats.state === 'half-open' ? 0.5 : 0,
+  );
+  metrics.gauge('circuit_breaker.failures', stats.failures);
   // Alert if circuit stays open > 5 minutes
   if (stats.openedAt && Date.now() - stats.openedAt > 300000) {
-    alertOnCall("Circuit breaker open > 5min");
+    alertOnCall('Circuit breaker open > 5min');
   }
 }, 10000);
 ```
@@ -267,7 +267,7 @@ setInterval(() => {
 ### Manual Circuit Control for Maintenance
 
 ```typescript
-const breaker = createCircuitBreaker("maintenance-api");
+const breaker = createCircuitBreaker('maintenance-api');
 
 // Before maintenance: force open to shed load
 breaker.forceOpen();
@@ -279,12 +279,12 @@ breaker.reset();
 ### Check Circuit State Before Call (with Fallback)
 
 ```typescript
-const breaker = createCircuitBreaker("provider-api", { failureThreshold: 3 });
+const breaker = createCircuitBreaker('provider-api', { failureThreshold: 3 });
 
 async function safeCall() {
   const stats = breaker.getStats();
-  if (stats.state === "open") {
-    logger.warn("Circuit open — using cached/fallback response");
+  if (stats.state === 'open') {
+    logger.warn('Circuit open — using cached/fallback response');
     return getCachedResponse();
   }
   return breaker.execute(() => callProvider());

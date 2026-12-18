@@ -1,7 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
       "@reaatech/media-pipeline-mcp-core": ["./packages/core/src/index.ts"],
       "@reaatech/media-pipeline-mcp-storage": ["./packages/storage/src/index.ts"],

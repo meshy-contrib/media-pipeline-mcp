@@ -73,7 +73,7 @@ export const ArtifactSchema = z.object({
   type: ArtifactTypeSchema,
   uri: z.string(),
   mimeType: z.string(),
-  metadata: z.record(z.unknown()).default({}),
+  metadata: z.record(z.string(), z.unknown()).default({}),
   sourceStep: z.string().optional(),
   createdAt: z.string().datetime().optional(),
 });
@@ -86,11 +86,61 @@ export type QualityGateAction = z.infer<typeof QualityGateActionSchema>;
 
 export const QualityGateSchema = z.object({
   type: z.enum(['llm-judge', 'threshold', 'dimension-check', 'custom']),
-  config: z.record(z.unknown()),
+  config: z.record(z.string(), z.unknown()),
   action: QualityGateActionSchema,
   maxRetries: z.number().int().min(0).optional(),
 });
 export type QualityGate = z.infer<typeof QualityGateSchema>;
+
+export const SafetyCategorySchema = z.enum([
+  'sexual',
+  'sexual/minors',
+  'hate',
+  'harassment',
+  'self-harm',
+  'violence',
+  'graphic-violence',
+  'illegal',
+  'pii',
+  'misinformation',
+  'csam',
+]);
+export type SafetyCategory = z.infer<typeof SafetyCategorySchema>;
+
+export const SafetyGateSchema = z.object({
+  type: z.literal('safety'),
+  provider: z.enum(['openai', 'azure', 'google', 'replicate', 'ollama', 'comfyui']).optional(),
+  model: z.string().optional(),
+  block: z.union([z.array(SafetyCategorySchema), z.literal('all')]).optional(),
+  thresholds: z.partialRecord(SafetyCategorySchema, z.number()).optional(),
+  action: z.enum(['fail', 'warn', 'redact']).optional(),
+  skipDownstreamOfModeratedText: z.boolean().optional(),
+});
+export type SafetyGate = z.infer<typeof SafetyGateSchema>;
+
+export const LoudnessTargetSchema = z.object({
+  iLufs: z.number(),
+  lra: z.number(),
+  tpDb: z.number(),
+});
+export type LoudnessTarget = z.infer<typeof LoudnessTargetSchema>;
+
+export const LoudnessGateSchema = z.object({
+  type: z.literal('loudness'),
+  preset: z.enum(['youtube', 'spotify', 'podcast', 'broadcast-ebu', 'broadcast-atsc']).optional(),
+  target: LoudnessTargetSchema.optional(),
+  toleranceLu: z.number().optional(),
+  action: z.enum(['normalize', 'warn', 'fail']),
+  inPlace: z.boolean().optional(),
+});
+export type LoudnessGate = z.infer<typeof LoudnessGateSchema>;
+
+export const PipelineGateSchema = z.discriminatedUnion('type', [
+  QualityGateSchema,
+  SafetyGateSchema,
+  LoudnessGateSchema,
+]);
+export type PipelineGate = QualityGate | SafetyGate | LoudnessGate;
 
 // ─── F4 Budget Schema ──────────────────────────────────────────────────────
 
@@ -117,7 +167,7 @@ export const RouteCandidateSchema = z.object({
   model: z.string(),
   maxQueueMs: z.number().int().positive().optional(),
   maxUsd: z.number().nonnegative().optional(),
-  inputOverrides: z.record(z.unknown()).optional(),
+  inputOverrides: z.record(z.string(), z.unknown()).optional(),
   weight: z.number().nonnegative().optional(),
 });
 
@@ -171,12 +221,26 @@ export const VariantsConfigSchema = z.object({
 });
 export type VariantsConfig = z.infer<typeof VariantsConfigSchema>;
 
+// ─── F11 Ratio Fan-out Schema ───────────────────────────────────────────────
+
+export const AspectRatioSchema = z.string();
+export type AspectRatio = z.infer<typeof AspectRatioSchema>;
+
+export const RatioFanOutConfigSchema = z.object({
+  ratios: z.array(AspectRatioSchema),
+  fallback: z.enum(['smart-crop', 'fail', 'pad']).optional(),
+  reuseLargest: z.boolean().optional(),
+  faceAware: z.boolean().optional(),
+  padColor: z.string().optional(),
+});
+export type RatioFanOutConfig = z.infer<typeof RatioFanOutConfigSchema>;
+
 // ─── F13 RunContext Schema ─────────────────────────────────────────────────
 
 export const VoiceRefSchema = z.object({
   provider: z.enum(['elevenlabs', 'openai', 'google', 'deepgram-tts']),
   voiceId: z.string(),
-  settings: z.record(z.unknown()).optional(),
+  settings: z.record(z.string(), z.unknown()).optional(),
 });
 export type VoiceRef = z.infer<typeof VoiceRefSchema>;
 
@@ -184,7 +248,10 @@ export const StyleRefSchema = z.object({
   description: z.string(),
   negative: z.string().optional(),
   perProvider: z
-    .record(z.object({ description: z.string().optional(), negative: z.string().optional() }))
+    .record(
+      z.string(),
+      z.object({ description: z.string().optional(), negative: z.string().optional() }),
+    )
     .optional(),
 });
 export type StyleRef = z.infer<typeof StyleRefSchema>;
@@ -194,7 +261,7 @@ export const BrandKitSchema = z.object({
   secondaryColor: z.string().optional(),
   fontFamily: z.string().optional(),
   logoArtifactId: z.string().optional(),
-  extras: z.record(z.unknown()).optional(),
+  extras: z.record(z.string(), z.unknown()).optional(),
 });
 export type BrandKit = z.infer<typeof BrandKitSchema>;
 
@@ -203,12 +270,13 @@ export const ContextRefSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('style'), name: z.string() }),
   z.object({ kind: z.literal('brand'), key: z.string() }),
 ]);
+export type ContextRef = z.infer<typeof ContextRefSchema>;
 
 export const RunContextSchema = z.object({
-  voices: z.record(VoiceRefSchema).optional(),
-  styles: z.record(StyleRefSchema).optional(),
+  voices: z.record(z.string(), VoiceRefSchema).optional(),
+  styles: z.record(z.string(), StyleRefSchema).optional(),
   brandKit: BrandKitSchema.optional(),
-  vars: z.record(z.unknown()).optional(),
+  vars: z.record(z.string(), z.unknown()).optional(),
 });
 export type RunContext = z.infer<typeof RunContextSchema>;
 
@@ -217,13 +285,15 @@ export type RunContext = z.infer<typeof RunContextSchema>;
 export const PipelineStepSchema = z.object({
   id: z.string(),
   operation: z.string(),
-  inputs: z.record(z.string()),
-  config: z.record(z.unknown()).default({}),
+  inputs: z.record(z.string(), z.string()),
+  config: z.record(z.string(), z.unknown()).default({}),
   qualityGate: QualityGateSchema.optional(),
   variants: VariantsConfigSchema.optional(),
-  gates: z.array(QualityGateSchema).optional(),
+  gates: z.array(PipelineGateSchema).optional(),
   cache: CacheConfigSchema.optional(),
   route: RouteConfigSchema.optional(),
+  ratios: RatioFanOutConfigSchema.optional(),
+  contextRefs: z.array(ContextRefSchema).optional(),
 });
 export type PipelineStep = z.infer<typeof PipelineStepSchema>;
 
@@ -257,19 +327,7 @@ export type Pipeline = z.infer<typeof PipelineSchema>;
 
 export const PipelineDefinitionSchema = z.object({
   id: z.string(),
-  steps: z.array(
-    z.object({
-      id: z.string(),
-      operation: z.string(),
-      inputs: z.record(z.string()),
-      config: z.record(z.unknown()).default({}),
-      qualityGate: QualityGateSchema.optional(),
-      variants: VariantsConfigSchema.optional(),
-      gates: z.array(QualityGateSchema).optional(),
-      cache: CacheConfigSchema.optional(),
-      route: RouteConfigSchema.optional(),
-    }),
-  ),
+  steps: z.array(PipelineStepSchema),
   resumable: z.boolean().default(true).optional(),
   budget: BudgetConfigSchema.optional(),
   context: RunContextSchema.optional(),
@@ -280,8 +338,8 @@ export type PipelineDefinition = z.infer<typeof PipelineDefinitionSchema>;
 
 export const ProviderInputSchema = z.object({
   operation: z.string(),
-  inputs: z.record(z.unknown()),
-  config: z.record(z.unknown()).optional(),
+  inputs: z.record(z.string(), z.unknown()),
+  config: z.record(z.string(), z.unknown()).optional(),
 });
 export type ProviderInput = z.infer<typeof ProviderInputSchema>;
 
@@ -289,7 +347,7 @@ export const ProviderOutputSchema = z.object({
   artifact: ArtifactSchema,
   cost_usd: z.number().optional(),
   duration_ms: z.number().optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 export type ProviderOutput = z.infer<typeof ProviderOutputSchema>;
 
@@ -342,7 +400,7 @@ export const PipelineEventSchema = z.object({
   stepId: z.string().optional(),
   artifactId: z.string().optional(),
   timestamp: z.string().datetime(),
-  data: z.record(z.unknown()).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
 });
 export type PipelineEvent = z.infer<typeof PipelineEventSchema>;
 
@@ -374,7 +432,7 @@ export const ArtifactMetaSchema = z.object({
   type: ArtifactTypeSchema,
   mimeType: z.string(),
   size: z.number().optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
   createdAt: z.string().datetime().optional(),
   sourceStep: z.string().optional(),
 });
@@ -449,13 +507,6 @@ export interface VariantsStepOutput {
   totalCostUsd: number;
   judgeUsdCost: number;
 }
-
-// ─── F13 Context Ref Types ──────────────────────────────────────────────────
-
-export type ContextRef =
-  | { kind: 'voice'; name: string }
-  | { kind: 'style'; name: string }
-  | { kind: 'brand'; key: string };
 
 // Error classes are defined in ./errors.js — import from there:
 // RunNotResumableError, RunInProgressError, BudgetExceededError, etc.

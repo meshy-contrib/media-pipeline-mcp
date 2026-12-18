@@ -25,9 +25,7 @@ describe('createStorage', () => {
   it('should throw for unknown storage type', async () => {
     const mod = await import('../index.js');
     expect(() =>
-      mod.createStorage({ type: 'unknown', config: {} } as unknown as Parameters<
-        typeof mod.createStorage
-      >[0]),
+      Reflect.apply(mod.createStorage, undefined, [{ type: 'unknown', config: {} }]),
     ).toThrow('Unknown storage type');
   });
 });

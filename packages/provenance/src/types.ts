@@ -20,6 +20,7 @@ export interface ProvenanceAction {
   when: string;
   softwareAgent?: string;
   parameters?: Record<string, unknown>;
+  digitalSourceType?: string;
 }
 
 export interface ProvenanceIngredient {
@@ -50,13 +51,10 @@ export interface ProvenanceConfig {
   /**
    * Optional consumer-supplied signer that fully owns the sign + embed pipeline.
    * When provided, ProvenanceSigner delegates to it instead of running the built-in
-   * Node-crypto sidecar signer. This is the extension point for:
-   *   - c2pa-node native embedding (in-file JUMBF/uuid/LIST per format)
-   *   - AWS KMS / GCP KMS / Azure Key Vault key sources
-   *   - Certificate chain provisioning, OCSP stapling, timestamping
-   *
-   * The built-in signer covers PEM key sources + sidecar JSON only — see the
-   * signer's class doc for the limitations.
+   * signer. This is the extension point for:
+   *   - Alternative @contentauth/c2pa-node configuration
+   *   - HSM integrations and custom certificate chain provisioning
+   *   - OCSP stapling and timestamping
    */
   customSigner?: CustomSignerFn;
 }

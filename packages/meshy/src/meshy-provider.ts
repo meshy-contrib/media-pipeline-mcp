@@ -33,6 +33,16 @@ export interface MeshyConfig {
   maxWaitMs?: number;
 }
 
+interface MeshyGenerationRequest {
+  mode: 'preview' | 'refine';
+  art_style: 'realistic';
+  prompt?: string;
+  image_url?: string;
+  target_polycount?: number;
+  enable_pbr?: boolean;
+  texture_resolution?: number;
+}
+
 interface MeshyJobResponse {
   result: string;
 }
@@ -90,12 +100,12 @@ export class MeshyProvider extends MediaProvider {
   private pollIntervalMs: number;
   private maxWaitMs: number;
 
-  constructor(config?: Record<string, unknown>) {
+  constructor(config?: Partial<MeshyConfig>) {
     super();
-    this.apiKey = (config?.apiKey as string) ?? process.env.MESHY_API_KEY ?? '';
-    this.baseUrl = (config?.baseUrl as string) ?? 'https://api.meshy.ai';
-    this.pollIntervalMs = (config?.pollIntervalMs as number) ?? 5_000;
-    this.maxWaitMs = (config?.maxWaitMs as number) ?? 10 * 60 * 1000;
+    this.apiKey = config?.apiKey ?? process.env.MESHY_API_KEY ?? '';
+    this.baseUrl = config?.baseUrl ?? 'https://api.meshy.ai';
+    this.pollIntervalMs = config?.pollIntervalMs ?? 5_000;
+    this.maxWaitMs = config?.maxWaitMs ?? 10 * 60 * 1000;
   }
 
   async execute(input: ProviderInput): Promise<ProviderOutput> {
@@ -114,7 +124,7 @@ export class MeshyProvider extends MediaProvider {
     const isImageTo3d = Boolean(sourceArtifactId);
     const path = isImageTo3d ? '/openapi/v2/image-to-3d' : '/openapi/v2/text-to-3d';
 
-    const body: Record<string, unknown> = {
+    const body: MeshyGenerationRequest = {
       mode: texture?.enabled ? 'refine' : 'preview',
       art_style: 'realistic',
     };
@@ -207,7 +217,7 @@ export class MeshyProvider extends MediaProvider {
         prompt,
         sourceArtifactId,
       },
-      costUsd: this.priceForMode(body.mode as 'preview' | 'refine'),
+      costUsd: this.priceForMode(body.mode),
       durationMs: Date.now() - startedAt,
     };
   }

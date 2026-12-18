@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   Artifact,
   ArtifactRegistry,
@@ -11,7 +12,6 @@ import type {
   VariantsConfig,
   VariantsStepOutput,
 } from '@reaatech/media-pipeline-mcp-core';
-import { v4 as uuidv4 } from 'uuid';
 import type { VariantsExecutor, VariantsExecutorContext } from './variants.js';
 
 export interface PipelineTemplate {
@@ -285,7 +285,7 @@ export class PipelineOperations {
         const interpolatedInputs = this.interpolateStepInputs(step, artifacts);
 
         // Create a simulated artifact for this step
-        const artifactId = `artifact-${uuidv4()}`;
+        const artifactId = `artifact-${randomUUID()}`;
         const artifact: Artifact = {
           id: artifactId,
           type: this.inferArtifactType(step.operation),

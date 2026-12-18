@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ServerConfig } from './config.js';
+import { ServerConfigSchema } from './config.js';
 import { MCPServer } from './mcp-server.js';
 import { toolRegistry } from './tool-registry.js';
 
@@ -20,10 +20,7 @@ vi.mock('@reaatech/media-pipeline-mcp-storage', () => ({
 describe('MCPServer Integration', () => {
   let server: MCPServer;
 
-  // Parsed by ServerConfigSchema in production; cast here because the schema
-  // adds many defaulted fields the test doesn't care about (cors, security,
-  // rateLimit, features, etc.).
-  const config = {
+  const config = ServerConfigSchema.parse({
     port: 8080,
     logLevel: 'info',
     storage: {
@@ -33,7 +30,7 @@ describe('MCPServer Integration', () => {
       },
     },
     providers: [],
-  } as unknown as ServerConfig;
+  });
 
   beforeEach(() => {
     server = new MCPServer(config);

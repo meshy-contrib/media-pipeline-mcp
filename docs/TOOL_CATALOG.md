@@ -14,6 +14,7 @@ Validates and previews a pipeline definition without executing it. Runs structur
 **Alias:** `pipeline.define`
 
 **Input:**
+
 ```typescript
 {
   pipeline: {
@@ -24,6 +25,7 @@ Validates and previews a pipeline definition without executing it. Runs structur
 ```
 
 **Output:**
+
 ```typescript
 {
   valid: boolean;
@@ -45,6 +47,7 @@ Executes a pipeline definition. Returns output artifacts, step results, cost, an
 **Alias:** `pipeline.execute`
 
 **Input:**
+
 ```typescript
 {
   pipeline: PipelineDefinition | string; // inline or template ID
@@ -53,6 +56,7 @@ Executes a pipeline definition. Returns output artifacts, step results, cost, an
 ```
 
 **Output:**
+
 ```typescript
 {
   pipeline_id: string;
@@ -75,6 +79,7 @@ Checks the status of a running or completed pipeline by ID.
 **Alias:** `pipeline.status`
 
 **Input:**
+
 ```typescript
 {
   pipeline_id: string;
@@ -82,6 +87,7 @@ Checks the status of a running or completed pipeline by ID.
 ```
 
 **Output:**
+
 ```typescript
 {
   pipeline_id: string;
@@ -101,6 +107,7 @@ Resumes a pipeline that was paused by a quality gate or failed at a retryable st
 **Alias:** `pipeline.resume`
 
 **Input:**
+
 ```typescript
 {
   pipeline_id: string;
@@ -110,6 +117,7 @@ Resumes a pipeline that was paused by a quality gate or failed at a retryable st
 ```
 
 **Output:**
+
 ```typescript
 {
   pipeline_id: string;
@@ -127,6 +135,7 @@ Immediately cancels a running pipeline. In-flight provider requests are aborted 
 **Alias:** `pipeline.cancel`
 
 **Input:**
+
 ```typescript
 {
   pipeline_id: string;
@@ -135,6 +144,7 @@ Immediately cancels a running pipeline. In-flight provider requests are aborted 
 ```
 
 **Output:**
+
 ```typescript
 {
   pipeline_id: string;
@@ -152,6 +162,7 @@ Dry-run cost and duration estimation without executing any provider operations. 
 **Alias:** `pipeline.estimate`
 
 **Input:**
+
 ```typescript
 {
   pipeline: {
@@ -166,6 +177,7 @@ Dry-run cost and duration estimation without executing any provider operations. 
 ```
 
 **Output:**
+
 ```typescript
 {
   pipeline_id: string;
@@ -177,7 +189,8 @@ Dry-run cost and duration estimation without executing any provider operations. 
     provider: string;
     estimatedCost: number;
     estimatedDurationMs: number;
-  }[];
+  }
+  [];
 }
 ```
 
@@ -190,6 +203,7 @@ Subscribes to real-time events from a pipeline execution via a webhook URL. Even
 **Alias:** `pipeline.subscribe`
 
 **Input:**
+
 ```typescript
 {
   pipeline_id: string;
@@ -200,17 +214,19 @@ Subscribes to real-time events from a pipeline execution via a webhook URL. Even
 ```
 
 **Events:**
-| Event | Payload |
-|-------|---------|
-| `step:start` | `{ pipeline_id, step_id, operation, timestamp }` |
-| `step:complete` | `{ pipeline_id, step_id, operation, duration_ms, cost_usd, artifact_id }` |
-| `step:failed` | `{ pipeline_id, step_id, operation, error }` |
-| `step:gated` | `{ pipeline_id, step_id, gate_type, score }` |
-| `pipeline:complete` | `{ pipeline_id, status, artifacts[], total_cost_usd, duration_ms }` |
-| `pipeline:failed` | `{ pipeline_id, failed_step, error }` |
-| `batch:row:complete` | `{ batch_id, row_index, pipeline_id, status, cost_usd }` |
+
+| Event                | Payload                                                                   |
+| -------------------- | ------------------------------------------------------------------------- |
+| `step:start`         | `{ pipeline_id, step_id, operation, timestamp }`                          |
+| `step:complete`      | `{ pipeline_id, step_id, operation, duration_ms, cost_usd, artifact_id }` |
+| `step:failed`        | `{ pipeline_id, step_id, operation, error }`                              |
+| `step:gated`         | `{ pipeline_id, step_id, gate_type, score }`                              |
+| `pipeline:complete`  | `{ pipeline_id, status, artifacts[], total_cost_usd, duration_ms }`       |
+| `pipeline:failed`    | `{ pipeline_id, failed_step, error }`                                     |
+| `batch:row:complete` | `{ batch_id, row_index, pipeline_id, status, cost_usd }`                  |
 
 **Output:**
+
 ```typescript
 {
   subscription_id: string;
@@ -228,13 +244,15 @@ Lists all available pre-built pipeline templates.
 **Input:** `{}`
 
 **Output:**
+
 ```typescript
 {
   templates: {
     id: string;
     name: string;
     description: string;
-  }[];
+  }
+  [];
 }
 ```
 
@@ -247,6 +265,7 @@ Executes multiple pipeline runs from a CSV, JSONL, or inline data source. Suppor
 **Alias:** `pipeline.batch`
 
 **Input:**
+
 ```typescript
 {
   pipeline: {
@@ -271,6 +290,7 @@ Executes multiple pipeline runs from a CSV, JSONL, or inline data source. Suppor
 ```
 
 **Output:**
+
 ```typescript
 {
   batchId: string;
@@ -289,6 +309,7 @@ Checks the progress and results of a batch execution.
 **Alias:** `pipeline.batch.status`
 
 **Input:**
+
 ```typescript
 {
   batchId: string;
@@ -296,6 +317,7 @@ Checks the progress and results of a batch execution.
 ```
 
 **Output:**
+
 ```typescript
 {
   batchId: string;
@@ -325,6 +347,7 @@ Retries failed rows in a batch. Can target all failed rows or specific row index
 **Alias:** `pipeline.batch.retry`
 
 **Input:**
+
 ```typescript
 {
   batchId: string;
@@ -334,6 +357,7 @@ Retries failed rows in a batch. Can target all failed rows or specific row index
 ```
 
 **Output:**
+
 ```typescript
 {
   batchId: string;
@@ -351,6 +375,7 @@ Cancels a running batch execution. In-flight runs are aborted when possible. Alr
 **Alias:** `pipeline.batch.cancel`
 
 **Input:**
+
 ```typescript
 {
   batchId: string;
@@ -358,6 +383,7 @@ Cancels a running batch execution. In-flight runs are aborted when possible. Alr
 ```
 
 **Output:**
+
 ```typescript
 {
   batchId: string;
@@ -375,6 +401,7 @@ Cancels a running batch execution. In-flight runs are aborted when possible. Alr
 Retrieves an artifact by ID. Returns binary data for local storage or a signed URL for remote storage.
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -390,6 +417,7 @@ Retrieves an artifact by ID. Returns binary data for local storage or a signed U
 Lists artifacts with optional prefix filtering.
 
 **Input:**
+
 ```typescript
 {
   prefix?: string;  // Optional artifact ID prefix filter
@@ -398,6 +426,7 @@ Lists artifacts with optional prefix filtering.
 ```
 
 **Output:**
+
 ```typescript
 {
   artifacts: {
@@ -419,6 +448,7 @@ Lists artifacts with optional prefix filtering.
 Deletes an artifact by ID from all storage backends.
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -426,6 +456,7 @@ Deletes an artifact by ID from all storage backends.
 ```
 
 **Output:**
+
 ```typescript
 {
   success: boolean;
@@ -444,6 +475,7 @@ Lists all configured providers, their supported operations, and current health s
 **Input:** `{}`
 
 **Output:**
+
 ```typescript
 {
   providers: {
@@ -463,6 +495,7 @@ Lists all configured providers, their supported operations, and current health s
 Checks health of a specific provider by performing a lightweight API call.
 
 **Input:**
+
 ```typescript
 {
   provider_id: string;
@@ -470,6 +503,7 @@ Checks health of a specific provider by performing a lightweight API call.
 ```
 
 **Output:**
+
 ```typescript
 {
   provider_id: string;
@@ -491,6 +525,7 @@ Returns aggregated cost data for all operations performed during the current ses
 **Input:** `{}`
 
 **Output:**
+
 ```typescript
 {
   total_usd: number;
@@ -518,6 +553,7 @@ Generates an image from a text prompt.
 **Cost Range:** $0.002 - $0.08 per image
 
 **Input:**
+
 ```typescript
 {
   prompt: string;
@@ -536,6 +572,7 @@ Generates an image from a text prompt.
 **Output:** Image artifact(s)
 
 **Pipeline-specific config (F8, F9, F11):**
+
 - `variants` — generate N variations in parallel within a single step (overrides `num_outputs`)
 - `aspect_ratios` — array of ratios; generates one output per ratio in a fan-out pattern
 - `route` — force a specific provider (e.g. `"stability-ai/sd3"`, `"fal-ai/flux"`)
@@ -548,6 +585,7 @@ Generates an image from a text prompt.
 Generates multiple images from an array of prompt variations.
 
 **Input:**
+
 ```typescript
 {
   prompts: string[];
@@ -572,6 +610,7 @@ Transforms an existing image based on a text prompt (img2img).
 **Cost Range:** $0.002 - $0.08 per image
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -596,6 +635,7 @@ Upscales an image to a higher resolution.
 **Cost Range:** $0.005 - $0.02 per image
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -617,6 +657,7 @@ Removes the background from an image, leaving transparency.
 **Cost Range:** $0.003 - $0.01 per image
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -637,6 +678,7 @@ Inpaints or edits a region of an image based on a mask and text prompt.
 **Cost Range:** $0.005 - $0.02 per image
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -659,6 +701,7 @@ Generates a text description of an image using vision-language models.
 **Cost Range:** $0.003 - $0.01 per image
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -680,6 +723,7 @@ Resizes an image to target dimensions. Supports fit modes.
 **Cost:** $0.00
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -701,6 +745,7 @@ Crops an image to a specific region by coordinates.
 **Cost:** $0.00
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -724,6 +769,7 @@ Composites an overlay image onto a base image with configurable position, opacit
 **Cost:** $0.00
 
 **Input:**
+
 ```typescript
 {
   base_artifact_id: string;
@@ -749,6 +795,7 @@ Converts text to speech using TTS providers.
 **Cost Range:** $0.005 - $0.03 per minute
 
 **Input:**
+
 ```typescript
 {
   text: string;
@@ -772,6 +819,7 @@ Transcribes audio to text with optional speaker diarization and timestamps.
 **Cost Range:** $0.005 - $0.02 per minute
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -793,6 +841,7 @@ Identifies and labels speakers in audio.
 **Cost Range:** $0.01 - $0.03 per minute
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -813,6 +862,7 @@ Isolates specific audio stems (vocals, instruments, drums, bass).
 **Cost Range:** $0.01 - $0.02 per track
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -833,6 +883,7 @@ Generates original music from a text description.
 **Cost Range:** $0.01 - $0.05 per generation
 
 **Input:**
+
 ```typescript
 {
   prompt: string;                // e.g. "upbeat electronic with bass"
@@ -857,6 +908,7 @@ Generates a sound effect from a text description.
 **Cost Range:** $0.005 - $0.02 per generation
 
 **Input:**
+
 ```typescript
 {
   prompt: string;                // e.g. "door creaking opening"
@@ -878,6 +930,7 @@ Real-time streaming speech-to-text transcription. Accepts inline audio data (bas
 **Cost Range:** $0.005 - $0.02 per minute (streaming); free for inline samples under 30s
 
 **Input:**
+
 ```typescript
 {
   source: {
@@ -898,6 +951,7 @@ Real-time streaming speech-to-text transcription. Accepts inline audio data (bas
 ```
 
 **Output:**
+
 ```typescript
 {
   text: string;
@@ -926,6 +980,7 @@ Generates a video from a text prompt.
 **Cost Range:** $0.05 - $0.20 per second of output
 
 **Input:**
+
 ```typescript
 {
   prompt: string;
@@ -949,6 +1004,7 @@ Animates an image into a video with optional motion description.
 **Cost Range:** $0.05 - $0.15 per second
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;       // Source image
@@ -971,6 +1027,7 @@ Extracts frames from a video at specified intervals or timestamps.
 **Cost:** $0.00
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -992,6 +1049,7 @@ Extracts the audio track from a video file.
 **Cost:** $0.00
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -1012,6 +1070,7 @@ Full subtitle pipeline: transcribes video audio via STT, generates subtitle file
 **Cost Range:** $0.005 - $0.02 per minute (STT portion); $0.00 for subtitle assembly / burn-in
 
 **Input:**
+
 ```typescript
 {
   artifactId: string;            // Video artifact ID
@@ -1031,6 +1090,7 @@ Full subtitle pipeline: transcribes video audio via STT, generates subtitle file
 ```
 
 **Output:**
+
 ```typescript
 {
   subtitle_artifact_id: string;  // Subtitle file (SRT/VTT/ASS)
@@ -1054,6 +1114,7 @@ Generates a 3D mesh model from a text prompt or reference image.
 **Cost Range:** $0.05 - $0.30 per mesh
 
 **Input:**
+
 ```typescript
 {
   prompt: string;                  // Text description of the 3D model
@@ -1070,6 +1131,7 @@ Generates a 3D mesh model from a text prompt or reference image.
 ```
 
 **Output:**
+
 ```typescript
 {
   artifact_id: string;
@@ -1093,6 +1155,7 @@ Extracts text from images or PDFs using OCR.
 **Cost Range:** $0.005 - $0.02 per page
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -1114,6 +1177,7 @@ Extracts tables from images or PDFs.
 **Cost Range:** $0.01 - $0.03 per page
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -1134,6 +1198,7 @@ Extracts structured fields from documents based on a schema definition.
 **Cost Range:** $0.01 - $0.03 per page
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -1155,6 +1220,7 @@ Summarizes document content at configurable length and style.
 **Cost Range:** $0.005 - $0.02 per page
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -1174,6 +1240,7 @@ Summarizes document content at configurable length and style.
 Evaluates an artifact against a quality gate configuration outside of a pipeline. Supports all gate types: threshold, dimension-check, llm-judge, and custom.
 
 **Input:**
+
 ```typescript
 {
   artifact_id: string;
@@ -1187,6 +1254,7 @@ Evaluates an artifact against a quality gate configuration outside of a pipeline
 ```
 
 **Output:**
+
 ```typescript
 {
   passed: boolean;
@@ -1203,6 +1271,7 @@ Evaluates an artifact against a quality gate configuration outside of a pipeline
 ```
 
 **Gate Types and Config:**
+
 - `threshold` — `{ checks: [{ field: "metadata.width", operator: ">=", value: 1024 }] }`
 - `dimension-check` — `{ expectedWidth: 1024, expectedHeight: 1024, tolerance: 0.05 }`
 - `llm-judge` — `{ prompt: "...", model: "gpt-4o-mini", timeout: 30000 }`
@@ -1213,18 +1282,23 @@ Evaluates an artifact against a quality gate configuration outside of a pipeline
 ## Pipeline Templates
 
 ### `product-photo`
+
 generate → upscale → remove_background → composite
 
 ### `social-media-kit`
+
 generate → resize (1:1) → resize (4:5) → resize (16:9)
 
 ### `podcast-clip`
+
 audio.stt → audio.diarize → audio.isolate → audio.tts (voiceover)
 
 ### `document-intake`
+
 document.ocr → document.extract_fields → quality_gate.evaluate → document.summarize
 
 ### `video-thumbnail`
+
 video.extract_frames → image.describe → quality_gate.evaluate → image.upscale
 
 ---

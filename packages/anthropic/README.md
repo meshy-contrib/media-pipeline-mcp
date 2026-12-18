@@ -29,31 +29,36 @@ pnpm add @reaatech/media-pipeline-mcp-anthropic
 ## Quick Start
 
 ```typescript
-import { AnthropicProvider } from "@reaatech/media-pipeline-mcp-anthropic";
+import { AnthropicProvider } from '@reaatech/media-pipeline-mcp-anthropic';
 
 const provider = new AnthropicProvider({ apiKey: process.env.ANTHROPIC_API_KEY! });
 
 // Describe an image
 const description = await provider.execute({
-  operation: "image.describe",
-  params: { image_data: imageBuffer, detail_level: "detailed", mime_type: "image/png" },
+  operation: 'image.describe',
+  params: { image_data: imageBuffer, detail_level: 'detailed', mime_type: 'image/png' },
   config: {},
 });
 
 // OCR a scanned document
 const text = await provider.execute({
-  operation: "document.ocr",
-  params: { image_data: docBuffer, output_format: "markdown", mime_type: "image/png" },
+  operation: 'document.ocr',
+  params: { image_data: docBuffer, output_format: 'markdown', mime_type: 'image/png' },
   config: {},
 });
 
 // Extract structured fields from an invoice
 const fields = await provider.execute({
-  operation: "document.extract_fields",
+  operation: 'document.extract_fields',
   params: {
     image_data: invoiceBuffer,
-    field_schema: { invoice_number: "string", date: "date", total_amount: "number", vendor_name: "string" },
-    mime_type: "image/png",
+    field_schema: {
+      invoice_number: 'string',
+      date: 'date',
+      total_amount: 'number',
+      vendor_name: 'string',
+    },
+    mime_type: 'image/png',
   },
   config: {},
 });
@@ -61,57 +66,57 @@ const fields = await provider.execute({
 
 ## Supported Operations
 
-| Operation | Default Model | Description | Output Options |
-|-----------|---------------|-------------|----------------|
-| `image.describe` | `claude-sonnet-4-20250514` | Vision-based image analysis | `brief` / `detailed` / `structured` |
-| `document.ocr` | `claude-sonnet-4-20250514` | Text extraction from document images | `plain_text` / `structured_json` / `markdown` |
-| `document.extract_tables` | `claude-sonnet-4-20250514` | Table extraction with structural parsing | `markdown` / `json` |
-| `document.extract_fields` | `claude-sonnet-4-20250514` | Schema-driven field extraction | JSON matching provided schema |
-| `document.summarize` | `claude-sonnet-4-20250514` | Content summarization with style control | `short` / `medium` / `long` / `detailed` |
+| Operation                 | Default Model              | Description                              | Output Options                                |
+| ------------------------- | -------------------------- | ---------------------------------------- | --------------------------------------------- |
+| `image.describe`          | `claude-sonnet-4-20250514` | Vision-based image analysis              | `brief` / `detailed` / `structured`           |
+| `document.ocr`            | `claude-sonnet-4-20250514` | Text extraction from document images     | `plain_text` / `structured_json` / `markdown` |
+| `document.extract_tables` | `claude-sonnet-4-20250514` | Table extraction with structural parsing | `markdown` / `json`                           |
+| `document.extract_fields` | `claude-sonnet-4-20250514` | Schema-driven field extraction           | JSON matching provided schema                 |
+| `document.summarize`      | `claude-sonnet-4-20250514` | Content summarization with style control | `short` / `medium` / `long` / `detailed`      |
 
 ## Configuration Parameters
 
 ### `image.describe`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `image_data` | `Buffer` | *required* | Input image as raw buffer |
-| `detail_level` | `string` | `"detailed"` | Description detail: `brief`, `detailed`, `structured` |
-| `mime_type` | `string` | `"image/png"` | Image MIME type (`image/png`, `image/jpeg`, `image/gif`, `image/webp`) |
+| Parameter      | Type     | Default       | Description                                                            |
+| -------------- | -------- | ------------- | ---------------------------------------------------------------------- |
+| `image_data`   | `Buffer` | _required_    | Input image as raw buffer                                              |
+| `detail_level` | `string` | `"detailed"`  | Description detail: `brief`, `detailed`, `structured`                  |
+| `mime_type`    | `string` | `"image/png"` | Image MIME type (`image/png`, `image/jpeg`, `image/gif`, `image/webp`) |
 
 ### `document.ocr`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `image_data` | `Buffer` | *required* | Document image as raw buffer |
+| Parameter       | Type     | Default        | Description                                                |
+| --------------- | -------- | -------------- | ---------------------------------------------------------- |
+| `image_data`    | `Buffer` | _required_     | Document image as raw buffer                               |
 | `output_format` | `string` | `"plain_text"` | Output format: `plain_text`, `structured_json`, `markdown` |
-| `mime_type` | `string` | `"image/png"` | Image MIME type |
+| `mime_type`     | `string` | `"image/png"`  | Image MIME type                                            |
 
 ### `document.extract_tables`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `image_data` | `Buffer` | *required* | Document image as raw buffer |
-| `output_format` | `string` | `"markdown"` | Output format: `markdown`, `json` |
-| `mime_type` | `string` | `"image/png"` | Image MIME type |
+| Parameter       | Type     | Default       | Description                       |
+| --------------- | -------- | ------------- | --------------------------------- |
+| `image_data`    | `Buffer` | _required_    | Document image as raw buffer      |
+| `output_format` | `string` | `"markdown"`  | Output format: `markdown`, `json` |
+| `mime_type`     | `string` | `"image/png"` | Image MIME type                   |
 
 ### `document.extract_fields`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `image_data` | `Buffer` | *required* | Document image as raw buffer |
-| `field_schema` | `Record<string, string>` | *required* | JSON schema mapping field names to types (`string`, `number`, `date`, `boolean`) |
-| `mime_type` | `string` | `"image/png"` | Image MIME type |
+| Parameter      | Type                     | Default       | Description                                                                      |
+| -------------- | ------------------------ | ------------- | -------------------------------------------------------------------------------- |
+| `image_data`   | `Buffer`                 | _required_    | Document image as raw buffer                                                     |
+| `field_schema` | `Record<string, string>` | _required_    | JSON schema mapping field names to types (`string`, `number`, `date`, `boolean`) |
+| `mime_type`    | `string`                 | `"image/png"` | Image MIME type                                                                  |
 
 ### `document.summarize`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `content` | `string` | — | Plain text content to summarize (used if no `image_data`) |
-| `image_data` | `Buffer` | — | Document image as raw buffer (optional, for image-based docs) |
-| `length` | `string` | `"medium"` | Summary length: `short` (1-2 sentences), `medium` (1 paragraph), `long` (2-3 paragraphs), `detailed` |
-| `style` | `string` | `"neutral"` | Writing style |
-| `mime_type` | `string` | `"image/png"` | Image MIME type (when using `image_data`) |
+| Parameter    | Type     | Default       | Description                                                                                          |
+| ------------ | -------- | ------------- | ---------------------------------------------------------------------------------------------------- |
+| `content`    | `string` | —             | Plain text content to summarize (used if no `image_data`)                                            |
+| `image_data` | `Buffer` | —             | Document image as raw buffer (optional, for image-based docs)                                        |
+| `length`     | `string` | `"medium"`    | Summary length: `short` (1-2 sentences), `medium` (1 paragraph), `long` (2-3 paragraphs), `detailed` |
+| `style`      | `string` | `"neutral"`   | Writing style                                                                                        |
+| `mime_type`  | `string` | `"image/png"` | Image MIME type (when using `image_data`)                                                            |
 
 ## API Reference
 
@@ -119,11 +124,11 @@ const fields = await provider.execute({
 
 ```typescript
 class AnthropicProvider extends MediaProvider {
-  constructor(config: AnthropicProviderConfig)
+  constructor(config: AnthropicProviderConfig);
 
-  healthCheck(): Promise<ProviderHealth>
-  estimateCost(input: ProviderInput): Promise<CostEstimate>
-  execute(input: ProviderInput): Promise<ProviderOutput>
+  healthCheck(): Promise<ProviderHealth>;
+  estimateCost(input: ProviderInput): Promise<CostEstimate>;
+  execute(input: ProviderInput): Promise<ProviderOutput>;
 }
 ```
 
@@ -131,28 +136,28 @@ class AnthropicProvider extends MediaProvider {
 
 ```typescript
 interface AnthropicProviderConfig {
-  apiKey: string;       // Anthropic API key
-  model?: string;       // Default: "claude-sonnet-4-20250514"
-  maxTokens?: number;   // Default: 4096
-  timeout?: number;     // Request timeout in ms
+  apiKey: string; // Anthropic API key
+  model?: string; // Default: "claude-sonnet-4-20250514"
+  maxTokens?: number; // Default: 4096
+  timeout?: number; // Request timeout in ms
 }
 ```
 
 ### Factory Function
 
 ```typescript
-import { defineAnthropicProvider } from "@reaatech/media-pipeline-mcp-anthropic";
+import { defineAnthropicProvider } from '@reaatech/media-pipeline-mcp-anthropic';
 
 const provider = defineAnthropicProvider({ apiKey: process.env.ANTHROPIC_API_KEY! });
 ```
 
 ### Key Methods
 
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `healthCheck()` | `ProviderHealth` | Validates API connectivity by creating a minimal message |
-| `estimateCost(input)` | `CostEstimate` | Estimates cost based on operation, model, and estimated token usage |
-| `execute(input)` | `ProviderOutput` | Runs the requested operation and returns output with metadata |
+| Method                | Returns          | Description                                                         |
+| --------------------- | ---------------- | ------------------------------------------------------------------- |
+| `healthCheck()`       | `ProviderHealth` | Validates API connectivity by creating a minimal message            |
+| `estimateCost(input)` | `CostEstimate`   | Estimates cost based on operation, model, and estimated token usage |
+| `execute(input)`      | `ProviderOutput` | Runs the requested operation and returns output with metadata       |
 
 ### Non-Retryable Errors
 
@@ -162,20 +167,20 @@ The provider classifies these errors as non-retryable: authentication failed, in
 
 ### Token Pricing (per 1M tokens)
 
-| Model | Input | Output |
-|-------|-------|--------|
-| `claude-sonnet-4-20250514` | $3.00 | $15.00 |
+| Model                        | Input | Output |
+| ---------------------------- | ----- | ------ |
+| `claude-sonnet-4-20250514`   | $3.00 | $15.00 |
 | `claude-3-5-sonnet-20241022` | $3.00 | $15.00 |
 
 ### Per-Operation Estimates
 
-| Operation | Est. Input Tokens | Est. Output Tokens | Est. Cost |
-|-----------|-------------------|-------------------|-----------|
-| `image.describe` | 1,200 | 300 | ~$0.0081 |
-| `document.ocr` | 800 | 300 | ~$0.0069 |
-| `document.extract_tables` | 800 | 300 | ~$0.0069 |
-| `document.extract_fields` | 800 | 300 | ~$0.0069 |
-| `document.summarize` | 800 | 300 | ~$0.0069 |
+| Operation                 | Est. Input Tokens | Est. Output Tokens | Est. Cost |
+| ------------------------- | ----------------- | ------------------ | --------- |
+| `image.describe`          | 1,200             | 300                | ~$0.0081  |
+| `document.ocr`            | 800               | 300                | ~$0.0069  |
+| `document.extract_tables` | 800               | 300                | ~$0.0069  |
+| `document.extract_fields` | 800               | 300                | ~$0.0069  |
+| `document.summarize`      | 800               | 300                | ~$0.0069  |
 
 Actual cost varies with token usage and model selection. Costs are computed from `usage.input_tokens` and `usage.output_tokens` returned by the API.
 

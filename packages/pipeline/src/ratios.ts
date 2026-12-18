@@ -1,16 +1,14 @@
-import { InvalidInputError, RatioUnsupportedError } from '@reaatech/media-pipeline-mcp-core';
+import {
+  type AspectRatio,
+  InvalidInputError,
+  type RatioFanOutConfig,
+  RatioUnsupportedError,
+} from '@reaatech/media-pipeline-mcp-core';
 import type { MediaProvider, ProviderInput } from '@reaatech/media-pipeline-mcp-provider-core';
 import type { ArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
+import type sharp from 'sharp';
 
-export type AspectRatio = '1:1' | '4:5' | '9:16' | '16:9' | '3:2' | '2:3' | '21:9' | string;
-
-export interface RatioFanOutConfig {
-  ratios: AspectRatio[];
-  fallback?: 'smart-crop' | 'fail' | 'pad';
-  reuseLargest?: boolean;
-  faceAware?: boolean;
-  padColor?: string;
-}
+export type { AspectRatio, RatioFanOutConfig };
 
 export interface RatioResult {
   ratio: AspectRatio;
@@ -27,8 +25,8 @@ export interface RatioFanOutOutput {
 }
 
 interface ProviderContext {
-  provider: MediaProvider;
-  storage: ArtifactStore;
+  provider: Pick<MediaProvider, 'name' | 'supportedOperations' | 'execute'>;
+  storage: Pick<ArtifactStore, 'put'>;
   operation: string;
   /** Set of ratios the provider supports natively. Default: spec table for known providers. */
   nativeRatios?: ReadonlySet<AspectRatio>;
@@ -202,7 +200,7 @@ export class RatioFanOutExecutor {
                   width: target.width,
                   height: target.height,
                   fit: 'cover',
-                  position: strategy as 'attention' | 'entropy',
+                  position: strategy,
                 })
                 .toBuffer();
             }
@@ -298,25 +296,10 @@ export class RatioFanOutExecutor {
     return largest;
   }
 
-  private async tryLoadSharp(): Promise<
-    | ((input: Buffer | string) => {
-        resize(opts: {
-          width: number;
-          height: number;
-          fit: string;
-          background?: { r: number; g: number; b: number; alpha?: number };
-          position?: string;
-        }): { toBuffer(): Promise<Buffer> };
-      })
-    | null
-  > {
+  private async tryLoadSharp(): Promise<typeof sharp | null> {
     try {
-      const mod = (await import('sharp')) as unknown as {
-        default?: (input: Buffer | string) => unknown;
-      } & ((input: Buffer | string) => unknown);
-      return (mod.default ?? mod) as ReturnType<typeof this.tryLoadSharp> extends Promise<infer R>
-        ? Exclude<R, null>
-        : never;
+      const mod = await import('sharp');
+      return mod.default;
     } catch {
       return null;
     }

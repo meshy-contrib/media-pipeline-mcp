@@ -11,7 +11,8 @@ name: Deploy to GCP
 #     branches: [main]
 #     paths:
 #       - 'packages/**'
-#       - 'Dockerfile'
+#       - 'docker/Dockerfile'
+#       - 'docker/docker-compose.yml'
 #       - '.github/workflows/deploy-gcp.yml'
 #       - 'infra/gcp/**'
 on:
@@ -27,17 +28,16 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm from packageManager
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 8
+          node-version: "26"
+          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -55,48 +55,45 @@ jobs:
         run: pnpm test
 
       - name: Run npm audit
-        run: pnpm audit --audit-level=high
+        run: pnpm audit --audit-level=low
 
       - name: Setup Terraform
-        if: github.event_name == 'push'
         uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.7.0
 
       - name: Terraform Validate GCP
-        if: github.event_name == 'push'
         working-directory: infra/gcp
         run: |
+          terraform fmt -check
           terraform init -backend=false
           terraform validate
-          terraform plan -out=tfplan
-
-      - name: Upload Terraform plan
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@v7
-        with:
-          name: tf-plan-gcp
-          path: infra/gcp/tfplan
 
   security-scan:
     runs-on: ubuntu-latest
     needs: [ci]
+    permissions:
+      contents: read
+      security-events: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-          severity: 'CRITICAL,HIGH'
+          scan-type: "fs"
+          version: "v0.77.0"
+          scan-ref: "."
+          skip-dirs: "**/node_modules"
+          format: "sarif"
+          output: "trivy-results.sarif"
+          severity: "LOW,MEDIUM,HIGH,CRITICAL"
+          exit-code: "1"
 
       - name: Upload Trivy results to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: 'trivy-results.sarif'
+          sarif_file: "trivy-results.sarif"
 
   # -------------------------------------------------------------------------
   # DEPLOYMENT JOB — DISABLED BY DEFAULT
@@ -111,7 +108,7 @@ jobs:
   #     id-token: write
   #
   #   steps:
-  #     - uses: actions/checkout@v6
+  #     - uses: actions/checkout@v7
   #
   #     - name: Authenticate to GCP
   #       uses: google-github-actions/auth@v2
@@ -128,7 +125,7 @@ jobs:
   #       env:
   #         IMAGE_TAG: ${{ github.sha }}
   #       run: |
-  #         docker build -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.ARTIFACT_REGISTRY }}/${{ env.SERVICE_NAME }}:$IMAGE_TAG .
+  #         docker build -f docker/Dockerfile -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.ARTIFACT_REGISTRY }}/${{ env.SERVICE_NAME }}:$IMAGE_TAG .
   #         docker push ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.ARTIFACT_REGISTRY }}/${{ env.SERVICE_NAME }}:$IMAGE_TAG
   #
   #     - name: Deploy to Cloud Run
@@ -138,4 +135,5 @@ jobs:
   #           --region ${{ env.REGION }} \
   #           --platform managed \
   #           --allow-unauthenticated \
-  #           --set-env-vars NODE_ENV=production
+  #           --set-env-vars NODE_ENV=production,HOST=0.0.0.0,AUTH_ENABLED=true,MCP_ALLOWED_HOSTS=${{ vars.MCP_ALLOWED_HOSTS }} \
+  #           --set-secrets API_KEYS=${{ vars.GCP_APP_API_KEYS_SECRET }}:latest

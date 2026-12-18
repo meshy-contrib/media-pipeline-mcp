@@ -30,91 +30,91 @@ pnpm add @reaatech/media-pipeline-mcp-google
 ## Quick Start
 
 ```typescript
-import { GoogleProvider } from "@reaatech/media-pipeline-mcp-google";
+import { GoogleProvider } from '@reaatech/media-pipeline-mcp-google';
 
 const provider = new GoogleProvider({
-  projectId: "my-gcp-project",
-  location: "us",
-  documentAiProcessorId: "abc123def456",
-  geminiModel: "gemini-1.5-pro",
+  projectId: 'my-gcp-project',
+  location: 'us',
+  documentAiProcessorId: 'abc123def456',
+  geminiModel: 'gemini-1.5-pro',
 });
 
 // OCR a scanned document
 const text = await provider.execute({
-  operation: "document.ocr",
-  params: { image_data: docBuffer, output_format: "markdown", mime_type: "image/png" },
+  operation: 'document.ocr',
+  params: { image_data: docBuffer, output_format: 'markdown', mime_type: 'image/png' },
   config: {},
 });
 
 // Extract tables from a financial report
 const tables = await provider.execute({
-  operation: "document.extract_tables",
-  params: { image_data: reportBuffer, output_format: "json", mime_type: "application/pdf" },
+  operation: 'document.extract_tables',
+  params: { image_data: reportBuffer, output_format: 'json', mime_type: 'application/pdf' },
   config: {},
 });
 console.log(JSON.parse(tables.data.toString())); // Array of { headers, rows }
 
 // Extract structured fields from a form
 const fields = await provider.execute({
-  operation: "document.extract_fields",
+  operation: 'document.extract_fields',
   params: {
     image_data: formBuffer,
-    field_schema: { name: "string", date: "date", amount: "number", approved: "boolean" },
-    mime_type: "image/png",
+    field_schema: { name: 'string', date: 'date', amount: 'number', approved: 'boolean' },
+    mime_type: 'image/png',
   },
   config: {},
 });
 
 // Describe an image with Gemini
 const description = await provider.execute({
-  operation: "image.describe",
-  params: { image_data: photoBuffer, detail_level: "structured", mime_type: "image/jpeg" },
+  operation: 'image.describe',
+  params: { image_data: photoBuffer, detail_level: 'structured', mime_type: 'image/jpeg' },
   config: {},
 });
 ```
 
 ## Supported Operations
 
-| Operation | Service | Default Model | Description |
-|-----------|---------|---------------|-------------|
-| `document.ocr` | Document AI | Processor ID | Text extraction with page-level confidence |
-| `document.extract_tables` | Document AI | Form Parser | Table extraction as markdown or JSON arrays |
+| Operation                 | Service     | Default Model    | Description                                       |
+| ------------------------- | ----------- | ---------------- | ------------------------------------------------- |
+| `document.ocr`            | Document AI | Processor ID     | Text extraction with page-level confidence        |
+| `document.extract_tables` | Document AI | Form Parser      | Table extraction as markdown or JSON arrays       |
 | `document.extract_fields` | Document AI | Entity Extractor | Schema-driven field extraction with type coercion |
-| `image.describe` | Vertex AI | `gemini-1.5-pro` | Vision-based image description |
+| `image.describe`          | Vertex AI   | `gemini-1.5-pro` | Vision-based image description                    |
 
 ## Configuration Parameters
 
 ### `document.ocr`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `image_data` | `Buffer` | *required* | Document image as raw buffer |
+| Parameter       | Type     | Default        | Description                                                |
+| --------------- | -------- | -------------- | ---------------------------------------------------------- |
+| `image_data`    | `Buffer` | _required_     | Document image as raw buffer                               |
 | `output_format` | `string` | `"plain_text"` | Output format: `plain_text`, `structured_json`, `markdown` |
-| `mime_type` | `string` | `"image/png"` | Document MIME type |
+| `mime_type`     | `string` | `"image/png"`  | Document MIME type                                         |
 
 ### `document.extract_tables`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `image_data` | `Buffer` | *required* | Document image as raw buffer |
-| `output_format` | `string` | `"markdown"` | Output format: `markdown`, `json` |
-| `mime_type` | `string` | `"image/png"` | Document MIME type |
+| Parameter       | Type     | Default       | Description                       |
+| --------------- | -------- | ------------- | --------------------------------- |
+| `image_data`    | `Buffer` | _required_    | Document image as raw buffer      |
+| `output_format` | `string` | `"markdown"`  | Output format: `markdown`, `json` |
+| `mime_type`     | `string` | `"image/png"` | Document MIME type                |
 
 ### `document.extract_fields`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `image_data` | `Buffer` | *required* | Document image as raw buffer |
-| `field_schema` | `Record<string, string>` | *required* | Schema mapping field names to types (`string`, `number`, `date`, `boolean`) |
-| `mime_type` | `string` | `"image/png"` | Document MIME type |
+| Parameter      | Type                     | Default       | Description                                                                 |
+| -------------- | ------------------------ | ------------- | --------------------------------------------------------------------------- |
+| `image_data`   | `Buffer`                 | _required_    | Document image as raw buffer                                                |
+| `field_schema` | `Record<string, string>` | _required_    | Schema mapping field names to types (`string`, `number`, `date`, `boolean`) |
+| `mime_type`    | `string`                 | `"image/png"` | Document MIME type                                                          |
 
 ### `image.describe`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `image_data` | `Buffer` | *required* | Image as raw buffer |
-| `detail_level` | `string` | `"detailed"` | Description detail: `brief`, `detailed`, `structured` |
-| `mime_type` | `string` | `"image/png"` | Image MIME type |
+| Parameter      | Type     | Default       | Description                                           |
+| -------------- | -------- | ------------- | ----------------------------------------------------- |
+| `image_data`   | `Buffer` | _required_    | Image as raw buffer                                   |
+| `detail_level` | `string` | `"detailed"`  | Description detail: `brief`, `detailed`, `structured` |
+| `mime_type`    | `string` | `"image/png"` | Image MIME type                                       |
 
 ## API Reference
 
@@ -122,11 +122,11 @@ const description = await provider.execute({
 
 ```typescript
 class GoogleProvider extends MediaProvider {
-  constructor(config: GoogleProviderConfig)
+  constructor(config: GoogleProviderConfig);
 
-  healthCheck(): Promise<ProviderHealth>
-  estimateCost(input: ProviderInput): Promise<CostEstimate>
-  execute(input: ProviderInput): Promise<ProviderOutput>
+  healthCheck(): Promise<ProviderHealth>;
+  estimateCost(input: ProviderInput): Promise<CostEstimate>;
+  execute(input: ProviderInput): Promise<ProviderOutput>;
 }
 ```
 
@@ -134,33 +134,33 @@ class GoogleProvider extends MediaProvider {
 
 ```typescript
 interface GoogleProviderConfig {
-  projectId: string;                  // GCP project ID (required)
-  location?: string;                  // Default: "us" for Document AI, "us-central1" for Vertex AI
-  documentAiProcessorId?: string;     // Document AI processor ID
-  geminiModel?: string;               // Default: "gemini-1.5-pro"
-  keyFile?: string;                   // Path to service account JSON key file
-  timeout?: number;                   // Request timeout in ms
+  projectId: string; // GCP project ID (required)
+  location?: string; // Default: "us" for Document AI, "us-central1" for Vertex AI
+  documentAiProcessorId?: string; // Document AI processor ID
+  geminiModel?: string; // Default: "gemini-1.5-pro"
+  keyFile?: string; // Path to service account JSON key file
+  timeout?: number; // Request timeout in ms
 }
 ```
 
 ### Factory Function
 
 ```typescript
-import { defineGoogleProvider } from "@reaatech/media-pipeline-mcp-google";
+import { defineGoogleProvider } from '@reaatech/media-pipeline-mcp-google';
 
 const provider = defineGoogleProvider({
-  projectId: "my-gcp-project",
-  documentAiProcessorId: "abc123",
+  projectId: 'my-gcp-project',
+  documentAiProcessorId: 'abc123',
 });
 ```
 
 ### Key Methods
 
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `healthCheck()` | `ProviderHealth` | Validates connectivity by calling `getProcessor` on the configured Document AI processor |
-| `estimateCost(input)` | `CostEstimate` | Returns fixed per-page/per-image cost from pricing table |
-| `execute(input)` | `ProviderOutput` | Routes to Document AI or Vertex AI based on operation type |
+| Method                | Returns          | Description                                                                              |
+| --------------------- | ---------------- | ---------------------------------------------------------------------------------------- |
+| `healthCheck()`       | `ProviderHealth` | Validates connectivity by calling `getProcessor` on the configured Document AI processor |
+| `estimateCost(input)` | `CostEstimate`   | Returns fixed per-page/per-image cost from pricing table                                 |
+| `execute(input)`      | `ProviderOutput` | Routes to Document AI or Vertex AI based on operation type                               |
 
 ### Non-Retryable Errors
 
@@ -170,21 +170,21 @@ The provider classifies these errors as non-retryable: permission denied, invali
 
 Fields extracted via `document.extract_fields` are coerced to the types specified in the schema:
 
-| Schema Type | Conversion |
-|-------------|-----------|
-| `string` | Pass-through |
-| `number` | `parseFloat()` with fallback to `0` |
-| `boolean` | Matches `"true"` / `"yes"` (case-insensitive) |
-| `date` | Parsed to ISO 8601 string |
+| Schema Type | Conversion                                    |
+| ----------- | --------------------------------------------- |
+| `string`    | Pass-through                                  |
+| `number`    | `parseFloat()` with fallback to `0`           |
+| `boolean`   | Matches `"true"` / `"yes"` (case-insensitive) |
+| `date`      | Parsed to ISO 8601 string                     |
 
 ## Cost Estimation
 
-| Operation | Cost |
-|-----------|------|
-| `document.ocr` | $0.001 / page |
-| `document.extract_tables` | $0.01 / page |
-| `document.extract_fields` | $0.01 / page |
-| `image.describe` | $0.0025 / image |
+| Operation                 | Cost            |
+| ------------------------- | --------------- |
+| `document.ocr`            | $0.001 / page   |
+| `document.extract_tables` | $0.01 / page    |
+| `document.extract_fields` | $0.01 / page    |
+| `image.describe`          | $0.0025 / image |
 
 Costs are fixed per-operation rates from `pricing.json`. Gemini description costs are per-image without token-based metering at the provider level.
 
@@ -204,13 +204,13 @@ The health check calls `getProcessor` on the configured Document AI processor to
 
 ## Environment Variables
 
-| Variable | Description |
-|----------|-------------|
-| `GOOGLE_PROJECT_ID` | GCP project ID |
-| `GOOGLE_LOCATION` | GCP location for Document AI / Vertex AI |
-| `GOOGLE_DOCUMENT_AI_PROCESSOR_ID` | Document AI processor ID |
-| `GOOGLE_GEMINI_MODEL` | Gemini model override |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Service account JSON path |
+| Variable                          | Description                              |
+| --------------------------------- | ---------------------------------------- |
+| `GOOGLE_PROJECT_ID`               | GCP project ID                           |
+| `GOOGLE_LOCATION`                 | GCP location for Document AI / Vertex AI |
+| `GOOGLE_DOCUMENT_AI_PROCESSOR_ID` | Document AI processor ID                 |
+| `GOOGLE_GEMINI_MODEL`             | Gemini model override                    |
+| `GOOGLE_APPLICATION_CREDENTIALS`  | Service account JSON path                |
 
 ## Related Packages
 

@@ -7,7 +7,7 @@ describe('config', () => {
       const config = loadConfig({});
 
       expect(config.port).toBe(8080);
-      expect(config.host).toBe('0.0.0.0');
+      expect(config.host).toBe('127.0.0.1');
       expect(config.logLevel).toBe('info');
       expect(config.storage.type).toBe('local');
       if (config.storage.type === 'local') {
@@ -113,13 +113,56 @@ describe('config', () => {
         expect(config.storage.config.serveHttp).toBe(true);
       }
     });
+
+    it('should parse allowed hosts and origins from comma-separated environment values', () => {
+      const config = loadConfig({
+        MCP_ALLOWED_HOSTS: ' localhost:8080, 127.0.0.1:8080 ,',
+        MCP_ALLOWED_ORIGINS: 'http://localhost:8080, http://127.0.0.1:8080',
+      });
+
+      expect(config.allowedHosts).toEqual(['localhost:8080', '127.0.0.1:8080']);
+      expect(config.allowedOrigins).toEqual(['http://localhost:8080', 'http://127.0.0.1:8080']);
+    });
+
+    it('should reject unauthenticated non-loopback environment config', () => {
+      expect(() => loadConfig({ HOST: '0.0.0.0' })).toThrow(/authentication/);
+      expect(() => loadConfig({ HOST: '192.168.1.10' })).toThrow(/authentication/);
+    });
+
+    it.each(['', ',', ' , ,  '])(
+      'should reject empty API_KEYS on non-loopback host: %j',
+      (apiKeys) => {
+        expect(() =>
+          loadConfig({
+            HOST: '0.0.0.0',
+            MCP_ALLOWED_HOSTS: '127.0.0.1',
+            AUTH_ENABLED: 'true',
+            API_KEYS: apiKeys,
+          }),
+        ).toThrow();
+      },
+    );
+
+    it('should trim and filter valid environment API keys before constructing identities', () => {
+      const result = loadConfig({
+        HOST: '0.0.0.0',
+        MCP_ALLOWED_HOSTS: '127.0.0.1',
+        AUTH_ENABLED: 'true',
+        API_KEYS: ' first-key, , second-key ',
+      });
+
+      expect(result.auth?.apiKeys).toMatchObject([
+        { key: 'first-key', userId: 'user-first-ke' },
+        { key: 'second-key', userId: 'user-second-k' },
+      ]);
+    });
   });
 
   describe('validateConfig', () => {
     it('should validate a valid config object', () => {
       const config = {
         port: 8080,
-        host: '0.0.0.0',
+        host: '127.0.0.1',
         logLevel: 'info' as const,
         storage: {
           type: 'local' as const,
@@ -187,9 +230,45 @@ describe('config', () => {
       const result = ServerConfigSchema.parse(config);
 
       expect(result.port).toBe(8080);
-      expect(result.host).toBe('0.0.0.0');
+      expect(result.host).toBe('127.0.0.1');
       expect(result.logLevel).toBe('info');
       expect(result.providers).toEqual([]);
+    });
+
+    it('should preserve omitted optional objects and apply defaults to supplied objects with Zod 4', () => {
+      const base = {
+        storage: { type: 'local', config: { basePath: './artifacts' } },
+      } as const;
+      const omitted = ServerConfigSchema.parse(base);
+
+      expect(omitted.auth).toBeUndefined();
+      expect(omitted.rateLimit).toBeUndefined();
+      expect(omitted.budget).toBeUndefined();
+      expect(omitted.features).toBeUndefined();
+
+      const result = ServerConfigSchema.parse({
+        ...base,
+        auth: {},
+        rateLimit: {},
+        budget: {},
+        features: {},
+      });
+
+      expect(result.auth).toEqual({ enabled: false });
+      expect(result.rateLimit).toEqual({
+        enabled: true,
+        clientRequestsPerMinute: 60,
+        clientBurstSize: 10,
+        expensiveOperationsPerMinute: 10,
+      });
+      expect(result.budget).toEqual({ alertThreshold: 0.9 });
+      expect(result.features).toMatchObject({
+        idempotency: true,
+        budgetCaps: true,
+        dryRun: true,
+        runContext: true,
+        safetyGate: false,
+      });
     });
 
     it('should reject invalid log level', () => {
@@ -210,6 +289,93 @@ describe('config', () => {
       };
 
       expect(() => ServerConfigSchema.parse(config)).toThrow();
+    });
+
+    it.each([
+      'localhost',
+      '127.0.0.1',
+      '127.1',
+      '127.000.000.001',
+      '0x7f.0.0.1',
+      '2130706433',
+      '127.255.255.254',
+      '::1',
+      '0:0:0:0:0:0:0:1',
+    ])('should allow unauthenticated loopback host %s', (host) => {
+      expect(() =>
+        ServerConfigSchema.parse({
+          host,
+          storage: { type: 'local', config: { basePath: './artifacts' } },
+        }),
+      ).not.toThrow();
+    });
+
+    it('should require authentication for every non-loopback host', () => {
+      for (const host of ['0.0.0.0', '::', '0:0:0:0:0:0:0:0', 'example.com', '192.168.1.10']) {
+        expect(() =>
+          ServerConfigSchema.parse({
+            host,
+            storage: { type: 'local', config: { basePath: './artifacts' } },
+          }),
+        ).toThrow(/authentication/);
+      }
+    });
+
+    it.each([
+      '0.0.0.0',
+      '0',
+      '00.0.0.0',
+      '0x0.0.0.0',
+      '0x00000000',
+      '0.0.0',
+      '::',
+      '0:0:0:0:0:0:0:0',
+    ])('should require explicit allowed hosts for authenticated wildcard binding to %s', (host) => {
+      const config = {
+        host,
+        auth: { enabled: true, jwtSecret: 'a'.repeat(32) },
+        storage: { type: 'local', config: { basePath: './artifacts' } },
+      };
+      expect(() => ServerConfigSchema.parse(config)).toThrow(/allowedHosts/);
+      expect(() =>
+        ServerConfigSchema.parse({ ...config, allowedHosts: ['media.example.com:8080'] }),
+      ).not.toThrow();
+    });
+
+    it.each(['', '   '])('should reject an empty direct API key: %j', (key) => {
+      expect(() =>
+        ServerConfigSchema.parse({
+          host: 'example.com',
+          auth: {
+            enabled: true,
+            apiKeys: [{ key, userId: 'user-1', permissions: ['cost:read'] }],
+          },
+          storage: { type: 'local', config: { basePath: './artifacts' } },
+        }),
+      ).toThrow();
+    });
+
+    it('should trim a valid direct API key', () => {
+      const result = ServerConfigSchema.parse({
+        host: 'example.com',
+        auth: {
+          enabled: true,
+          apiKeys: [{ key: ' valid-key ', userId: 'user-1', permissions: ['cost:read'] }],
+        },
+        storage: { type: 'local', config: { basePath: './artifacts' } },
+      });
+
+      expect(result.auth?.apiKeys?.[0]?.key).toBe('valid-key');
+    });
+
+    it('should reject invalid credentials on a non-loopback host', () => {
+      expect(() =>
+        ServerConfigSchema.parse({
+          host: 'example.com',
+          auth: { enabled: true, jwtSecret: 'too-short' },
+          storage: { type: 'local', config: { basePath: './artifacts' } },
+        }),
+      ).toThrow(/32/);
     });
   });
 });

@@ -27,7 +27,7 @@ function matchesFilter(run: PipelineRun, filter?: RunFilter): boolean {
 
 export class InMemoryPipelineStateStore implements PipelineStateStore {
   private runs = new Map<string, PipelineRun>();
-  private locks = new Map<string, Promise<unknown>>();
+  private locks = new Map<string, Promise<void>>();
 
   async create(run: PipelineRun): Promise<void> {
     if (this.runs.has(run.runId)) {
@@ -136,7 +136,7 @@ export class InMemoryPipelineStateStore implements PipelineStateStore {
       try {
         await Promise.race([
           prev,
-          new Promise((resolve) =>
+          new Promise<void>((resolve) =>
             setTimeout(resolve, Math.min(LOCK_POLL_INTERVAL_MS, deadline - Date.now())),
           ),
         ]);
@@ -160,7 +160,10 @@ export class InMemoryPipelineStateStore implements PipelineStateStore {
     this.locks.set(
       runId,
       next
-        .catch(() => {})
+        .then(
+          () => undefined,
+          () => undefined,
+        )
         .finally(() => {
           // Release iff this is still the active holder.
           if (this.locks.get(runId) === undefined) return;

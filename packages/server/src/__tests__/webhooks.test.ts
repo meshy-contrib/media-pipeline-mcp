@@ -1,9 +1,8 @@
-import { createServer, type IncomingMessage, ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createInboundWebhookHandler } from '../webhooks/inbound.js';
+import { createInboundWebhookHandler, type InboundWebhookResponse } from '../webhooks/inbound.js';
 import {
   SubscriptionManager,
   verifyWebhookSignature,
@@ -378,27 +377,22 @@ describe('WebhookDeliveryService', () => {
 
 describe('InboundWebhookHandler', () => {
   function makeReq(body: string, headers?: Record<string, string>): IncomingMessage {
-    const stream = Readable.from([Buffer.from(body, 'utf8')]);
-    const req = stream as unknown as IncomingMessage;
+    const req = Readable.from([Buffer.from(body, 'utf8')]) as IncomingMessage;
     req.headers = headers ?? {};
-    (req as unknown as { url: string }).url = '/webhooks';
+    req.url = '/webhooks';
     return req;
   }
 
-  function makeRes(): { res: ServerResponse; statusCode: number; body: string } {
+  function makeRes() {
     const result = { statusCode: 0, body: '' };
-    const socket = new Socket();
-    // ServerResponse expects an IncomingMessage; in tests we only need a
-    // socket-like to construct it, so cast through unknown.
-    const res = new ServerResponse(socket as unknown as IncomingMessage);
-    res.writeHead = vi.fn(function (this: ServerResponse, code: number, _h?: unknown) {
-      result.statusCode = code;
-      return this;
-    }) as unknown as ServerResponse['writeHead'];
-    res.end = vi.fn(function (this: ServerResponse, data: unknown) {
-      result.body = typeof data === 'string' ? data : JSON.stringify(data);
-      return this;
-    }) as unknown as ServerResponse['end'];
+    const res = {
+      writeHead: vi.fn((statusCode: number, _headers: Record<string, string>) => {
+        result.statusCode = statusCode;
+      }),
+      end: vi.fn((body: string) => {
+        result.body = body;
+      }),
+    } satisfies InboundWebhookResponse;
     return {
       res,
       get statusCode() {
@@ -424,14 +418,30 @@ describe('InboundWebhookHandler', () => {
     const handler = createInboundWebhookHandler({
       findRun: makeFindRun(),
       resumePipelineFn: vi.fn(),
+      allowUnsigned: true,
     });
     const req = makeReq('{}');
     const { res } = makeRes();
-    await handler(req, res as unknown as ServerResponse, ['', '']);
-    const statusCode = (res.writeHead as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const body = (res.end as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    await handler(req, res, ['', '']);
+    const statusCode = res.writeHead.mock.calls[0][0];
+    const body = res.end.mock.calls[0][0];
     expect(statusCode).toBe(400);
     expect(body).toContain('Missing');
+  });
+
+  it('should fail closed by default before lookup or resume when no secret is configured', async () => {
+    const findRun = makeFindRun();
+    const resumePipelineFn = vi.fn();
+    const handler = createInboundWebhookHandler({ findRun, resumePipelineFn });
+    const req = makeReq('{}');
+    const { res } = makeRes();
+
+    await handler(req, res, ['', 'provider', 'run-1']);
+
+    expect(res.writeHead.mock.calls[0][0]).toBe(503);
+    expect(res.end.mock.calls[0][0]).toContain('signature verification is not configured');
+    expect(findRun).not.toHaveBeenCalled();
+    expect(resumePipelineFn).not.toHaveBeenCalled();
   });
 
   it('should return 401 on invalid signature', async () => {
@@ -442,9 +452,9 @@ describe('InboundWebhookHandler', () => {
     });
     const req = makeReq('{}', { 'webhook-signature': 'invalid' });
     const { res } = makeRes();
-    await handler(req, res as unknown as ServerResponse, ['', 'replicate', 'run-1']);
-    const statusCode = (res.writeHead as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const body = (res.end as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    await handler(req, res, ['', 'replicate', 'run-1']);
+    const statusCode = res.writeHead.mock.calls[0][0];
+    const body = res.end.mock.calls[0][0];
     expect(statusCode).toBe(401);
     expect(body).toContain('Invalid signature');
   });
@@ -458,9 +468,9 @@ describe('InboundWebhookHandler', () => {
     });
     const req = makeReq('{}', { 'webhook-signature': expectedSig });
     const { res } = makeRes();
-    await handler(req, res as unknown as ServerResponse, ['', 'replicate', 'run-1']);
-    const statusCode = (res.writeHead as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const body = (res.end as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    await handler(req, res, ['', 'replicate', 'run-1']);
+    const statusCode = res.writeHead.mock.calls[0][0];
+    const body = res.end.mock.calls[0][0];
     expect(statusCode).toBe(200);
     expect(body).toContain('resumed');
   });
@@ -469,12 +479,13 @@ describe('InboundWebhookHandler', () => {
     const handler = createInboundWebhookHandler({
       findRun: makeFindRun(null),
       resumePipelineFn: vi.fn(),
+      allowUnsigned: true,
     });
     const req = makeReq('{}');
     const { res } = makeRes();
-    await handler(req, res as unknown as ServerResponse, ['', 'provider', 'run-99']);
-    const statusCode = (res.writeHead as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const body = (res.end as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    await handler(req, res, ['', 'provider', 'run-99']);
+    const statusCode = res.writeHead.mock.calls[0][0];
+    const body = res.end.mock.calls[0][0];
     expect(statusCode).toBe(404);
     expect(body).toContain('Unknown run');
   });
@@ -483,12 +494,13 @@ describe('InboundWebhookHandler', () => {
     const handler = createInboundWebhookHandler({
       findRun: makeFindRun('completed'),
       resumePipelineFn: vi.fn(),
+      allowUnsigned: true,
     });
     const req = makeReq('{}');
     const { res } = makeRes();
-    await handler(req, res as unknown as ServerResponse, ['', 'provider', 'run-complete']);
-    const statusCode = (res.writeHead as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const body = (res.end as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    await handler(req, res, ['', 'provider', 'run-complete']);
+    const statusCode = res.writeHead.mock.calls[0][0];
+    const body = res.end.mock.calls[0][0];
     expect(statusCode).toBe(410);
     expect(body).toContain('Late webhook');
   });
@@ -497,31 +509,32 @@ describe('InboundWebhookHandler', () => {
     const handler = createInboundWebhookHandler({
       findRun: makeFindRun('running'),
       resumePipelineFn: vi.fn().mockRejectedValue(new Error('Resume failed')),
+      allowUnsigned: true,
     });
     const req = makeReq('{}');
     const { res } = makeRes();
-    await handler(req, res as unknown as ServerResponse, ['', 'provider', 'run-err']);
-    const statusCode = (res.writeHead as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const body = (res.end as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    await handler(req, res, ['', 'provider', 'run-err']);
+    const statusCode = res.writeHead.mock.calls[0][0];
+    const body = res.end.mock.calls[0][0];
     expect(statusCode).toBe(500);
     expect(body).toContain('Resume failed');
   });
 
   it('should handle non-buffer chunk in body parsing', async () => {
-    const stream = Readable.from(['{"hello":"world"}']);
-    const req = stream as unknown as IncomingMessage;
+    const req = Readable.from(['{"hello":"world"}']) as IncomingMessage;
     req.headers = {};
-    (req as unknown as { url: string }).url = '/webhooks';
+    req.url = '/webhooks';
 
     const handler = createInboundWebhookHandler({
       findRun: makeFindRun('running'),
       resumePipelineFn: vi.fn().mockResolvedValue(undefined),
+      allowUnsigned: true,
     });
     const { res } = makeRes();
-    await handler(req, res as unknown as ServerResponse, ['', 'provider', 'run-nonbuf']);
-    const statusCode = (res.writeHead as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    await handler(req, res, ['', 'provider', 'run-nonbuf']);
+    const statusCode = res.writeHead.mock.calls[0][0];
     expect(statusCode).toBe(200);
-    expect((res.end as ReturnType<typeof vi.fn>).mock.calls[0][0]).toContain('resumed');
+    expect(res.end.mock.calls[0][0]).toContain('resumed');
   });
 });
 

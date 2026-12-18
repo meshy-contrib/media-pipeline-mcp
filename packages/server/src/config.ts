@@ -1,3 +1,4 @@
+import { isIPv4, isIPv6 } from 'node:net';
 import type { CostLedger, PipelineEvent } from '@reaatech/media-pipeline-mcp-core';
 import type { ProvenanceConfig } from '@reaatech/media-pipeline-mcp-provenance';
 import type { StorageConfig } from '@reaatech/media-pipeline-mcp-storage';
@@ -122,7 +123,7 @@ const AuthConfigSchema = z
     apiKeys: z
       .array(
         z.object({
-          key: z.string(),
+          key: z.string().trim().min(1),
           userId: z.string(),
           permissions: z.array(z.string()),
         }),
@@ -137,40 +138,102 @@ const AuthConfigSchema = z
     { message: 'When auth is enabled, either jwtSecret (min 32 chars) or apiKeys is required' },
   );
 
-export const ServerConfigSchema = z.object({
-  port: z.number().default(8080),
-  host: z.string().default('0.0.0.0'),
-  logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
-  storage: StorageConfigSchema,
-  providers: z
-    .array(
-      z.object({
-        name: z.string(),
-        operations: z.array(z.string()),
-        config: z.record(z.unknown()).optional(),
-      }),
-    )
-    .default([]),
-  auth: AuthConfigSchema.optional(),
-  rateLimit: z
-    .object({
-      enabled: z.boolean().default(true),
-      clientRequestsPerMinute: z.number().default(60),
-      clientBurstSize: z.number().default(10),
-      expensiveOperationsPerMinute: z.number().default(10),
-    })
-    .optional(),
-  budget: z
-    .object({
-      dailyLimit: z.number().optional(),
-      monthlyLimit: z.number().optional(),
-      perPipelineLimit: z.number().optional(),
-      alertThreshold: z.number().min(0).max(1).default(0.9),
-    })
-    .optional(),
-  features: FeaturesConfigSchema.optional(),
-  webhookBaseUrl: z.string().url().optional(),
-});
+function normalizeBindingHost(host: string): string {
+  const normalized = host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
+  if (isIPv6(normalized)) {
+    return new URL(`http://[${normalized}]`).hostname.slice(1, -1);
+  }
+
+  try {
+    const canonical = new URL(`http://${normalized}`).hostname;
+    return isIPv4(canonical) ? canonical : normalized;
+  } catch {
+    return normalized;
+  }
+}
+
+export function isLoopbackHost(host: string): boolean {
+  const normalized = normalizeBindingHost(host);
+  if (normalized === 'localhost') return true;
+  if (isIPv4(normalized)) return normalized.split('.')[0] === '127';
+  return normalized === '::1';
+}
+
+export function isWildcardHost(host: string): boolean {
+  const normalized = normalizeBindingHost(host);
+  return normalized === '0.0.0.0' || normalized === '::' || normalized === '*';
+}
+
+interface ServerSecurityConfig {
+  host?: string;
+  auth?: z.infer<typeof AuthConfigSchema>;
+  allowedHosts?: string[];
+}
+
+export function assertSecureServerConfig(config: ServerSecurityConfig): void {
+  const host = config.host ?? '127.0.0.1';
+  const auth = AuthConfigSchema.optional().parse(config.auth);
+
+  if (isLoopbackHost(host)) return;
+  if (!auth?.enabled) {
+    throw new Error('Non-loopback hosts require authentication to be enabled');
+  }
+  if (isWildcardHost(host) && (!config.allowedHosts || config.allowedHosts.length === 0)) {
+    throw new Error('Wildcard hosts require an explicit non-empty allowedHosts list');
+  }
+}
+
+export const ServerConfigSchema = z
+  .object({
+    port: z.number().int().min(0).max(65535).default(8080),
+    host: z.string().min(1).default('127.0.0.1'),
+    allowedHosts: z.array(z.string().min(1)).optional(),
+    allowedOrigins: z.array(z.string().min(1)).optional(),
+    logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
+    storage: StorageConfigSchema,
+    providers: z
+      .array(
+        z.object({
+          name: z.string(),
+          operations: z.array(z.string()),
+          config: z.record(z.string(), z.unknown()).optional(),
+        }),
+      )
+      .default([]),
+    auth: AuthConfigSchema.optional(),
+    rateLimit: z
+      .object({
+        enabled: z.boolean().default(true),
+        clientRequestsPerMinute: z.number().default(60),
+        clientBurstSize: z.number().default(10),
+        expensiveOperationsPerMinute: z.number().default(10),
+      })
+      .optional(),
+    budget: z
+      .object({
+        dailyLimit: z.number().optional(),
+        monthlyLimit: z.number().optional(),
+        perPipelineLimit: z.number().optional(),
+        alertThreshold: z.number().min(0).max(1).default(0.9),
+      })
+      .optional(),
+    features: FeaturesConfigSchema.optional(),
+    webhookBaseUrl: z.url().optional(),
+  })
+  .superRefine((config, context) => {
+    try {
+      assertSecureServerConfig(config);
+    } catch (error) {
+      context.addIssue({
+        code: 'custom',
+        path: ['host'],
+        message: (error as Error).message,
+      });
+    }
+  });
 
 export type ServerConfig = z.infer<typeof ServerConfigSchema> & {
   pipelineStateStore?: PipelineStateStore;
@@ -246,9 +309,19 @@ export function loadConfig(env?: NodeJS.ProcessEnv): ServerConfig {
     sttStream: environment.FEATURE_STT_STREAM === 'true',
   };
 
+  const parseList = (value: string | undefined): string[] | undefined =>
+    value === undefined
+      ? undefined
+      : value
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean);
+
   const config: ServerConfig = {
     port: Number.parseInt(environment.PORT || '8080', 10),
-    host: environment.HOST || '0.0.0.0',
+    host: environment.HOST || '127.0.0.1',
+    allowedHosts: parseList(environment.MCP_ALLOWED_HOSTS),
+    allowedOrigins: parseList(environment.MCP_ALLOWED_ORIGINS),
     logLevel: (environment.LOG_LEVEL as 'error' | 'warn' | 'info' | 'debug') || 'info',
     storage: storageConfig,
     features: Object.values(features).some(Boolean) ? features : undefined,
@@ -332,11 +405,14 @@ export function loadConfig(env?: NodeJS.ProcessEnv): ServerConfig {
         ? {
             enabled: true,
             jwtSecret: environment.JWT_SECRET,
-            apiKeys: environment.API_KEYS?.split(',').map((key) => ({
-              key,
-              userId: `user-${key.substring(0, 8)}`,
-              permissions: ['pipeline:run', 'artifact:read', 'artifact:write', 'cost:read'],
-            })),
+            apiKeys: environment.API_KEYS?.split(',')
+              .map((key) => key.trim())
+              .filter(Boolean)
+              .map((key) => ({
+                key,
+                userId: `user-${key.substring(0, 8)}`,
+                permissions: ['pipeline:run', 'artifact:read', 'artifact:write', 'cost:read'],
+              })),
           }
         : undefined,
     rateLimit:

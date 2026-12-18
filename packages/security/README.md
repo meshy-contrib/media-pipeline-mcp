@@ -36,35 +36,36 @@ import {
   createRBACMiddleware,
   createRateLimiter,
   createAuditLogger,
-} from "@reaatech/media-pipeline-mcp-security";
+} from '@reaatech/media-pipeline-mcp-security';
 
 // API key authentication
 const auth = createRBACMiddleware({
   apiKeys: new Map([
-    ["sk-abc123", { userId: "service-1", permissions: ["pipeline:run", "artifact:read"], tenantId: "tenant-a" }],
+    [
+      'sk-abc123',
+      { userId: 'service-1', permissions: ['pipeline:run', 'artifact:read'], tenantId: 'tenant-a' },
+    ],
   ]),
   requireAuth: true,
 });
 
-const ctx = await auth.authenticate({ "x-api-key": "sk-abc123" });
-console.log(ctx.authenticated);  // true
-console.log(ctx.tenantId);       // "tenant-a"
+const ctx = await auth.authenticate({ 'x-api-key': 'sk-abc123' });
+console.log(ctx.authenticated); // true
+console.log(ctx.tenantId); // "tenant-a"
 
 // Check permission for an operation
-const allowed = auth.canPerformOperation(ctx, "image.generate");
+const allowed = auth.canPerformOperation(ctx, 'image.generate');
 console.log(allowed); // true
 
 // Rate limiting
 const limiter = createRateLimiter({
   clientRequestsPerMinute: 60,
   clientBurstSize: 10,
-  operationLimits: new Map([
-    ["image.generate", { requestsPerMinute: 5, burstSize: 2 }],
-  ]),
+  operationLimits: new Map([['image.generate', { requestsPerMinute: 5, burstSize: 2 }]]),
 });
 
-const result = limiter.checkLimit("client-123", "image.generate");
-console.log(result.allowed, result.remaining);  // true, 4
+const result = limiter.checkLimit('client-123', 'image.generate');
+console.log(result.allowed, result.remaining); // true, 4
 
 // Audit logging
 const logger = createAuditLogger({
@@ -73,7 +74,7 @@ const logger = createAuditLogger({
   retentionDays: 30,
 });
 
-logger.logAuthentication("user-1", "user@example.com", true, "192.168.1.1");
+logger.logAuthentication('user-1', 'user@example.com', true, '192.168.1.1');
 ```
 
 ## API Reference
@@ -89,18 +90,21 @@ class AuthMiddleware {
   authenticate(headers: Record<string, string | undefined>): Promise<AuthContext>;
   hasPermission(context: AuthContext, permission: string): boolean;
   canPerformOperation(context: AuthContext, operation: string): boolean;
-  generateToken(user: { id: string; email: string; role: Role; permissions: string[]; tenantId?: string }, expiresIn?: string): string;
+  generateToken(
+    user: { id: string; email: string; role: Role; permissions: string[]; tenantId?: string },
+    expiresIn?: string,
+  ): string;
 }
 ```
 
 #### `AuthConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `jwtSecret` | `string` | — | HS256 signing secret (min 32 chars) |
-| `apiKeyHeader` | `string` | `"X-API-Key"` | Header name for API key |
-| `apiKeys` | `Map<string, { userId: string; permissions: string[]; tenantId?: string }>` | — | Valid API keys with metadata |
-| `requireAuth` | `boolean` | `false` | Reject unauthenticated requests when true |
+| Property       | Type                                                                        | Default       | Description                               |
+| -------------- | --------------------------------------------------------------------------- | ------------- | ----------------------------------------- |
+| `jwtSecret`    | `string`                                                                    | —             | HS256 signing secret (min 32 chars)       |
+| `apiKeyHeader` | `string`                                                                    | `"X-API-Key"` | Header name for API key                   |
+| `apiKeys`      | `Map<string, { userId: string; permissions: string[]; tenantId?: string }>` | —             | Valid API keys with metadata              |
+| `requireAuth`  | `boolean`                                                                   | `false`       | Reject unauthenticated requests when true |
 
 #### `AuthContext`
 
@@ -123,43 +127,43 @@ interface User {
 
 #### Roles and Permissions
 
-| Role | Permissions |
-|------|-------------|
-| `admin` | All permissions |
+| Role       | Permissions                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| `admin`    | All permissions                                                                                      |
 | `operator` | `pipeline:run`, `pipeline:define`, `pipeline:resume`, `artifact:read`, `artifact:write`, `cost:read` |
-| `viewer` | `pipeline:run`, `artifact:read`, `cost:read` |
+| `viewer`   | `pipeline:run`, `artifact:read`, `cost:read`                                                         |
 
 #### Permission Constants
 
 ```typescript
-import { Permissions } from "@reaatech/media-pipeline-mcp-security";
+import { Permissions } from '@reaatech/media-pipeline-mcp-security';
 
-Permissions.PIPELINE_RUN;       // "pipeline:run"
-Permissions.PIPELINE_DEFINE;    // "pipeline:define"
-Permissions.PIPELINE_RESUME;    // "pipeline:resume"
-Permissions.ARTIFACT_READ;      // "artifact:read"
-Permissions.ARTIFACT_WRITE;     // "artifact:write"
-Permissions.ARTIFACT_DELETE;    // "artifact:delete"
-Permissions.PROVIDER_MANAGE;    // "provider:manage"
-Permissions.COST_READ;          // "cost:read"
-Permissions.ADMIN_USERS;        // "admin:users"
-Permissions.ADMIN_CONFIG;       // "admin:config"
+Permissions.PIPELINE_RUN; // "pipeline:run"
+Permissions.PIPELINE_DEFINE; // "pipeline:define"
+Permissions.PIPELINE_RESUME; // "pipeline:resume"
+Permissions.ARTIFACT_READ; // "artifact:read"
+Permissions.ARTIFACT_WRITE; // "artifact:write"
+Permissions.ARTIFACT_DELETE; // "artifact:delete"
+Permissions.PROVIDER_MANAGE; // "provider:manage"
+Permissions.COST_READ; // "cost:read"
+Permissions.ADMIN_USERS; // "admin:users"
+Permissions.ADMIN_CONFIG; // "admin:config"
 ```
 
 #### Operation-to-Permission Mapping
 
 `canPerformOperation` maps 30+ media operations to required permissions:
 
-| Operation | Required Permission |
-|-----------|--------------------|
-| `image.generate`, `image.upscale`, `audio.tts`, `video.generate`, `document.ocr`, ... | `pipeline:run` |
-| `media.pipeline.run` | `pipeline:run` |
-| `media.pipeline.define` | `pipeline:define` |
-| `media.pipeline.resume` | `pipeline:resume` |
-| `media.artifact.get`, `media.artifact.list` | `artifact:read` |
-| `media.artifact.delete` | `artifact:delete` |
-| `media.providers.list` | `provider:manage` |
-| `media.costs.summary` | `cost:read` |
+| Operation                                                                             | Required Permission |
+| ------------------------------------------------------------------------------------- | ------------------- |
+| `image.generate`, `image.upscale`, `audio.tts`, `video.generate`, `document.ocr`, ... | `pipeline:run`      |
+| `media.pipeline.run`                                                                  | `pipeline:run`      |
+| `media.pipeline.define`                                                               | `pipeline:define`   |
+| `media.pipeline.resume`                                                               | `pipeline:resume`   |
+| `media.artifact.get`, `media.artifact.list`                                           | `artifact:read`     |
+| `media.artifact.delete`                                                               | `artifact:delete`   |
+| `media.providers.list`                                                                | `provider:manage`   |
+| `media.costs.summary`                                                                 | `cost:read`         |
 
 ### `RateLimiter`
 
@@ -177,12 +181,12 @@ class RateLimiter {
 
 #### `RateLimitConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `clientRequestsPerMinute` | `number` | **required** | RPM per client |
-| `clientBurstSize` | `number` | **required** | Burst capacity per client |
-| `operationLimits` | `Map<string, { requestsPerMinute: number; burstSize: number }>` | — | Per-operation RPM/burst overrides |
-| `globalRequestsPerSecond` | `number` | — | Global rate cap across all clients |
+| Property                  | Type                                                            | Default      | Description                        |
+| ------------------------- | --------------------------------------------------------------- | ------------ | ---------------------------------- |
+| `clientRequestsPerMinute` | `number`                                                        | **required** | RPM per client                     |
+| `clientBurstSize`         | `number`                                                        | **required** | Burst capacity per client          |
+| `operationLimits`         | `Map<string, { requestsPerMinute: number; burstSize: number }>` | —            | Per-operation RPM/burst overrides  |
+| `globalRequestsPerSecond` | `number`                                                        | —            | Global rate cap across all clients |
 
 #### `RateLimitResult`
 
@@ -190,8 +194,8 @@ class RateLimiter {
 interface RateLimitResult {
   allowed: boolean;
   remaining: number;
-  resetAt: number;       // Unix ms
-  retryAfter?: number;   // Ms to wait before retry
+  resetAt: number; // Unix ms
+  retryAfter?: number; // Ms to wait before retry
 }
 ```
 
@@ -212,13 +216,25 @@ Immutable audit trail with SIEM export and local backup.
 class AuditLogger {
   constructor(config: AuditExportConfig);
 
-  log(event: Omit<AuditEvent, "id" | "timestamp">): void;
+  log(event: Omit<AuditEvent, 'id' | 'timestamp'>): void;
 
   // Convenience methods
   logAuthentication(userId: string, email: string, success: boolean, ipAddress?: string): void;
   logAuthorizationFailure(userId: string, operation: string, permission: string): void;
-  logPipelineExecution(userId: string, pipelineId: string, success: boolean, duration_ms: number, cost_usd: number, tenantId?: string): void;
-  logArtifactAccess(userId: string, artifactId: string, action: "read" | "create" | "delete", success: boolean): void;
+  logPipelineExecution(
+    userId: string,
+    pipelineId: string,
+    success: boolean,
+    duration_ms: number,
+    cost_usd: number,
+    tenantId?: string,
+  ): void;
+  logArtifactAccess(
+    userId: string,
+    artifactId: string,
+    action: 'read' | 'create' | 'delete',
+    success: boolean,
+  ): void;
   logRateLimitExceeded(clientId: string, operation?: string): void;
 
   destroy(): void;
@@ -227,42 +243,42 @@ class AuditLogger {
 
 #### `AuditExportConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `bufferSize` | `number` | **required** | Events buffered before flush |
-| `flushInterval` | `number` | **required** | Max ms between flushes |
-| `retentionDays` | `number` | **required** | Config retention (used by cleanup) |
-| `splunkEndpoint` | `string` | — | Splunk HEC collector URL |
-| `splunkToken` | `string` | — | Splunk HEC token |
-| `datadogEndpoint` | `string` | — | Datadog Logs API endpoint |
-| `datadogApiKey` | `string` | — | Datadog API key |
-| `sumoLogicEndpoint` | `string` | — | Sumo Logic HTTP collector URL |
-| `sumoLogicSourceName` | `string` | — | Sumo Logic source name |
+| Property              | Type     | Default      | Description                        |
+| --------------------- | -------- | ------------ | ---------------------------------- |
+| `bufferSize`          | `number` | **required** | Events buffered before flush       |
+| `flushInterval`       | `number` | **required** | Max ms between flushes             |
+| `retentionDays`       | `number` | **required** | Config retention (used by cleanup) |
+| `splunkEndpoint`      | `string` | —            | Splunk HEC collector URL           |
+| `splunkToken`         | `string` | —            | Splunk HEC token                   |
+| `datadogEndpoint`     | `string` | —            | Datadog Logs API endpoint          |
+| `datadogApiKey`       | `string` | —            | Datadog API key                    |
+| `sumoLogicEndpoint`   | `string` | —            | Sumo Logic HTTP collector URL      |
+| `sumoLogicSourceName` | `string` | —            | Sumo Logic source name             |
 
 #### Audit Event Types
 
-| Event Type | Description |
-|------------|-------------|
-| `authentication` | User login attempt (success or failure) |
-| `authorization` | Permission check failure |
-| `pipeline.execute` | Pipeline execution |
-| `pipeline.define` | Pipeline definition creation |
-| `pipeline.resume` | Pipeline resume operation |
-| `artifact.create` | Artifact stored |
-| `artifact.read` | Artifact retrieved |
-| `artifact.delete` | Artifact removed |
-| `provider.health` | Provider health check result |
-| `config.change` | Configuration modification |
-| `user.create` | User account created |
-| `user.delete` | User account deleted |
-| `rate_limit.exceeded` | Rate limit hit |
+| Event Type            | Description                             |
+| --------------------- | --------------------------------------- |
+| `authentication`      | User login attempt (success or failure) |
+| `authorization`       | Permission check failure                |
+| `pipeline.execute`    | Pipeline execution                      |
+| `pipeline.define`     | Pipeline definition creation            |
+| `pipeline.resume`     | Pipeline resume operation               |
+| `artifact.create`     | Artifact stored                         |
+| `artifact.read`       | Artifact retrieved                      |
+| `artifact.delete`     | Artifact removed                        |
+| `provider.health`     | Provider health check result            |
+| `config.change`       | Configuration modification              |
+| `user.create`         | User account created                    |
+| `user.delete`         | User account deleted                    |
+| `rate_limit.exceeded` | Rate limit hit                          |
 
 #### `AuditEvent` Structure
 
 ```typescript
 interface AuditEvent {
   id: string;
-  timestamp: string;          // ISO 8601
+  timestamp: string; // ISO 8601
   eventType: AuditEventType;
   actor: {
     userId: string;
@@ -337,15 +353,18 @@ if (!auth.canPerformOperation(ctx, "media.pipeline.run")) {
 ```typescript
 const auth = createRBACMiddleware({
   apiKeys: new Map([
-    ["sk-prod-abc", { userId: "production-worker", permissions: Object.values(Permissions) }],
-    ["sk-staging-xyz", { userId: "staging-worker", permissions: ["pipeline:run", "artifact:read"] }],
+    ['sk-prod-abc', { userId: 'production-worker', permissions: Object.values(Permissions) }],
+    [
+      'sk-staging-xyz',
+      { userId: 'staging-worker', permissions: ['pipeline:run', 'artifact:read'] },
+    ],
   ]),
-  apiKeyHeader: "x-api-key",
+  apiKeyHeader: 'x-api-key',
   requireAuth: true,
 });
 
 // Constant-time comparison prevents timing attacks
-const ctx = await auth.authenticate({ "x-api-key": "sk-prod-abc" });
+const ctx = await auth.authenticate({ 'x-api-key': 'sk-prod-abc' });
 ```
 
 ### Per-Operation Rate Limiting
@@ -379,24 +398,24 @@ const logger = createAuditLogger({
   bufferSize: 50,
   flushInterval: 10000,
   retentionDays: 90,
-  splunkEndpoint: "https://splunk.example.com:8088",
+  splunkEndpoint: 'https://splunk.example.com:8088',
   splunkToken: process.env.SPLUNK_HEC_TOKEN!,
-  datadogEndpoint: "https://http-intake.logs.datadoghq.com",
+  datadogEndpoint: 'https://http-intake.logs.datadoghq.com',
   datadogApiKey: process.env.DD_API_KEY!,
 });
 
 // Log pipeline execution
-logger.logPipelineExecution("user-1", "pipeline-abc", true, 4500, 0.035, "tenant-a");
+logger.logPipelineExecution('user-1', 'pipeline-abc', true, 4500, 0.035, 'tenant-a');
 
 // Log artifact access
-logger.logArtifactAccess("user-1", "artifact-456", "read", true);
+logger.logArtifactAccess('user-1', 'artifact-456', 'read', true);
 
 // Log rate limit hit
-logger.logRateLimitExceeded("client-789", "image.generate");
+logger.logRateLimitExceeded('client-789', 'image.generate');
 
 // On shutdown: flush and clean up
-process.on("SIGTERM", () => {
-  logger.destroy();  // Flush remaining events, clear timers
+process.on('SIGTERM', () => {
+  logger.destroy(); // Flush remaining events, clear timers
 });
 ```
 
@@ -404,12 +423,12 @@ process.on("SIGTERM", () => {
 
 ```typescript
 // Combine all three for a complete request pipeline
-const auth = createRBACMiddleware({ jwtSecret: "...", requireAuth: true });
+const auth = createRBACMiddleware({ jwtSecret: '...', requireAuth: true });
 const limiter = createRateLimiter({ clientRequestsPerMinute: 60, clientBurstSize: 10 });
 const audit = createAuditLogger({ bufferSize: 100, flushInterval: 5000, retentionDays: 30 });
 
 async function handleRequest(req: Request, operation: string) {
-  const clientId = req.headers["x-client-id"] ?? "anonymous";
+  const clientId = req.headers['x-client-id'] ?? 'anonymous';
 
   // 1. Rate limit check
   const limitResult = limiter.checkLimit(clientId, operation);
@@ -421,13 +440,13 @@ async function handleRequest(req: Request, operation: string) {
   // 2. Authenticate
   const ctx = await auth.authenticate(req.headers);
   if (!ctx.authenticated) {
-    audit.logAuthentication(clientId, "unknown", false);
+    audit.logAuthentication(clientId, 'unknown', false);
     return { status: 401 };
   }
 
   // 3. Authorize
   if (!auth.canPerformOperation(ctx, operation)) {
-    audit.logAuthorizationFailure(ctx.user!.id, operation, "pipeline:run");
+    audit.logAuthorizationFailure(ctx.user!.id, operation, 'pipeline:run');
     return { status: 403 };
   }
 
@@ -435,10 +454,10 @@ async function handleRequest(req: Request, operation: string) {
   const start = Date.now();
   try {
     const result = await executeOperation(operation);
-    audit.logPipelineExecution(ctx.user!.id, "run-123", true, Date.now() - start, 0.007);
+    audit.logPipelineExecution(ctx.user!.id, 'run-123', true, Date.now() - start, 0.007);
     return { status: 200, body: result };
   } catch (err) {
-    audit.logPipelineExecution(ctx.user!.id, "run-123", false, Date.now() - start, 0);
+    audit.logPipelineExecution(ctx.user!.id, 'run-123', false, Date.now() - start, 0);
     return { status: 500 };
   }
 }

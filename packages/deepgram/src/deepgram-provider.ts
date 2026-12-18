@@ -242,7 +242,7 @@ export class DeepgramProvider extends MediaProvider {
     };
   }
 
-  private extractSegments(
+  protected extractSegments(
     result: ListenV1Response,
   ): Array<{ text: string; start: number; end: number; confidence: number }> {
     const words = result.results?.channels?.[0]?.alternatives?.[0]?.words || [];
@@ -254,7 +254,7 @@ export class DeepgramProvider extends MediaProvider {
     }));
   }
 
-  private countUniqueSpeakers(utterances: Array<{ speaker?: string | number }>): number {
+  protected countUniqueSpeakers(utterances: Array<{ speaker?: string | number }>): number {
     const speakers = new Set(utterances.map((u) => u.speaker || 'Unknown'));
     return speakers.size;
   }

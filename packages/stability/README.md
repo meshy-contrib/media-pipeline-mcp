@@ -29,15 +29,15 @@ pnpm add @reaatech/media-pipeline-mcp-stability
 ## Quick Start
 
 ```typescript
-import { StabilityProvider } from "@reaatech/media-pipeline-mcp-stability";
+import { StabilityProvider } from '@reaatech/media-pipeline-mcp-stability';
 
 const provider = new StabilityProvider({ apiKey: process.env.STABILITY_API_KEY! });
 
 const result = await provider.execute({
-  operation: "image.generate",
+  operation: 'image.generate',
   params: {
-    prompt: "A serene mountain lake at dawn, professional photography",
-    negative_prompt: "blurry, low quality, distorted",
+    prompt: 'A serene mountain lake at dawn, professional photography',
+    negative_prompt: 'blurry, low quality, distorted',
     width: 1024,
     height: 1024,
     seed: 42,
@@ -48,40 +48,40 @@ const result = await provider.execute({
 });
 
 console.log(result.metadata.model); // "sd3"
-console.log(result.metadata.seed);  // 42
-console.log(result.costUsd);        // 0.007
+console.log(result.metadata.seed); // 42
+console.log(result.costUsd); // 0.007
 ```
 
 ## Supported Operations
 
-| Operation | Supported Models | Description | Output Format |
-|-----------|-----------------|-------------|---------------|
+| Operation        | Supported Models                       | Description                                          | Output Format    |
+| ---------------- | -------------------------------------- | ---------------------------------------------------- | ---------------- |
 | `image.generate` | `sd3`, `sdxl`, `stable-diffusion-v1-5` | Text-to-image generation with full parameter control | PNG image buffer |
 
 ## Configuration Parameters
 
 ### `image.generate`
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `prompt` | `string` | *required* | Text description of the desired image |
-| `negative_prompt` | `string` | — | Text describing what to avoid in the output |
-| `width` | `number` | — | Image width in pixels (model-dependent constraints) |
-| `height` | `number` | — | Image height in pixels (model-dependent constraints) |
-| `seed` | `number` | — | Random seed for reproducible generation (omit for random) |
-| `steps` | `number` | — | Number of diffusion inference steps |
-| `cfg_scale` | `number` | — | Classifier-free guidance scale (higher = more prompt adherence) |
-| `model` | `string` | `"sd3"` | Model identifier: `sd3`, `sdxl`, `stable-diffusion-v1-5` |
+| Parameter         | Type     | Default    | Description                                                     |
+| ----------------- | -------- | ---------- | --------------------------------------------------------------- |
+| `prompt`          | `string` | _required_ | Text description of the desired image                           |
+| `negative_prompt` | `string` | —          | Text describing what to avoid in the output                     |
+| `width`           | `number` | —          | Image width in pixels (model-dependent constraints)             |
+| `height`          | `number` | —          | Image height in pixels (model-dependent constraints)            |
+| `seed`            | `number` | —          | Random seed for reproducible generation (omit for random)       |
+| `steps`           | `number` | —          | Number of diffusion inference steps                             |
+| `cfg_scale`       | `number` | —          | Classifier-free guidance scale (higher = more prompt adherence) |
+| `model`           | `string` | `"sd3"`    | Model identifier: `sd3`, `sdxl`, `stable-diffusion-v1-5`        |
 
 ### Model Constraints
 
 Different Stability AI models have different dimension requirements. Refer to the [Stability AI documentation](https://platform.stability.ai/docs/api-reference) for each model's supported resolutions. Common defaults:
 
-| Model | Default Dimensions | Notes |
-|-------|-------------------|-------|
-| `sd3` | 1024 × 1024 | Supports various aspect ratios |
-| `sdxl` | 1024 × 1024 | Optimized for 1024px |
-| `stable-diffusion-v1-5` | 512 × 512 | Legacy resolution |
+| Model                   | Default Dimensions | Notes                          |
+| ----------------------- | ------------------ | ------------------------------ |
+| `sd3`                   | 1024 × 1024        | Supports various aspect ratios |
+| `sdxl`                  | 1024 × 1024        | Optimized for 1024px           |
+| `stable-diffusion-v1-5` | 512 × 512          | Legacy resolution              |
 
 ## API Reference
 
@@ -89,11 +89,11 @@ Different Stability AI models have different dimension requirements. Refer to th
 
 ```typescript
 class StabilityProvider extends MediaProvider {
-  constructor(config: StabilityConfig)
+  constructor(config: StabilityConfig);
 
-  healthCheck(): Promise<ProviderHealth>
-  estimateCost(input: ProviderInput): Promise<CostEstimate>
-  execute(input: ProviderInput): Promise<ProviderOutput>
+  healthCheck(): Promise<ProviderHealth>;
+  estimateCost(input: ProviderInput): Promise<CostEstimate>;
+  execute(input: ProviderInput): Promise<ProviderOutput>;
 }
 ```
 
@@ -101,27 +101,27 @@ class StabilityProvider extends MediaProvider {
 
 ```typescript
 interface StabilityConfig {
-  apiKey: string;                                               // Stability AI API key (required)
-  model?: "sd3" | "sdxl" | "stable-diffusion-v1-5";           // Default: "sd3"
-  baseUrl?: string;                                             // Default: "https://api.stability.ai/v2beta"
+  apiKey: string; // Stability AI API key (required)
+  model?: 'sd3' | 'sdxl' | 'stable-diffusion-v1-5'; // Default: "sd3"
+  baseUrl?: string; // Default: "https://api.stability.ai/v2beta"
 }
 ```
 
 ### Factory Function
 
 ```typescript
-import { createStabilityProvider } from "@reaatech/media-pipeline-mcp-stability";
+import { createStabilityProvider } from '@reaatech/media-pipeline-mcp-stability';
 
-const provider = createStabilityProvider({ apiKey: process.env.STABILITY_API_KEY!, model: "sd3" });
+const provider = createStabilityProvider({ apiKey: process.env.STABILITY_API_KEY!, model: 'sd3' });
 ```
 
 ### Key Methods
 
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `healthCheck()` | `ProviderHealth` | Validates API key by querying the balance endpoint |
-| `estimateCost(input)` | `CostEstimate` | Estimates cost based on model base rate + per-step multiplier |
-| `execute(input)` | `ProviderOutput` | Generates image via multipart form POST and returns the PNG buffer |
+| Method                | Returns          | Description                                                        |
+| --------------------- | ---------------- | ------------------------------------------------------------------ |
+| `healthCheck()`       | `ProviderHealth` | Validates API key by querying the balance endpoint                 |
+| `estimateCost(input)` | `CostEstimate`   | Estimates cost based on model base rate + per-step multiplier      |
+| `execute(input)`      | `ProviderOutput` | Generates image via multipart form POST and returns the PNG buffer |
 
 ### Non-Retryable Errors
 
@@ -131,11 +131,11 @@ Non-retryable errors are determined by Stability AI HTTP status codes. The provi
 
 ### Per-Image Pricing
 
-| Model | Base Cost | Per Step | Est. Cost (30 steps) |
-|-------|-----------|----------|---------------------|
-| `sd3` | $0.007 | $0.00 | $0.007 |
-| `sdxl` | $0.009 | $0.00 | $0.009 |
-| `stable-diffusion-v1-5` | $0.004 | $0.00 | $0.004 |
+| Model                   | Base Cost | Per Step | Est. Cost (30 steps) |
+| ----------------------- | --------- | -------- | -------------------- |
+| `sd3`                   | $0.007    | $0.00    | $0.007               |
+| `sdxl`                  | $0.009    | $0.00    | $0.009               |
+| `stable-diffusion-v1-5` | $0.004    | $0.00    | $0.004               |
 
 Cost is computed as `baseCost + (perStep × steps)`. Both values are sourced from `pricing.json` per model. The `perStep` field defaults to 0 for current models, meaning cost is fixed per generation regardless of step count.
 

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./config.js', () => ({
   loadConfig: vi.fn(() => ({
     port: 8080,
-    host: '0.0.0.0',
+    host: '127.0.0.1',
     logLevel: 'info',
     storage: { type: 'local', config: { basePath: './artifacts' } },
     providers: [],
@@ -15,10 +15,10 @@ const mockStart = vi.fn();
 const mockStop = vi.fn();
 
 vi.mock('./mcp-server.js', () => ({
-  // biome-ignore lint/complexity/useArrowFunction: must use function expression for `new` constructor mock
-  MCPServer: vi.fn(function () {
-    return { start: mockStart, stop: mockStop };
-  }),
+  MCPServer: class MockMCPServer {
+    start = mockStart;
+    stop = mockStop;
+  },
 }));
 
 function flushPromises() {
@@ -95,10 +95,7 @@ describe('CLI', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const { loadConfig: mockLoadConfig } = await import('./config.js');
-    // The vi.mock factory wraps loadConfig in a Mock; cast to access mock methods.
-    (
-      mockLoadConfig as unknown as { mockImplementationOnce: (fn: () => never) => void }
-    ).mockImplementationOnce(() => {
+    vi.mocked(mockLoadConfig).mockImplementationOnce(() => {
       throw new Error('config load failed');
     });
 

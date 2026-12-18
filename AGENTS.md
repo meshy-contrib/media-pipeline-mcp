@@ -1,7 +1,8 @@
 ---
+
 agent_id: "media-pipeline-mcp"
 display_name: "Media Pipeline MCP"
-version: "0.1.0"
+version: "0.4.0"
 description: "MCP server for media processing pipeline orchestration"
 type: "mcp"
 confidence_threshold: 0.9
@@ -42,14 +43,14 @@ This document defines how to build, configure, and deploy AI agents that use the
 
 ### Key Components
 
-| Component | Location | Purpose |
-|-----------|----------|---------|
-| **Pipeline Engine** | `packages/core/` | Sequential step execution with artifact passing |
-| **Provider Framework** | `packages/providers/` | Unified interface for all media providers |
-| **Storage Layer** | `packages/storage/` | Artifact persistence (local, S3, GCS) |
-| **Quality Gates** | `packages/core/quality-gates/` | Output validation between steps |
-| **MCP Server** | `packages/server/` | Tool registration and HTTP transport |
-| **Cost Tracker** | `packages/core/cost-tracker/` | Per-call cost recording and aggregation |
+| Component              | Location                       | Purpose                                         |
+| ---------------------- | ------------------------------ | ----------------------------------------------- |
+| **Pipeline Engine**    | `packages/core/`               | Sequential step execution with artifact passing |
+| **Provider Framework** | `packages/providers/`          | Unified interface for all media providers       |
+| **Storage Layer**      | `packages/storage/`            | Artifact persistence (local, S3, GCS)           |
+| **Quality Gates**      | `packages/core/quality-gates/` | Output validation between steps                 |
+| **MCP Server**         | `packages/server/`             | Tool registration and HTTP transport            |
+| **Cost Tracker**       | `packages/core/cost-tracker/`  | Per-call cost recording and aggregation         |
 
 ---
 
@@ -59,113 +60,114 @@ Skills represent the atomic capabilities of media-pipeline-mcp. Each skill corre
 
 ### Available Skills
 
-| Skill ID | File | Description |
-|----------|------|-------------|
-| `pipeline-execution` | `skills/pipeline-execution/skill.md` | Execute pipeline definitions with artifact passing |
-| `quality-gates` | `skills/quality-gates/skill.md` | Quality gate evaluation (LLM-judge, threshold, dimension-check) |
-| `artifact-management` | `skills/artifact-management/skill.md` | Artifact storage, retrieval, and lifecycle |
-| `provider-management` | `skills/provider-management/skill.md` | Provider registration, health checks, routing |
-| `cost-tracking` | `skills/cost-tracking/skill.md` | Per-call cost recording and aggregation |
-| `image-generation` | `skills/image-generation/skill.md` | Text-to-image, image-to-image operations |
-| `image-editing` | `skills/image-editing/skill.md` | Upscale, background removal, inpaint, resize, crop |
-| `audio-generation` | `skills/audio-generation/skill.md` | TTS, music generation, sound effects |
-| `audio-transcription` | `skills/audio-transcription/skill.md` | STT, transcription, diarization |
-| `video-generation` | `skills/video-generation/skill.md` | Text-to-video, image-to-video |
-| `document-extraction` | `skills/document-extraction/skill.md` | OCR, table extraction, field extraction |
-| `pipeline-templates` | `skills/pipeline-templates/skill.md` | Pre-built pipeline templates |
+| Skill ID              | File                                  | Description                                                     |
+| --------------------- | ------------------------------------- | --------------------------------------------------------------- |
+| `pipeline-execution`  | `skills/pipeline-execution/skill.md`  | Execute pipeline definitions with artifact passing              |
+| `quality-gates`       | `skills/quality-gates/skill.md`       | Quality gate evaluation (LLM-judge, threshold, dimension-check) |
+| `artifact-management` | `skills/artifact-management/skill.md` | Artifact storage, retrieval, and lifecycle                      |
+| `provider-management` | `skills/provider-management/skill.md` | Provider registration, health checks, routing                   |
+| `cost-tracking`       | `skills/cost-tracking/skill.md`       | Per-call cost recording and aggregation                         |
+| `image-generation`    | `skills/image-generation/skill.md`    | Text-to-image, image-to-image operations                        |
+| `image-editing`       | `skills/image-editing/skill.md`       | Upscale, background removal, inpaint, resize, crop              |
+| `audio-generation`    | `skills/audio-generation/skill.md`    | TTS, music generation, sound effects                            |
+| `audio-transcription` | `skills/audio-transcription/skill.md` | STT, transcription, diarization                                 |
+| `video-generation`    | `skills/video-generation/skill.md`    | Text-to-video, image-to-video                                   |
+| `document-extraction` | `skills/document-extraction/skill.md` | OCR, table extraction, field extraction                         |
+| `pipeline-templates`  | `skills/pipeline-templates/skill.md`  | Pre-built pipeline templates                                    |
 
 ---
 
 ## MCP Integration
 
-The server exposes MCP tools for media operations. All tools follow the MCP protocol with StreamableHTTP transport.
+The server exposes MCP tools for media operations. All tools follow the MCP protocol with StreamableHTTP transport. The default endpoint is `http://127.0.0.1:8080`; unauthenticated local MCP is restricted to loopback listeners. Remote clients must authenticate, and browser clients must use an allowlisted origin. See [Security Considerations](#security-considerations).
 
 ### Tool Categories
 
 #### Image Operations
 
-| Tool | Description | Input Schema |
-|------|-------------|--------------|
-| `image.generate` | Generate an image from a text prompt | `{ prompt: string, negative_prompt?: string, dimensions?: string, aspect_ratio?: string, style_preset?: string, seed?: number, num_outputs?: number, model?: string }` |
-| `image.generate.batch` | Generate multiple images from prompt variations | `{ prompts: string[], negative_prompt?: string, dimensions?: string, aspect_ratio?: string, style_preset?: string, num_variations?: number }` |
-| `image.upscale` | Upscale an image to higher resolution | `{ artifact_id: string, scale: "2x" \| "4x" \| "8x", model?: string }` |
-| `image.remove_background` | Remove background from an image | `{ artifact_id: string, output_format?: "png" \| "webp" }` |
-| `image.inpaint` | Inpaint or edit parts of an image | `{ artifact_id: string, mask_artifact_id?: string, prompt: string, negative_prompt?: string }` |
-| `image.describe` | Generate a text description of an image | `{ artifact_id: string, detail?: "brief" \| "detailed" \| "structured" }` |
-| `image.resize` | Resize an image to new dimensions | `{ artifact_id: string, dimensions: string, fit?: "cover" \| "contain" \| "fill" }` |
-| `image.crop` | Crop an image to a specific region | `{ artifact_id: string, x: number, y: number, width: number, height: number }` |
-| `image.composite` | Composite overlay one image onto another | `{ base_artifact_id: string, overlay_artifact_id: string, position?: string, opacity?: number, blend_mode?: string }` |
-| `image.image_to_image` | Transform an existing image based on a text prompt | `{ artifact_id: string, prompt: string, negative_prompt?: string, strength?: number, dimensions?: string, seed?: number }` |
+| Tool                      | Description                                        | Input Schema                                                                                                                                                           |
+| ------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image.generate`          | Generate an image from a text prompt               | `{ prompt: string, negative_prompt?: string, dimensions?: string, aspect_ratio?: string, style_preset?: string, seed?: number, num_outputs?: number, model?: string }` |
+| `image.generate.batch`    | Generate multiple images from prompt variations    | `{ prompts: string[], negative_prompt?: string, dimensions?: string, aspect_ratio?: string, style_preset?: string, num_variations?: number }`                          |
+| `image.upscale`           | Upscale an image to higher resolution              | `{ artifact_id: string, scale: "2x" \| "4x" \| "8x", model?: string }`                                                                                                 |
+| `image.remove_background` | Remove background from an image                    | `{ artifact_id: string, output_format?: "png" \| "webp" }`                                                                                                             |
+| `image.inpaint`           | Inpaint or edit parts of an image                  | `{ artifact_id: string, mask_artifact_id?: string, prompt: string, negative_prompt?: string }`                                                                         |
+| `image.describe`          | Generate a text description of an image            | `{ artifact_id: string, detail?: "brief" \| "detailed" \| "structured" }`                                                                                              |
+| `image.resize`            | Resize an image to new dimensions                  | `{ artifact_id: string, dimensions: string, fit?: "cover" \| "contain" \| "fill" }`                                                                                    |
+| `image.crop`              | Crop an image to a specific region                 | `{ artifact_id: string, x: number, y: number, width: number, height: number }`                                                                                         |
+| `image.composite`         | Composite overlay one image onto another           | `{ base_artifact_id: string, overlay_artifact_id: string, position?: string, opacity?: number, blend_mode?: string }`                                                  |
+| `image.image_to_image`    | Transform an existing image based on a text prompt | `{ artifact_id: string, prompt: string, negative_prompt?: string, strength?: number, dimensions?: string, seed?: number }`                                             |
 
 #### Audio Operations
 
-| Tool | Description | Input Schema |
-|------|-------------|--------------|
-| `audio.tts` | Convert text to speech | `{ text: string, voice?: string, speed?: number, output_format?: "mp3" \| "wav" \| "opus" }` |
-| `audio.stt` | Transcribe audio to text | `{ artifact_id: string, language?: string, diarize?: boolean }` |
-| `audio.diarize` | Identify speakers in audio | `{ artifact_id: string, num_speakers?: number }` |
-| `audio.isolate` | Isolate specific audio stems | `{ artifact_id: string, target: "vocals" \| "instruments" \| "drums" \| "bass" }` |
-| `audio.music` | Generate music from a text prompt | `{ prompt: string, duration?: number, instrumental?: boolean, style?: string, tempo?: number, format?: "mp3" \| "wav" \| "ogg" }` |
-| `audio.sound_effect` | Generate a sound effect from a text prompt | `{ prompt: string, duration?: number, format?: "mp3" \| "wav" \| "ogg" }` |
+| Tool                 | Description                                | Input Schema                                                                                                                      |
+| -------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `audio.tts`          | Convert text to speech                     | `{ text: string, voice?: string, speed?: number, output_format?: "mp3" \| "wav" \| "opus" }`                                      |
+| `audio.stt`          | Transcribe audio to text                   | `{ artifact_id: string, language?: string, diarize?: boolean }`                                                                   |
+| `audio.diarize`      | Identify speakers in audio                 | `{ artifact_id: string, num_speakers?: number }`                                                                                  |
+| `audio.isolate`      | Isolate specific audio stems               | `{ artifact_id: string, target: "vocals" \| "instruments" \| "drums" \| "bass" }`                                                 |
+| `audio.music`        | Generate music from a text prompt          | `{ prompt: string, duration?: number, instrumental?: boolean, style?: string, tempo?: number, format?: "mp3" \| "wav" \| "ogg" }` |
+| `audio.sound_effect` | Generate a sound effect from a text prompt | `{ prompt: string, duration?: number, format?: "mp3" \| "wav" \| "ogg" }`                                                         |
 
 #### Video Operations
 
-| Tool | Description | Input Schema |
-|------|-------------|--------------|
-| `video.generate` | Generate a video from a text prompt | `{ prompt: string, duration?: number, aspect_ratio?: string, style?: string }` |
-| `video.image_to_video` | Animate an image into a video | `{ artifact_id: string, motion_prompt?: string, duration?: number }` |
-| `video.extract_frames` | Extract frames from a video | `{ artifact_id: string, interval?: number, timestamps?: number[] }` |
-| `video.extract_audio` | Extract audio track from a video | `{ artifact_id: string, format?: "mp3" \| "wav" \| "aac" }` |
+| Tool                   | Description                         | Input Schema                                                                   |
+| ---------------------- | ----------------------------------- | ------------------------------------------------------------------------------ |
+| `video.generate`       | Generate a video from a text prompt | `{ prompt: string, duration?: number, aspect_ratio?: string, style?: string }` |
+| `video.image_to_video` | Animate an image into a video       | `{ artifact_id: string, motion_prompt?: string, duration?: number }`           |
+| `video.extract_frames` | Extract frames from a video         | `{ artifact_id: string, interval?: number, timestamps?: number[] }`            |
+| `video.extract_audio`  | Extract audio track from a video    | `{ artifact_id: string, format?: "mp3" \| "wav" \| "aac" }`                    |
 
 #### Document Operations
 
-| Tool | Description | Input Schema |
-|------|-------------|--------------|
-| `document.ocr` | Extract text from document images | `{ artifact_id: string, output_format?: "plain_text" \| "structured_json" \| "markdown" }` |
-| `document.extract_tables` | Extract tables from documents | `{ artifact_id: string, output_format?: "markdown" \| "json" }` |
-| `document.extract_fields` | Extract structured fields from documents | `{ artifact_id: string, field_schema: object }` |
-| `document.summarize` | Summarize document content | `{ artifact_id: string, length?: "short" \| "medium" \| "long" \| "detailed", style?: string }` |
+| Tool                      | Description                              | Input Schema                                                                                    |
+| ------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `document.ocr`            | Extract text from document images        | `{ artifact_id: string, output_format?: "plain_text" \| "structured_json" \| "markdown" }`      |
+| `document.extract_tables` | Extract tables from documents            | `{ artifact_id: string, output_format?: "markdown" \| "json" }`                                 |
+| `document.extract_fields` | Extract structured fields from documents | `{ artifact_id: string, field_schema: object }`                                                 |
+| `document.summarize`      | Summarize document content               | `{ artifact_id: string, length?: "short" \| "medium" \| "long" \| "detailed", style?: string }` |
 
 #### Pipeline Operations
 
-| Tool | Description | Input Schema |
-|------|-------------|--------------|
-| `media.pipeline.define` | Validate and preview a pipeline definition | `{ pipeline: PipelineDefinition }` |
-| `media.pipeline.run` | Execute a pipeline definition | `{ pipeline: PipelineDefinition \| string }` |
-| `media.pipeline.status` | Check pipeline status | `{ pipeline_id: string }` |
-| `media.pipeline.resume` | Resume a gated/failed pipeline | `{ pipeline_id: string, action: 'retry' \| 'skip' \| 'abort' }` |
-| `media.pipeline.templates` | List pre-built pipeline templates | `{}` |
+| Tool                       | Description                                | Input Schema                                                    |
+| -------------------------- | ------------------------------------------ | --------------------------------------------------------------- |
+| `media.pipeline.define`    | Validate and preview a pipeline definition | `{ pipeline: PipelineDefinition }`                              |
+| `media.pipeline.run`       | Execute a pipeline definition              | `{ pipeline: PipelineDefinition \| string }`                    |
+| `media.pipeline.status`    | Check pipeline status                      | `{ pipeline_id: string }`                                       |
+| `media.pipeline.resume`    | Resume a gated/failed pipeline             | `{ pipeline_id: string, action: 'retry' \| 'skip' \| 'abort' }` |
+| `media.pipeline.templates` | List pre-built pipeline templates          | `{}`                                                            |
 
 #### Artifact Operations
 
-| Tool | Description | Input Schema |
-|------|-------------|--------------|
-| `media.artifact.get` | Retrieve artifact by ID | `{ artifact_id: string }` |
-| `media.artifact.list` | List artifacts | `{ prefix?: string, limit?: number }` |
-| `media.artifact.delete` | Delete artifact | `{ artifact_id: string }` |
+| Tool                    | Description             | Input Schema                          |
+| ----------------------- | ----------------------- | ------------------------------------- |
+| `media.artifact.get`    | Retrieve artifact by ID | `{ artifact_id: string }`             |
+| `media.artifact.list`   | List artifacts          | `{ prefix?: string, limit?: number }` |
+| `media.artifact.delete` | Delete artifact         | `{ artifact_id: string }`             |
 
 #### Provider Operations
 
-| Tool | Description | Input Schema |
-|------|-------------|--------------|
-| `media.providers.list` | List configured providers and health | `{}` |
-| `media.providers.health` | Check provider health | `{ provider_id: string }` |
+| Tool                     | Description                          | Input Schema              |
+| ------------------------ | ------------------------------------ | ------------------------- |
+| `media.providers.list`   | List configured providers and health | `{}`                      |
+| `media.providers.health` | Check provider health                | `{ provider_id: string }` |
 
 #### Quality Gate Operations
 
-| Tool | Description | Input Schema |
-|------|-------------|--------------|
+| Tool                    | Description                                 | Input Schema                                 |
+| ----------------------- | ------------------------------------------- | -------------------------------------------- |
 | `quality_gate.evaluate` | Evaluate an artifact against a quality gate | `{ artifact_id: string, gate: QualityGate }` |
 
 #### Cost Operations
 
-| Tool | Description | Input Schema |
-|------|-------------|--------------|
-| `media.costs.summary` | Get running cost totals | `{}` |
+| Tool                  | Description             | Input Schema |
+| --------------------- | ----------------------- | ------------ |
+| `media.costs.summary` | Get running cost totals | `{}`         |
 
 ### Request/Response Format
 
 **Request:**
+
 ```json
 {
   "jsonrpc": "2.0",
@@ -191,6 +193,7 @@ The server exposes MCP tools for media operations. All tools follow the MCP prot
 ```
 
 **Response:**
+
 ```json
 {
   "jsonrpc": "2.0",
@@ -234,6 +237,7 @@ All tool responses follow a standard format. On success, the response includes `
 ```
 
 Error response:
+
 ```json
 {
   "jsonrpc": "2.0",
@@ -259,7 +263,7 @@ interface PipelineDefinition {
 
 interface PipelineStep {
   id: string;
-  operation: string;              // e.g. 'image.generate', 'image.upscale'
+  operation: string; // e.g. 'image.generate', 'image.upscale'
   inputs: Record<string, string>; // param name → artifact ID or literal
   config: Record<string, unknown>;
   qualityGate?: QualityGate;
@@ -386,11 +390,13 @@ GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json
 ### Provider Routing
 
 The system routes operations to providers based on:
+
 1. Provider capabilities (which operations it supports)
 2. Provider availability and health
 3. Cost and performance considerations
 
 Supported operations per provider:
+
 - **Stability**: `image.generate`
 - **Replicate**: `image.upscale`, `image.remove_background`, `image.inpaint`, `audio.isolate`, `video.generate`, `video.image_to_video`
 - **OpenAI**: `image.generate`, `image.describe`, `audio.tts`, `audio.stt`
@@ -406,10 +412,10 @@ Provider health is monitored via `/health/providers`:
 
 ```bash
 # Check all providers
-curl http://localhost:8080/health/providers
+curl http://127.0.0.1:8080/health/providers
 
 # Check specific provider
-curl http://localhost:8080/health/providers/stability
+curl http://127.0.0.1:8080/health/providers/stability
 ```
 
 ---
@@ -551,25 +557,33 @@ Use the `quality_gate.evaluate` tool to evaluate an artifact against any quality
 
 ### Authentication
 
-The server supports JWT-based authentication and API key validation:
+The server supports JWT-based authentication and API key validation. `HOST` defaults to `127.0.0.1`, and unauthenticated MCP is allowed only on loopback. Non-loopback listeners require `AUTH_ENABLED=true` and either an operator-generated `JWT_SECRET` of at least 32 characters or a non-empty operator-supplied `API_KEYS` list. Wildcard `HOST=0.0.0.0` or `HOST=::` also requires `MCP_ALLOWED_HOSTS`.
 
 ```bash
-# Enable authentication
+# Set JWT_SECRET or API_KEYS in the operator environment first
 AUTH_ENABLED=true
-JWT_SECRET=your-secret-key
+JWT_SECRET=${JWT_SECRET}
+# API_KEYS=${API_KEYS}  # Alternative to JWT_SECRET
 
-# Or with API keys
-AUTH_ENABLED=true
-API_KEYS=key1,key2,key3
+# Required for a wildcard listener; use the exact public Host value
+HOST=0.0.0.0
+MCP_ALLOWED_HOSTS=mcp.example.com
+MCP_ALLOWED_ORIGINS=https://app.example.com  # Required only for this browser origin
 ```
 
+`MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS` are comma-separated exact-match lists. The default Host allowlist is the configured `HOST:PORT`: `127.0.0.1:8080` with default settings, `localhost:<PORT>` for `HOST=localhost`, or `[::1]:<PORT>` for `HOST=::1`. The complete incoming `Host` header, including port, must match. Allowed hosts produce corresponding default `http://` origins; setting `MCP_ALLOWED_ORIGINS` replaces that list. CLI requests without `Origin` are allowed; browser requests require an exact origin match including scheme, hostname, and port.
+
+Unsigned provider webhooks are allowed only on loopback. Non-loopback `FEATURE_WEBHOOKS=true` requires at least one of `REPLICATE_WEBHOOK_SECRET`, `FAL_WEBHOOK_SECRET`, or `DEEPGRAM_WEBHOOK_SECRET` at startup, and each provider route requires its own signature secret.
+
 **JWT Token format:**
+
 ```bash
 # Include in request header
 Authorization: Bearer <jwt_token>
 ```
 
 **API Key format:**
+
 ```bash
 # Include in request header
 X-API-Key: <api_key>
@@ -577,18 +591,18 @@ X-API-Key: <api_key>
 
 ### Authorization (RBAC)
 
-Permissions control access to operations:
+Permissions control access to operations. Per-tool permission checks require `AUTH_ENABLED=true`; unauthenticated loopback requests have no authenticated identity for RBAC.
 
-| Permission | Description |
-|------------|-------------|
-| `pipeline:run` | Execute pipelines |
-| `pipeline:define` | Define new pipelines |
-| `artifact:read` | Read artifacts |
-| `artifact:write` | Write artifacts |
-| `artifact:delete` | Delete artifacts |
-| `cost:read` | View cost information |
-| `provider:read` | View provider status |
-| `admin` | Full access |
+| Permission        | Description           |
+| ----------------- | --------------------- |
+| `pipeline:run`    | Execute pipelines     |
+| `pipeline:define` | Define new pipelines  |
+| `artifact:read`   | Read artifacts        |
+| `artifact:write`  | Write artifacts       |
+| `artifact:delete` | Delete artifacts      |
+| `cost:read`       | View cost information |
+| `provider:read`   | View provider status  |
+| `admin`           | Full access           |
 
 ### API Key Management
 
@@ -679,13 +693,13 @@ span.setAttribute('media.artifact_id', 'artifact-456');
 
 Key metrics exposed:
 
-| Metric | Type | Description |
-|--------|------|-------------|
-| `media.operation.duration_ms` | Histogram | Operation latency by type and provider |
-| `media.operation.cost_usd` | Histogram | Cost per operation |
-| `media.pipeline.duration_ms` | Histogram | End-to-end pipeline time |
-| `media.quality_gate.pass_rate` | Gauge | Quality gate pass rate by type |
-| `media.provider.error_rate` | Gauge | Provider error rate |
+| Metric                         | Type      | Description                            |
+| ------------------------------ | --------- | -------------------------------------- |
+| `media.operation.duration_ms`  | Histogram | Operation latency by type and provider |
+| `media.operation.cost_usd`     | Histogram | Cost per operation                     |
+| `media.pipeline.duration_ms`   | Histogram | End-to-end pipeline time               |
+| `media.quality_gate.pass_rate` | Gauge     | Quality gate pass rate by type         |
+| `media.provider.error_rate`    | Gauge     | Provider error rate                    |
 
 ---
 
@@ -707,21 +721,21 @@ describe('pipeline-execution', () => {
           id: 'step1',
           operation: 'mock.generate',
           inputs: { prompt: 'test' },
-          config: {}
+          config: {},
         },
         {
           id: 'step2',
           operation: 'mock.transform',
           inputs: { artifact_id: '{{step1.output}}' },
-          config: {}
+          config: {},
         },
         {
           id: 'step3',
           operation: 'mock.extract',
           inputs: { artifact_id: '{{step2.output}}' },
-          config: {}
-        }
-      ]
+          config: {},
+        },
+      ],
     };
 
     const result = await executePipeline(pipeline, { providers: [mockProvider] });
@@ -743,10 +757,10 @@ describe('pipeline-execution', () => {
           qualityGate: {
             type: 'threshold',
             config: { checks: [{ field: 'metadata.width', operator: '>=', value: 99999 }] },
-            action: 'fail'
-          }
-        }
-      ]
+            action: 'fail',
+          },
+        },
+      ],
     };
 
     const result = await executePipeline(pipeline, { providers: [mockProvider] });
@@ -762,7 +776,7 @@ describe('pipeline-execution', () => {
 ```typescript
 describe('MCP server integration', () => {
   it('should execute pipeline via MCP tool call', async () => {
-    const response = await fetch('http://localhost:8080/tools/call', {
+    const response = await fetch('http://127.0.0.1:8080/tools/call', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -774,16 +788,18 @@ describe('MCP server integration', () => {
           arguments: {
             pipeline: {
               id: 'test',
-              steps: [{
-                id: 'step1',
-                operation: 'mock.generate',
-                inputs: { prompt: 'test' },
-                config: {}
-              }]
-            }
-          }
-        }
-      })
+              steps: [
+                {
+                  id: 'step1',
+                  operation: 'mock.generate',
+                  inputs: { prompt: 'test' },
+                  config: {},
+                },
+              ],
+            },
+          },
+        },
+      }),
     });
 
     const result = await response.json();
@@ -796,98 +812,121 @@ describe('MCP server integration', () => {
 
 ## Deployment
 
+Node.js 22.18 or newer is required. CI tests Node.js 22.18, 24, and 26; release artifacts and Docker use Node.js 26.
+
 ### Environment Variables
 
-| Variable | Required | Default | Purpose |
-|----------|----------|---------|---------|
-| `PORT` | no | `8080` | HTTP listen port |
-| `HOST` | no | `0.0.0.0` | HTTP listen host |
-| `NODE_ENV` | no | `development` | Environment name |
-| `STABILITY_API_KEY` | conditional | — | Stability AI API key |
-| `REPLICATE_API_KEY` | conditional | — | Replicate API key |
-| `OPENAI_API_KEY` | conditional | — | OpenAI API key |
-| `ELEVENLABS_API_KEY` | conditional | — | ElevenLabs API key |
-| `DEEPGRAM_API_KEY` | conditional | — | Deepgram API key |
-| `ANTHROPIC_API_KEY` | conditional | — | Anthropic API key |
-| `GOOGLE_PROJECT_ID` | conditional | — | Google Cloud project ID for the Google provider |
-| `GOOGLE_LOCATION` | no | `us-central1` | Google Cloud location for Vertex AI / Document AI |
-| `GOOGLE_DOCUMENT_AI_PROCESSOR_ID` | no | — | Document AI processor ID |
-| `GOOGLE_GEMINI_MODEL` | no | — | Gemini model override for image description |
-| `GOOGLE_KEY_FILE` | no | — | Google service account JSON path |
-| `GOOGLE_APPLICATION_CREDENTIALS` | no | — | Standard Google credentials env var |
-| `FAL_API_KEY` | conditional | — | Fal API key |
-| `STORAGE_TYPE` | no | `local` | Storage backend (local/s3/gcs) |
-| `S3_BUCKET` | conditional | — | S3 bucket name |
-| `S3_REGION` | no | `us-east-1` | S3 region |
-| `S3_PREFIX` | no | `artifacts/` | S3 key prefix |
-| `GCS_BUCKET` | conditional | — | GCS bucket name |
-| `GCS_PREFIX` | no | `artifacts/` | GCS key prefix |
-| `STORAGE_PATH` | no | `./artifacts` | Local storage path |
-| `STORAGE_TTL` | no | — | TTL in seconds for local storage |
-| `STORAGE_SERVE_HTTP` | no | `false` | Serve artifacts via HTTP |
-| `AUTH_ENABLED` | no | `false` | Enable authentication |
-| `JWT_SECRET` | conditional | — | JWT secret for auth |
-| `API_KEYS` | conditional | — | Comma-separated API keys |
-| `RATE_LIMIT_ENABLED` | no | `true` | Enable rate limiting |
-| `RATE_LIMIT_RPM` | no | `60` | Requests per minute per client |
-| `RATE_LIMIT_BURST` | no | `10` | Burst size |
-| `EXPENSIVE_OPS_RPM` | no | `10` | Expensive operations per minute |
-| `BUDGET_DAILY_LIMIT` | no | — | Daily budget limit in USD |
-| `BUDGET_MONTHLY_LIMIT` | no | — | Monthly budget limit in USD |
-| `BUDGET_PER_PIPELINE_LIMIT` | no | — | Per-pipeline budget limit in USD |
-| `BUDGET_ALERT_THRESHOLD` | no | `0.9` | Alert threshold (0-1) |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | no | — | OTel collector endpoint |
-| `LOG_LEVEL` | no | `info` | Log level (error/warn/info/debug) |
+| Variable                          | Required    | Default                                      | Purpose                                                               |
+| --------------------------------- | ----------- | -------------------------------------------- | --------------------------------------------------------------------- |
+| `PORT`                            | no          | `8080`                                       | HTTP listen port                                                      |
+| `HOST`                            | no          | `127.0.0.1`                                  | HTTP listen host; unauthenticated MCP is loopback-only                |
+| `MCP_ALLOWED_HOSTS`               | conditional | `HOST:PORT` (`127.0.0.1:8080` by default)    | Exact comma-separated `Host` values; required for wildcard binds      |
+| `MCP_ALLOWED_ORIGINS`             | no          | `http://` origins derived from allowed hosts | Exact comma-separated browser origins                                 |
+| `NODE_ENV`                        | no          | `development`                                | Environment name                                                      |
+| `STABILITY_API_KEY`               | conditional | —                                            | Stability AI API key                                                  |
+| `REPLICATE_API_KEY`               | conditional | —                                            | Replicate API key                                                     |
+| `OPENAI_API_KEY`                  | conditional | —                                            | OpenAI API key                                                        |
+| `ELEVENLABS_API_KEY`              | conditional | —                                            | ElevenLabs API key                                                    |
+| `DEEPGRAM_API_KEY`                | conditional | —                                            | Deepgram API key                                                      |
+| `ANTHROPIC_API_KEY`               | conditional | —                                            | Anthropic API key                                                     |
+| `GOOGLE_PROJECT_ID`               | conditional | —                                            | Google Cloud project ID for the Google provider                       |
+| `GOOGLE_LOCATION`                 | no          | `us-central1`                                | Google Cloud location for Vertex AI / Document AI                     |
+| `GOOGLE_DOCUMENT_AI_PROCESSOR_ID` | no          | —                                            | Document AI processor ID                                              |
+| `GOOGLE_GEMINI_MODEL`             | no          | —                                            | Gemini model override for image description                           |
+| `GOOGLE_KEY_FILE`                 | no          | —                                            | Google service account JSON path                                      |
+| `GOOGLE_APPLICATION_CREDENTIALS`  | no          | —                                            | Standard Google credentials env var                                   |
+| `FAL_API_KEY`                     | conditional | —                                            | Fal API key                                                           |
+| `STORAGE_TYPE`                    | no          | `local`                                      | Storage backend (local/s3/gcs)                                        |
+| `S3_BUCKET`                       | conditional | —                                            | S3 bucket name                                                        |
+| `S3_REGION`                       | no          | `us-east-1`                                  | S3 region                                                             |
+| `S3_PREFIX`                       | no          | `artifacts/`                                 | S3 key prefix                                                         |
+| `GCS_BUCKET`                      | conditional | —                                            | GCS bucket name                                                       |
+| `GCS_PREFIX`                      | no          | `artifacts/`                                 | GCS key prefix                                                        |
+| `STORAGE_PATH`                    | no          | `./artifacts`                                | Local storage path                                                    |
+| `STORAGE_TTL`                     | no          | —                                            | TTL in seconds for local storage                                      |
+| `STORAGE_SERVE_HTTP`              | no          | `false`                                      | Serve artifacts via HTTP                                              |
+| `AUTH_ENABLED`                    | no          | `false`                                      | Enable authentication; required for non-loopback binds                |
+| `JWT_SECRET`                      | conditional | —                                            | Operator-generated JWT secret (minimum 32 characters)                 |
+| `API_KEYS`                        | conditional | —                                            | Comma-separated operator-supplied API keys; alternative to JWT secret |
+| `RATE_LIMIT_ENABLED`              | no          | `true`                                       | Enable rate limiting                                                  |
+| `RATE_LIMIT_RPM`                  | no          | `60`                                         | Requests per minute per client                                        |
+| `RATE_LIMIT_BURST`                | no          | `10`                                         | Burst size                                                            |
+| `EXPENSIVE_OPS_RPM`               | no          | `10`                                         | Expensive operations per minute                                       |
+| `BUDGET_DAILY_LIMIT`              | no          | —                                            | Daily budget limit in USD                                             |
+| `BUDGET_MONTHLY_LIMIT`            | no          | —                                            | Monthly budget limit in USD                                           |
+| `BUDGET_PER_PIPELINE_LIMIT`       | no          | —                                            | Per-pipeline budget limit in USD                                      |
+| `BUDGET_ALERT_THRESHOLD`          | no          | `0.9`                                        | Alert threshold (0-1)                                                 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`     | no          | —                                            | OTel collector endpoint                                               |
+| `LOG_LEVEL`                       | no          | `info`                                       | Log level (error/warn/info/debug)                                     |
 
 ### Docker
 
 ```bash
 # Build
-docker build -t media-pipeline-mcp .
+docker build -f docker/Dockerfile -t media-pipeline-mcp .
 
-# Run with local storage
-docker run -p 8080:8080 \
-  -e OPENAI_API_KEY=$OPENAI_API_KEY \
+# Run with local storage; set API_KEYS in the operator environment first
+docker run -p 127.0.0.1:8080:8080 \
+  -e HOST=0.0.0.0 \
+  -e AUTH_ENABLED=true \
+  -e API_KEYS="$API_KEYS" \
+  -e MCP_ALLOWED_HOSTS=localhost:8080,127.0.0.1:8080 \
+  -e OPENAI_API_KEY="$OPENAI_API_KEY" \
   -e STORAGE_TYPE=local \
   media-pipeline-mcp
 
-# Run with S3 storage
-docker run -p 8080:8080 \
-  -e OPENAI_API_KEY=$OPENAI_API_KEY \
-  -e STABILITY_API_KEY=$STABILITY_API_KEY \
+# Run with S3 storage using the same operator-supplied authentication
+docker run -p 127.0.0.1:8080:8080 \
+  -e HOST=0.0.0.0 \
+  -e AUTH_ENABLED=true \
+  -e API_KEYS="$API_KEYS" \
+  -e MCP_ALLOWED_HOSTS=localhost:8080,127.0.0.1:8080 \
+  -e OPENAI_API_KEY="$OPENAI_API_KEY" \
+  -e STABILITY_API_KEY="$STABILITY_API_KEY" \
   -e STORAGE_TYPE=s3 \
   -e S3_BUCKET=my-bucket \
   -e S3_REGION=us-east-1 \
-  -e AWS_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID \
-  -e AWS_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY \
+  -e AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" \
+  -e AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" \
   media-pipeline-mcp
+
+# Browser clients also need their exact origin, for example:
+# -e MCP_ALLOWED_ORIGINS=https://app.example.com
 ```
 
 ### Docker Compose
 
 ```yaml
-# docker-compose.yml
-version: '3.8'
+# docker/docker-compose.yml
+version: "3.8"
 services:
   media-pipeline-mcp:
-    build: .
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
+      - HOST=0.0.0.0
+      - AUTH_ENABLED=true
+      - API_KEYS=${API_KEYS:?set API_KEYS in the operator environment}
+      - MCP_ALLOWED_HOSTS=${MCP_ALLOWED_HOSTS:-localhost:8080,127.0.0.1:8080}
+      # - MCP_ALLOWED_ORIGINS=https://app.example.com
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - STABILITY_API_KEY=${STABILITY_API_KEY}
       - STORAGE_TYPE=local
+      - STORAGE_PATH=/app/artifacts
     volumes:
-      - ./artifacts:/app/artifacts
+      - ../artifacts:/app/artifacts
 
   minio:
-    image: minio/minio
+    image: minio/minio:RELEASE.2024-04-18T19-09-52Z
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     environment:
-      - MINIO_ROOT_USER=minioadmin
-      - MINIO_ROOT_PASSWORD=minioadmin
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
     command: server /data --console-address ":9001"
     volumes:
       - minio_data:/data
@@ -914,14 +953,21 @@ aws ecs create-service \
 ### GCP Cloud Run
 
 ```bash
+# Replace mcp.example.com with the exact public Host value; configure the
+# application API keys and provider credentials in Secret Manager first.
 gcloud run deploy media-pipeline-mcp \
-  --image gcr.io/$PROJECT_ID/media-pipeline-mcp:latest \
+  --image us-central1-docker.pkg.dev/$PROJECT_ID/media-pipeline-mcp/media-pipeline-mcp:latest \
   --platform managed \
   --region us-central1 \
   --allow-unauthenticated \
-  --set-env-vars OPENAI_API_KEY=$OPENAI_API_KEY \
-  --set-secrets STABILITY_API_KEY=stability-api-key:latest
+  --set-env-vars NODE_ENV=production,HOST=0.0.0.0,AUTH_ENABLED=true,MCP_ALLOWED_HOSTS=mcp.example.com \
+  --set-secrets API_KEYS=app-api-keys:latest,STABILITY_API_KEY=stability-api-key:latest
+
+# For browser clients, add MCP_ALLOWED_ORIGINS=https://app.example.com
+# to the --set-env-vars list above.
 ```
+
+`--allow-unauthenticated` matches the supplied Cloud Run deployment configuration and permits public network ingress. It does not bypass application authentication: MCP requests must still send a valid `X-API-Key`.
 
 ---
 
@@ -932,6 +978,8 @@ Before deploying to production:
 - [ ] All required provider API keys configured
 - [ ] Storage backend configured (S3 or GCS for production)
 - [ ] Environment variables set (no hardcoded secrets)
+- [ ] Authentication enabled for non-loopback listeners with operator-supplied credentials
+- [ ] Exact Host allowlist configured, plus browser Origin allowlist where needed
 - [ ] Rate limiting configured
 - [ ] Cost budget alerts set up
 - [ ] Observability configured (OTel, logging)

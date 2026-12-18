@@ -1,15 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import type { Artifact, ArtifactRegistry } from '@reaatech/media-pipeline-mcp-core';
 import type { MediaProvider, ProviderInput } from '@reaatech/media-pipeline-mcp-provider-core';
 import type { ArtifactMeta, ArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
+import type { Blend, Gravity, OverlayOptions, ResizeOptions } from 'sharp';
 import sharp from 'sharp';
-import { v4 as uuidv4 } from 'uuid';
 
 export interface ResizeConfig {
   width?: number;
   height?: number;
   fit?: 'cover' | 'contain' | 'fill' | 'inside' | 'outside';
-  position?: sharp.Gravity | number[];
+  position?: Gravity | number[];
   background?: string;
 }
 
@@ -23,8 +24,8 @@ export interface CropConfig {
 export interface CompositeConfig {
   top?: number;
   left?: number;
-  blend?: sharp.Blend;
-  gravity?: sharp.Gravity;
+  blend?: Blend;
+  gravity?: Gravity;
   opacity?: number;
 }
 
@@ -111,18 +112,18 @@ export class ImageEditOperations {
       targetHeight = Math.round(metadata.height * ratio);
     }
 
-    const resizeOptions: sharp.ResizeOptions = {
+    const resizeOptions: ResizeOptions = {
       fit: config.fit || 'cover',
     };
 
     if (config.position) {
-      resizeOptions.position = config.position as sharp.ResizeOptions['position'];
+      resizeOptions.position = config.position as ResizeOptions['position'];
     }
 
     const resized = image.resize(targetWidth, targetHeight, resizeOptions);
 
     const outputBuffer = await resized.png().toBuffer();
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -178,7 +179,7 @@ export class ImageEditOperations {
       .png()
       .toBuffer();
 
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -241,7 +242,7 @@ export class ImageEditOperations {
 
     const overlayInput = sharp(overlayBuffer);
 
-    const compositeOptions: sharp.OverlayOptions = {
+    const compositeOptions: OverlayOptions = {
       input: await overlayInput.png().toBuffer(),
       blend: config.blend,
       gravity: config.gravity,
@@ -249,7 +250,7 @@ export class ImageEditOperations {
 
     if (config.opacity !== undefined) {
       // sharp v0.x OverlayOptions doesn't declare opacity but the underlying libvips supports it
-      (compositeOptions as sharp.OverlayOptions & { opacity?: number }).opacity = config.opacity;
+      (compositeOptions as OverlayOptions & { opacity?: number }).opacity = config.opacity;
     }
 
     if (config.top !== undefined) {
@@ -261,7 +262,7 @@ export class ImageEditOperations {
 
     const outputBuffer = await baseImage.composite([compositeOptions]).png().toBuffer();
 
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -322,7 +323,7 @@ export class ImageEditOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -378,7 +379,7 @@ export class ImageEditOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -443,7 +444,7 @@ export class ImageEditOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -503,7 +504,7 @@ export class ImageEditOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,

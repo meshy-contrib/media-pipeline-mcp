@@ -67,14 +67,57 @@ describe('PipelineValidator', () => {
     });
 
     it('should fail for invalid schema', () => {
-      const definition = {
-        // Missing required id and steps
-      } as unknown as PipelineDefinition;
-
-      const result = validator.validate(definition);
+      const result: ReturnType<PipelineValidator['validate']> = Reflect.apply(
+        validator.validate,
+        validator,
+        [{}],
+      );
 
       expect(result.valid).toBe(false);
       expect(result.errors).toContain('Pipeline definition schema validation failed');
+    });
+
+    it('should accept pipeline gates and step extensions', () => {
+      const parsed = PipelineDefinitionSchema.parse({
+        id: 'extensions',
+        steps: [
+          {
+            id: 'step1',
+            operation: 'video.generate',
+            inputs: { prompt: 'A cat' },
+            config: {},
+            gates: [
+              { type: 'threshold', config: { checks: [] }, action: 'retry', maxRetries: 2 },
+              { type: 'safety', action: 'redact', block: ['hate'], thresholds: { hate: 0.8 } },
+              {
+                type: 'loudness',
+                action: 'normalize',
+                preset: 'podcast',
+                target: { iLufs: -16, lra: 10, tpDb: -1 },
+              },
+            ],
+            route: {
+              strategy: 'first-success',
+              candidates: [{ provider: 'mock', model: 'mock-v1' }],
+            },
+            variants: { n: 2, judge: { type: 'llm-judge', criteria: 'quality' } },
+            ratios: { ratios: ['1:1', '16:9'], fallback: 'smart-crop', faceAware: true },
+            contextRefs: [{ kind: 'voice', name: 'narrator' }],
+          },
+        ],
+      });
+
+      expect(parsed.steps[0].gates?.map((gate) => gate.action)).toEqual([
+        'retry',
+        'redact',
+        'normalize',
+      ]);
+      expect(parsed.steps[0].ratios).toEqual({
+        ratios: ['1:1', '16:9'],
+        fallback: 'smart-crop',
+        faceAware: true,
+      });
+      expect(parsed.steps[0].contextRefs).toEqual([{ kind: 'voice', name: 'narrator' }]);
     });
 
     it('should fail for duplicate step IDs', () => {

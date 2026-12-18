@@ -394,9 +394,10 @@ describe('StreamingBridge', () => {
     const onProgress = vi.fn();
     bridge.subscribe('run-1', 'token-1', onProgress);
 
-    subscribeHandler!({
+    const handleUnknownEvent = subscribeHandler as (event: unknown) => void;
+    handleUnknownEvent({
       // Deliberately invalid event type to exercise the bridge's no-op path.
-      type: 'unknown-type' as unknown as 'pipeline:start',
+      type: 'unknown-type',
       pipelineId: 'run-1',
       timestamp: new Date().toISOString(),
     });

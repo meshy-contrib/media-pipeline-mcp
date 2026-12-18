@@ -1,3 +1,5 @@
+import type { PipelineDefinition } from '@reaatech/media-pipeline-mcp-core';
+
 export type BatchSource =
   | {
       type: 'csv';
@@ -18,30 +20,39 @@ export type BatchSource =
  * Exported because the batch executor uses it AND consumers (server, tests) want to
  * preview the resolved pipeline without running it.
  */
+export function interpolateRow(
+  pipeline: PipelineDefinition,
+  row: Record<string, unknown>,
+): PipelineDefinition;
+export function interpolateRow(pipeline: string, row: Record<string, unknown>): string;
+export function interpolateRow(pipeline: unknown, row: Record<string, unknown>): unknown;
 export function interpolateRow(pipeline: unknown, row: Record<string, unknown>): unknown {
-  if (typeof pipeline === 'string') {
-    return pipeline.replace(/\{\{([^}]+)\}\}/g, (_match, key: string) => {
-      const k = key.trim();
-      const v = row[k];
-      if (v === undefined || v === null) return _match;
-      return typeof v === 'string' ? v : String(v);
+  return interpolateValue(pipeline, row);
+}
+
+function interpolateValue(value: unknown, row: Record<string, unknown>): unknown {
+  if (typeof value === 'string') {
+    return value.replace(/\{\{([^}]+)\}\}/g, (match, key: string) => {
+      const rowValue = row[key.trim()];
+      if (rowValue === undefined || rowValue === null) return match;
+      return typeof rowValue === 'string' ? rowValue : String(rowValue);
     });
   }
-  if (Array.isArray(pipeline)) {
-    return pipeline.map((item) => interpolateRow(item, row));
+  if (Array.isArray(value)) {
+    return value.map((item) => interpolateValue(item, row));
   }
-  if (pipeline && typeof pipeline === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(pipeline as Record<string, unknown>)) {
-      out[k] = interpolateRow(v, row);
+  if (value && typeof value === 'object') {
+    const output: Record<string, unknown> = {};
+    for (const [key, nestedValue] of Object.entries(value as Record<string, unknown>)) {
+      output[key] = interpolateValue(nestedValue, row);
     }
-    return out;
+    return output;
   }
-  return pipeline;
+  return value;
 }
 
 export interface BatchRequest {
-  pipeline: unknown;
+  pipeline: PipelineDefinition;
   source: BatchSource;
   concurrency?: number;
   onRowFailure?: 'continue' | 'stop' | 'retry-once';
@@ -64,12 +75,7 @@ export interface BatchStatus {
 }
 
 export type BatchRowStatus =
-  | 'pending'
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'skipped'
-  | 'cancelled';
+  'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'cancelled';
 
 export interface BatchReportRow {
   rowIndex: number;
@@ -106,7 +112,7 @@ export class BatchExecutor {
     { request: BatchRequest; status: BatchStatus; rows: BatchReportRow[] }
   > = new Map();
   private runExecutor?: (
-    pipeline: unknown,
+    pipeline: PipelineDefinition,
     row: Record<string, unknown>,
     batchId: string,
   ) => Promise<RowExecutorResult>;
@@ -114,7 +120,7 @@ export class BatchExecutor {
 
   setRowExecutor(
     fn: (
-      pipeline: unknown,
+      pipeline: PipelineDefinition,
       row: Record<string, unknown>,
       batchId: string,
     ) => Promise<RowExecutorResult>,
@@ -376,6 +382,12 @@ export class BatchExecutor {
       .trim()
       .split('\n')
       .filter(Boolean)
-      .map((line) => JSON.parse(line));
+      .map((line) => {
+        const value: unknown = JSON.parse(line);
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+          throw new Error('JSONL batch rows must be objects');
+        }
+        return value as Record<string, unknown>;
+      });
   }
 }

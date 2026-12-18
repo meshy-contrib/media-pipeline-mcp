@@ -31,27 +31,33 @@ pnpm add @reaatech/media-pipeline-mcp-image-edit
 ## Quick Start
 
 ```typescript
-import { createImageEditOperations } from "@reaatech/media-pipeline-mcp-image-edit";
-import { StabilityProvider } from "@reaatech/media-pipeline-mcp-stability";
-import { ReplicateProvider } from "@reaatech/media-pipeline-mcp-replicate";
+import { createImageEditOperations } from '@reaatech/media-pipeline-mcp-image-edit';
+import { StabilityProvider } from '@reaatech/media-pipeline-mcp-stability';
+import { ReplicateProvider } from '@reaatech/media-pipeline-mcp-replicate';
 
 const ops = createImageEditOperations(artifactRegistry, storage);
 
 // Register providers for delegated operations
-ops.registerProvider("stability", new StabilityProvider({ apiKey: process.env.STABILITY_API_KEY! }));
-ops.registerProvider("replicate", new ReplicateProvider({ apiKey: process.env.REPLICATE_API_KEY! }));
+ops.registerProvider(
+  'stability',
+  new StabilityProvider({ apiKey: process.env.STABILITY_API_KEY! }),
+);
+ops.registerProvider(
+  'replicate',
+  new ReplicateProvider({ apiKey: process.env.REPLICATE_API_KEY! }),
+);
 
 // Local operations (no provider needed)
 
 // Resize an image — Sharp-based, local
-const resized = await ops.resize("img-123", {
+const resized = await ops.resize('img-123', {
   width: 800,
   height: 600,
-  fit: "cover",
+  fit: 'cover',
 });
 
 // Crop an image region — Sharp-based, local
-const cropped = await ops.crop("img-123", {
+const cropped = await ops.crop('img-123', {
   x: 100,
   y: 50,
   width: 400,
@@ -59,9 +65,9 @@ const cropped = await ops.crop("img-123", {
 });
 
 // Composite an overlay image — Sharp-based, local
-const composed = await ops.composite("base-123", "watermark-456", {
-  gravity: "southeast",
-  blend: "over",
+const composed = await ops.composite('base-123', 'watermark-456', {
+  gravity: 'southeast',
+  blend: 'over',
   opacity: 0.5,
 });
 
@@ -69,29 +75,29 @@ const composed = await ops.composite("base-123", "watermark-456", {
 
 // Upscale via external provider
 const upscaled = await ops.upscale({
-  artifactId: "img-123",
+  artifactId: 'img-123',
   scale: 4,
-  model: "real-esrgan",
+  model: 'real-esrgan',
 });
 
 // Remove background
 const cutout = await ops.removeBackground({
-  artifactId: "img-123",
-  provider: "replicate",
+  artifactId: 'img-123',
+  provider: 'replicate',
 });
 
 // Inpaint a region
 const inpainted = await ops.inpaint({
-  artifactId: "img-123",
-  maskArtifactId: "mask-456",  // optional
-  prompt: "Replace this area with blue sky",
+  artifactId: 'img-123',
+  maskArtifactId: 'mask-456', // optional
+  prompt: 'Replace this area with blue sky',
 });
 
 // Describe an image
 const desc = await ops.describe({
-  artifactId: "img-123",
-  detail: "detailed",
-  provider: "anthropic",
+  artifactId: 'img-123',
+  detail: 'detailed',
+  provider: 'anthropic',
 });
 ```
 
@@ -121,7 +127,11 @@ class ImageEditOperations {
   // Local operations (Sharp-based)
   resize(artifactId: string, config: ResizeConfig): Promise<Artifact>;
   crop(artifactId: string, config: CropConfig): Promise<Artifact>;
-  composite(baseArtifactId: string, overlayArtifactId: string, config: CompositeConfig): Promise<Artifact>;
+  composite(
+    baseArtifactId: string,
+    overlayArtifactId: string,
+    config: CompositeConfig,
+  ): Promise<Artifact>;
 
   // Provider-delegated operations
   upscale(config: UpscaleConfig): Promise<Artifact>;
@@ -139,11 +149,11 @@ class ImageEditOperations {
 
 ```typescript
 interface ResizeConfig {
-  width?: number;                       // Target width in pixels
-  height?: number;                      // Target height in pixels
-  fit?: "cover" | "contain" | "fill" | "inside" | "outside";  // Fit mode (default: "cover")
-  position?: number[] | string;         // Position for fit (e.g., "center", [x, y])
-  background?: string;                  // Background color for padding (e.g., "#000000")
+  width?: number; // Target width in pixels
+  height?: number; // Target height in pixels
+  fit?: 'cover' | 'contain' | 'fill' | 'inside' | 'outside'; // Fit mode (default: "cover")
+  position?: number[] | string; // Position for fit (e.g., "center", [x, y])
+  background?: string; // Background color for padding (e.g., "#000000")
 }
 ```
 
@@ -153,10 +163,10 @@ If only one dimension is provided, the other is auto-calculated preserving aspec
 
 ```typescript
 interface CropConfig {
-  x: number;                            // Left coordinate in pixels
-  y: number;                            // Top coordinate in pixels
-  width: number;                        // Crop width in pixels
-  height: number;                       // Crop height in pixels
+  x: number; // Left coordinate in pixels
+  y: number; // Top coordinate in pixels
+  width: number; // Crop width in pixels
+  height: number; // Crop height in pixels
 }
 ```
 
@@ -164,11 +174,11 @@ interface CropConfig {
 
 ```typescript
 interface CompositeConfig {
-  top?: number;                         // Top offset in pixels (overrides gravity)
-  left?: number;                        // Left offset in pixels (overrides gravity)
-  blend?: Sharp.Blend;                  // Blend mode ("over", "multiply", "screen", etc.)
-  gravity?: Sharp.Gravity;              // Position ("north", "southeast", "center", etc.)
-  opacity?: number;                     // Overlay opacity 0–1
+  top?: number; // Top offset in pixels (overrides gravity)
+  left?: number; // Left offset in pixels (overrides gravity)
+  blend?: Sharp.Blend; // Blend mode ("over", "multiply", "screen", etc.)
+  gravity?: Sharp.Gravity; // Position ("north", "southeast", "center", etc.)
+  opacity?: number; // Overlay opacity 0–1
 }
 ```
 
@@ -178,10 +188,10 @@ interface CompositeConfig {
 
 ```typescript
 interface UpscaleConfig {
-  artifactId: string;                   // ID of the image to upscale
-  scale?: 2 | 4;                        // Scale factor (default: 4)
-  model?: string;                       // Model override (default: "real-esrgan")
-  provider?: string;                    // Force specific provider
+  artifactId: string; // ID of the image to upscale
+  scale?: 2 | 4; // Scale factor (default: 4)
+  model?: string; // Model override (default: "real-esrgan")
+  provider?: string; // Force specific provider
 }
 ```
 
@@ -189,8 +199,8 @@ interface UpscaleConfig {
 
 ```typescript
 interface RemoveBackgroundConfig {
-  artifactId: string;                   // ID of the image
-  provider?: string;                    // Force specific provider
+  artifactId: string; // ID of the image
+  provider?: string; // Force specific provider
 }
 ```
 
@@ -198,10 +208,10 @@ interface RemoveBackgroundConfig {
 
 ```typescript
 interface InpaintConfig {
-  artifactId: string;                   // ID of the image to inpaint
-  maskArtifactId?: string;              // Optional mask artifact (white = inpaint area)
-  prompt: string;                       // Description of what to generate in the masked area
-  provider?: string;                    // Force specific provider
+  artifactId: string; // ID of the image to inpaint
+  maskArtifactId?: string; // Optional mask artifact (white = inpaint area)
+  prompt: string; // Description of what to generate in the masked area
+  provider?: string; // Force specific provider
 }
 ```
 
@@ -209,9 +219,9 @@ interface InpaintConfig {
 
 ```typescript
 interface DescribeConfig {
-  artifactId: string;                   // ID of the image to describe
-  detail?: "brief" | "detailed" | "structured";  // Level of detail (default: "detailed")
-  provider?: string;                    // Force specific provider
+  artifactId: string; // ID of the image to describe
+  detail?: 'brief' | 'detailed' | 'structured'; // Level of detail (default: "detailed")
+  provider?: string; // Force specific provider
 }
 ```
 
@@ -221,98 +231,104 @@ interface DescribeConfig {
 
 ```typescript
 // Fix width, auto-height (preserves aspect ratio)
-await ops.resize("img-123", { width: 800, fit: "inside" });
+await ops.resize('img-123', { width: 800, fit: 'inside' });
 
 // Fix height, auto-width (preserves aspect ratio)
-await ops.resize("img-123", { height: 600, fit: "inside" });
+await ops.resize('img-123', { height: 600, fit: 'inside' });
 
 // Exact dimensions with fit mode
-await ops.resize("img-123", {
+await ops.resize('img-123', {
   width: 800,
   height: 600,
-  fit: "cover",     // crops to fill
+  fit: 'cover', // crops to fill
 });
 
-await ops.resize("img-123", {
+await ops.resize('img-123', {
   width: 800,
   height: 600,
-  fit: "contain",   // letterboxes to fit
+  fit: 'contain', // letterboxes to fit
 });
 
-await ops.resize("img-123", {
+await ops.resize('img-123', {
   width: 800,
   height: 600,
-  fit: "fill",      // stretches to fill
+  fit: 'fill', // stretches to fill
 });
 ```
 
 ### Crop with Exact Coordinates
 
 ```typescript
-const cropped = await ops.crop("img-123", {
+const cropped = await ops.crop('img-123', {
   x: 100,
   y: 50,
   width: 400,
   height: 300,
 });
 
-console.log(cropped.metadata.width);   // 400
-console.log(cropped.metadata.height);  // 300
-console.log(cropped.metadata.cropX);   // 100
-console.log(cropped.metadata.cropY);   // 50
+console.log(cropped.metadata.width); // 400
+console.log(cropped.metadata.height); // 300
+console.log(cropped.metadata.cropX); // 100
+console.log(cropped.metadata.cropY); // 50
 ```
 
 ### Composite with Gravity Positioning
 
 ```typescript
 // Position watermark at bottom-right
-await ops.composite("photo-123", "logo-456", {
-  gravity: "southeast",
-  blend: "over",
+await ops.composite('photo-123', 'logo-456', {
+  gravity: 'southeast',
+  blend: 'over',
   opacity: 0.3,
 });
 
 // Center overlay with custom blend mode
-await ops.composite("photo-123", "texture-789", {
-  gravity: "center",
-  blend: "multiply",
+await ops.composite('photo-123', 'texture-789', {
+  gravity: 'center',
+  blend: 'multiply',
   opacity: 1.0,
 });
 
 // Exact pixel positioning (overrides gravity)
-await ops.composite("photo-123", "overlay-456", {
+await ops.composite('photo-123', 'overlay-456', {
   top: 50,
   left: 100,
-  blend: "over",
+  blend: 'over',
 });
 ```
 
 ### Provider Delegation with Fallback
 
 ```typescript
-import { StabilityProvider } from "@reaatech/media-pipeline-mcp-stability";
-import { ReplicateProvider } from "@reaatech/media-pipeline-mcp-replicate";
+import { StabilityProvider } from '@reaatech/media-pipeline-mcp-stability';
+import { ReplicateProvider } from '@reaatech/media-pipeline-mcp-replicate';
 
 const ops = createImageEditOperations(artifactRegistry, storage);
 
 // Register multiple providers — operations auto-route to first capable provider
-ops.registerProvider("replicate", new ReplicateProvider({ apiKey: process.env.REPLICATE_API_KEY! }));
-ops.registerProvider("stability", new StabilityProvider({ apiKey: process.env.STABILITY_API_KEY! }));
+ops.registerProvider(
+  'replicate',
+  new ReplicateProvider({ apiKey: process.env.REPLICATE_API_KEY! }),
+);
+ops.registerProvider(
+  'stability',
+  new StabilityProvider({ apiKey: process.env.STABILITY_API_KEY! }),
+);
 
 // Upscale — routes to first provider supporting "image.upscale"
 const upscaled = await ops.upscale({
-  artifactId: "img-123",
+  artifactId: 'img-123',
   scale: 4,
 });
-console.log(upscaled.metadata.provider);  // "replicate" (first registered)
-console.log(upscaled.metadata.scale);     // 4
-console.log(upscaled.metadata.costUsd);   // 0.02
+console.log(upscaled.metadata.provider); // "replicate" (first registered)
+console.log(upscaled.metadata.scale); // 4
+console.log(upscaled.metadata.costUsd); // 0.02
 
 // Force a specific provider
 const withStability = await ops.upscale({
-  artifactId: "img-123",
+  artifactId: 'img-123',
   scale: 4,
-  provider: "stability",  // explicitly use Stability
+  provider: 'stability', // explicitly use Stability
 });
 ```
 
@@ -321,20 +337,20 @@ const withStability = await ops.upscale({
 ```typescript
 // Brief description
 const brief = await ops.describe({
-  artifactId: "img-123",
-  detail: "brief",
+  artifactId: 'img-123',
+  detail: 'brief',
 });
 
 // Detailed description (default)
 const detailed = await ops.describe({
-  artifactId: "img-123",
-  detail: "detailed",
+  artifactId: 'img-123',
+  detail: 'detailed',
 });
 
 // Structured description
 const structured = await ops.describe({
-  artifactId: "img-123",
-  detail: "structured",
+  artifactId: 'img-123',
+  detail: 'structured',
 });
 ```
 
@@ -343,15 +359,15 @@ const structured = await ops.describe({
 ```typescript
 // Inpaint using a separate mask artifact
 const inpainted = await ops.inpaint({
-  artifactId: "img-123",
-  maskArtifactId: "mask-456",  // white areas in mask = to be inpainted
-  prompt: "Replace with a brick wall texture",
+  artifactId: 'img-123',
+  maskArtifactId: 'mask-456', // white areas in mask = to be inpainted
+  prompt: 'Replace with a brick wall texture',
 });
 
 // Inpaint without a mask (full image transformation)
 const transformed = await ops.inpaint({
-  artifactId: "img-123",
-  prompt: "Add snow mountains in the background",
+  artifactId: 'img-123',
+  prompt: 'Add snow mountains in the background',
 });
 ```
 

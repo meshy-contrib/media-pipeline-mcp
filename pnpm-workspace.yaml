@@ -1,6 +1,82 @@
 packages:
-  - 'packages/*'
+  - "packages/*"
 
-peerDependencyRules:
-  allowedVersions:
-    '@opentelemetry/api': '^1.9.0'
+shamefullyHoist: false
+strictPeerDependencies: true
+
+allowBuilds:
+  "@contentauth/c2pa-node": true
+  esbuild: true
+  protobufjs: true
+  sharp: true
+
+overrides:
+  protobufjs@<7.6.6: ^7.6.6
+  protobufjs-cli: ">=1.2.1 <2.0.0"
+  fast-uri@<3.1.9: ">=3.1.9"
+  fast-xml-parser@<5.12.1: ">=5.12.1"
+  "@grpc/grpc-js@>=1.14.0 <1.14.5": ^1.14.5
+  "@hono/node-server@<2.1.3": ^2.1.3
+  body-parser@>=2.0.0 <2.4.0: ^2.4.0
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
+  esbuild@>=0.27.3 <0.28.1: ^0.28.2
+  hono@<4.13.16: ^4.13.16
+  ip-address@<10.7.4: ^10.7.4
+  postcss@<8.5.23: ^8.5.23
+  proxy-addr@>=2.0.0 <2.0.8: ^2.0.8
+  qs@>=6.0.0 <6.16.1: ^6.16.1
+  semver@>=7.0.0 <7.8.6: ^7.8.6
+  source-map-js@<1.2.2: ^1.2.2
+  unzipper@<0.12.5: ^0.12.5
+  vite@>=7.0.0 <7.3.8: ^7.3.8
+  ws@>=8.0.0 <8.23.0: ^8.23.3
+minimumReleaseAgeExclude:
+  - "@aws-sdk/checksums@3.1003.0"
+  - "@aws-sdk/client-kms@3.1193.0"
+  - "@aws-sdk/client-s3@3.1193.0"
+  - "@aws-sdk/client-secrets-manager@3.1193.0"
+  - "@aws-sdk/core@3.982.2"
+  - "@aws-sdk/credential-provider-env@3.972.91"
+  - "@aws-sdk/credential-provider-http@3.973.2"
+  - "@aws-sdk/credential-provider-ini@3.974.2"
+  - "@aws-sdk/credential-provider-login@3.973.2"
+  - "@aws-sdk/credential-provider-node@3.973.2"
+  - "@aws-sdk/credential-provider-process@3.972.91"
+  - "@aws-sdk/credential-provider-sso@3.974.2"
+  - "@aws-sdk/credential-provider-web-identity@3.973.2"
+  - "@aws-sdk/middleware-sdk-s3@3.972.98"
+  - "@aws-sdk/nested-clients@3.998.10"
+  - "@aws-sdk/s3-request-presigner@3.1193.0"
+  - "@aws-sdk/token-providers@3.1193.0"
+  - "@contentauth/c2pa-node@0.12.4"
+  - "@modelcontextprotocol/sdk@1.32.3"
+  - "@turbo/darwin-64@2.11.17"
+  - "@turbo/darwin-arm64@2.11.17"
+  - "@turbo/linux-64@2.11.17"
+  - "@turbo/linux-arm64@2.11.17"
+  - "@turbo/windows-64@2.11.17"
+  - "@turbo/windows-arm64@2.11.17"
+  - "@typescript/typescript-aix-ppc64@7.1.2"
+  - "@typescript/typescript-android-arm64@7.1.2"
+  - "@typescript/typescript-darwin-arm64@7.1.2"
+  - "@typescript/typescript-darwin-x64@7.1.2"
+  - "@typescript/typescript-freebsd-arm64@7.1.2"
+  - "@typescript/typescript-freebsd-x64@7.1.2"
+  - "@typescript/typescript-linux-arm64@7.1.2"
+  - "@typescript/typescript-linux-arm@7.1.2"
+  - "@typescript/typescript-linux-loong64@7.1.2"
+  - "@typescript/typescript-linux-mips64el@7.1.2"
+  - "@typescript/typescript-linux-ppc64@7.1.2"
+  - "@typescript/typescript-linux-riscv64@7.1.2"
+  - "@typescript/typescript-linux-s390x@7.1.2"
+  - "@typescript/typescript-linux-x64@7.1.2"
+  - "@typescript/typescript-netbsd-arm64@7.1.2"
+  - "@typescript/typescript-netbsd-x64@7.1.2"
+  - "@typescript/typescript-openbsd-arm64@7.1.2"
+  - "@typescript/typescript-openbsd-x64@7.1.2"
+  - "@typescript/typescript-sunos-x64@7.1.2"
+  - "@typescript/typescript-win32-arm64@7.1.2"
+  - "@typescript/typescript-win32-x64@7.1.2"
+  - turbo@2.11.17
+  - typescript@7.1.2
+  - "@deepgram/sdk@5.24.0"

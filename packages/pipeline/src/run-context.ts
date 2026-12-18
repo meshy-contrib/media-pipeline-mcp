@@ -1,4 +1,10 @@
-import type { ContextRef, RunContext } from '@reaatech/media-pipeline-mcp-core';
+import type {
+  BrandKit,
+  ContextRef,
+  RunContext,
+  StyleRef,
+  VoiceRef,
+} from '@reaatech/media-pipeline-mcp-core';
 import { ContextRefTypeError, ContextRefUnknownError } from '@reaatech/media-pipeline-mcp-core';
 
 /**
@@ -16,7 +22,23 @@ const INPUT_KEY_EXPECTED_REF_KIND: Record<string, ContextRef['kind']> = {
   negative_style: 'style',
 };
 
+export type ResolvedContextValue =
+  | Pick<VoiceRef, 'provider' | 'voiceId' | 'settings'>
+  | Pick<StyleRef, 'description' | 'negative'>
+  | BrandKit[keyof BrandKit];
+
 export class ContextResolver {
+  resolve(
+    context: RunContext,
+    ref: Extract<ContextRef, { kind: 'voice' | 'style' }>,
+    provider: string,
+  ): ResolvedContextValue;
+  resolve(
+    context: RunContext,
+    ref: Extract<ContextRef, { kind: 'brand' }>,
+    provider: string,
+  ): unknown;
+  resolve(context: RunContext, ref: ContextRef, provider: string): unknown;
   resolve(context: RunContext, ref: ContextRef, provider: string): unknown {
     switch (ref.kind) {
       case 'voice': {

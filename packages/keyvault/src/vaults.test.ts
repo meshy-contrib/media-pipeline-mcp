@@ -2,6 +2,24 @@ import { KeyVaultUnavailableError, TenantNotFoundError } from '@reaatech/media-p
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnvKeyVault, InMemoryKeyVault } from './vaults.js';
 
+const mockSend = vi.hoisted(() => vi.fn());
+const mockAccessSecretVersion = vi.hoisted(() => vi.fn());
+
+vi.mock('@aws-sdk/client-secrets-manager', () => ({
+  SecretsManagerClient: vi.fn(function (this: { send: typeof mockSend }) {
+    this.send = mockSend;
+  }),
+  GetSecretValueCommand: vi.fn(function (this: Record<string, unknown>, args: unknown) {
+    Object.assign(this, args);
+  }),
+}));
+
+vi.mock('@google-cloud/secret-manager', () => ({
+  SecretManagerServiceClient: vi.fn(function () {
+    return { accessSecretVersion: mockAccessSecretVersion };
+  }),
+}));
+
 describe('InMemoryKeyVault', () => {
   let vault: InMemoryKeyVault;
 
@@ -135,17 +153,6 @@ describe('EnvKeyVault', () => {
 });
 
 describe('AwsSecretsManagerKeyVault', () => {
-  const mockSend = vi.hoisted(() => vi.fn());
-
-  vi.mock('@aws-sdk/client-secrets-manager', () => ({
-    SecretsManagerClient: vi.fn(function (this: any) {
-      this.send = mockSend;
-    }),
-    GetSecretValueCommand: vi.fn(function (this: any, args: unknown) {
-      Object.assign(this, args);
-    }),
-  }));
-
   beforeEach(() => {
     mockSend.mockReset();
   });
@@ -230,14 +237,6 @@ describe('AwsSecretsManagerKeyVault', () => {
 });
 
 describe('GcpSecretManagerKeyVault', () => {
-  const mockAccessSecretVersion = vi.hoisted(() => vi.fn());
-
-  vi.mock('@google-cloud/secret-manager', () => ({
-    SecretManagerServiceClient: vi.fn(function () {
-      return { accessSecretVersion: mockAccessSecretVersion };
-    }),
-  }));
-
   beforeEach(() => {
     mockAccessSecretVersion.mockReset();
   });
@@ -254,8 +253,7 @@ describe('GcpSecretManagerKeyVault', () => {
   });
 
   it('throws TenantNotFoundError on NOT_FOUND (code 5)', async () => {
-    const err = new Error('not found');
-    (err as unknown as { code: number }).code = 5;
+    const err = Object.assign(new Error('not found'), { code: 5 });
     mockAccessSecretVersion.mockRejectedValue(err);
     const { GcpSecretManagerKeyVault } = await import('./gcp-secret-vault.js');
     const vault = new GcpSecretManagerKeyVault({ projectId: 'my-project' });
@@ -278,8 +276,7 @@ describe('GcpSecretManagerKeyVault', () => {
   });
 
   it('health returns healthy on NOT_FOUND', async () => {
-    const err = new Error('not found');
-    (err as unknown as { code: number }).code = 5;
+    const err = Object.assign(new Error('not found'), { code: 5 });
     mockAccessSecretVersion.mockRejectedValue(err);
     const { GcpSecretManagerKeyVault } = await import('./gcp-secret-vault.js');
     const vault = new GcpSecretManagerKeyVault({ projectId: 'my-project' });

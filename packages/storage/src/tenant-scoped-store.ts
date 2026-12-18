@@ -1,4 +1,4 @@
-import type { ArtifactMeta, ArtifactStore, StorageResult } from './types.js';
+import type { ArtifactData, ArtifactMeta, ArtifactStore, StorageResult } from './types.js';
 
 /**
  * F18 per-tenant artifact prefix.
@@ -33,11 +33,7 @@ export class TenantScopedArtifactStore implements ArtifactStore {
     return `${prefix}${id}`;
   }
 
-  async put(
-    id: string,
-    data: Buffer | NodeJS.ReadableStream | unknown,
-    meta: ArtifactMeta,
-  ): Promise<string> {
+  async put(id: string, data: ArtifactData, meta: ArtifactMeta): Promise<string> {
     return this.inner.put(this.scope(id), data, meta);
   }
 

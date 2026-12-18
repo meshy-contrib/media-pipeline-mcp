@@ -29,7 +29,7 @@ pnpm add @reaatech/media-pipeline-mcp-meshy
 ## Quick Start
 
 ```typescript
-import { MeshyProvider } from "@reaatech/media-pipeline-mcp-meshy";
+import { MeshyProvider } from '@reaatech/media-pipeline-mcp-meshy';
 
 const provider = new MeshyProvider({
   apiKey: process.env.MESHY_API_KEY!,
@@ -37,27 +37,27 @@ const provider = new MeshyProvider({
 
 // Text-to-3D preview
 const result = await provider.execute({
-  operation: "mesh.generate",
+  operation: 'mesh.generate',
   params: {
-    prompt: "A medieval wooden treasure chest with iron bands",
-    format: "glb",
+    prompt: 'A medieval wooden treasure chest with iron bands',
+    format: 'glb',
   },
   config: {},
 });
 
 console.log(result.metadata.format); // "glb"
-console.log(result.metadata.taskId);  // "abc123..."
-console.log(result.costUsd);          // 0.20
+console.log(result.metadata.taskId); // "abc123..."
+console.log(result.costUsd); // 0.20
 ```
 
 With PBR textures and polygon budget:
 
 ```typescript
 const result = await provider.execute({
-  operation: "mesh.generate",
+  operation: 'mesh.generate',
   params: {
-    prompt: "A sci-fi plasma rifle with glowing accents",
-    format: "fbx",
+    prompt: 'A sci-fi plasma rifle with glowing accents',
+    format: 'fbx',
     polyBudget: 50000,
     texture: {
       enabled: true,
@@ -69,18 +69,18 @@ const result = await provider.execute({
 });
 
 console.log(result.metadata.hasTextures); // true
-console.log(result.costUsd);              // 0.40
+console.log(result.costUsd); // 0.40
 ```
 
 Image-to-3D from a reference:
 
 ```typescript
 const result = await provider.execute({
-  operation: "mesh.generate",
+  operation: 'mesh.generate',
   params: {
-    prompt: "A vintage rotary phone",
-    sourceArtifactId: "https://example.com/reference-phone.jpg",
-    format: "usdz",
+    prompt: 'A vintage rotary phone',
+    sourceArtifactId: 'https://example.com/reference-phone.jpg',
+    format: 'usdz',
     texture: { enabled: true, pbr: true },
   },
   config: {},
@@ -89,18 +89,18 @@ const result = await provider.execute({
 
 ## Supported Operations
 
-| Operation | API Endpoint | Description |
-|-----------|-------------|-------------|
+| Operation       | API Endpoint                                          | Description                                           |
+| --------------- | ----------------------------------------------------- | ----------------------------------------------------- |
 | `mesh.generate` | `/openapi/v2/text-to-3d` or `/openapi/v2/image-to-3d` | Text-to-3D or image-to-3D mesh generation via Meshy-4 |
 
 ## Configuration
 
 ```typescript
 interface MeshyConfig {
-  apiKey: string;            // Required — Meshy API key (or set MESHY_API_KEY env var)
-  baseUrl?: string;           // Default: "https://api.meshy.ai"
-  pollIntervalMs?: number;    // Default: 5000
-  maxWaitMs?: number;         // Default: 600000 (10 min)
+  apiKey: string; // Required — Meshy API key (or set MESHY_API_KEY env var)
+  baseUrl?: string; // Default: "https://api.meshy.ai"
+  pollIntervalMs?: number; // Default: 5000
+  maxWaitMs?: number; // Default: 600000 (10 min)
 }
 ```
 
@@ -110,14 +110,14 @@ interface MeshyConfig {
 
 Main provider class extending `MediaProvider`.
 
-| Member | Type | Description |
-|--------|------|-------------|
-| `supportedOperations` | `string[]` | `['mesh.generate']` |
-| `supportsStreaming` | `Set<string>` | `{'mesh.generate'}` |
-| `supportsWebhooks` | `boolean` | `true` — webhook delivery supported by Meshy API |
-| `healthCheck()` | `Promise<ProviderHealth>` | Checks `/openapi/v2/users/me` endpoint |
-| `estimateCost(input)` | `Promise<CostEstimate>` | Returns cost based on mode (preview/refine) |
-| `execute(input)` | `Promise<ProviderOutput>` | Creates task, polls for completion, downloads mesh file |
+| Member                | Type                      | Description                                             |
+| --------------------- | ------------------------- | ------------------------------------------------------- |
+| `supportedOperations` | `string[]`                | `['mesh.generate']`                                     |
+| `supportsStreaming`   | `Set<string>`             | `{'mesh.generate'}`                                     |
+| `supportsWebhooks`    | `boolean`                 | `true` — webhook delivery supported by Meshy API        |
+| `healthCheck()`       | `Promise<ProviderHealth>` | Checks `/openapi/v2/users/me` endpoint                  |
+| `estimateCost(input)` | `Promise<CostEstimate>`   | Returns cost based on mode (preview/refine)             |
+| `execute(input)`      | `Promise<ProviderOutput>` | Creates task, polls for completion, downloads mesh file |
 
 ### `MeshyConfig`
 
@@ -125,44 +125,44 @@ Configuration interface (see Configuration section above).
 
 ## Mesh Generation Parameters
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `prompt` | `string` | — | Text description of the 3D model to generate |
-| `sourceArtifactId` | `string` | — | Reference image URL — triggers image-to-3D path when present |
-| `format` | `string` | `"glb"` | Output format: `"glb"`, `"fbx"`, `"obj"`, or `"usdz"` |
-| `polyBudget` | `number` | — | Target polygon count for the generated mesh |
-| `texture` | `object` | — | Texture configuration object |
-| `texture.enabled` | `boolean` | — | Enable texture generation (switches to refine mode) |
-| `texture.pbr` | `boolean` | `false` | Enable PBR (physically-based rendering) textures |
-| `texture.resolution` | `number` | — | Texture resolution in pixels (e.g. 1024, 2048) |
+| Parameter            | Type      | Default | Description                                                  |
+| -------------------- | --------- | ------- | ------------------------------------------------------------ |
+| `prompt`             | `string`  | —       | Text description of the 3D model to generate                 |
+| `sourceArtifactId`   | `string`  | —       | Reference image URL — triggers image-to-3D path when present |
+| `format`             | `string`  | `"glb"` | Output format: `"glb"`, `"fbx"`, `"obj"`, or `"usdz"`        |
+| `polyBudget`         | `number`  | —       | Target polygon count for the generated mesh                  |
+| `texture`            | `object`  | —       | Texture configuration object                                 |
+| `texture.enabled`    | `boolean` | —       | Enable texture generation (switches to refine mode)          |
+| `texture.pbr`        | `boolean` | `false` | Enable PBR (physically-based rendering) textures             |
+| `texture.resolution` | `number`  | —       | Texture resolution in pixels (e.g. 1024, 2048)               |
 
 ## Output Metadata
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `provider` | `string` | `"meshy"` |
-| `taskId` | `string` | Meshy task ID |
-| `format` | `string` | Actual output format |
-| `requestedFormat` | `string` | Format requested by caller |
-| `hasTextures` | `boolean` | Whether textures were generated |
-| `hasAnimation` | `boolean` | `false` — static mesh |
-| `prompt` | `string` | Original generation prompt |
-| `sourceArtifactId` | `string` | Reference image URL if image-to-3D |
+| Field              | Type      | Description                        |
+| ------------------ | --------- | ---------------------------------- |
+| `provider`         | `string`  | `"meshy"`                          |
+| `taskId`           | `string`  | Meshy task ID                      |
+| `format`           | `string`  | Actual output format               |
+| `requestedFormat`  | `string`  | Format requested by caller         |
+| `hasTextures`      | `boolean` | Whether textures were generated    |
+| `hasAnimation`     | `boolean` | `false` — static mesh              |
+| `prompt`           | `string`  | Original generation prompt         |
+| `sourceArtifactId` | `string`  | Reference image URL if image-to-3D |
 
 ## MIME Types by Format
 
-| Format | MIME Type |
-|--------|-----------|
-| `glb` | `model/gltf-binary` |
-| `fbx` | `application/octet-stream` |
-| `obj` | `text/plain` |
-| `usdz` | `model/vnd.usdz+zip` |
+| Format | MIME Type                  |
+| ------ | -------------------------- |
+| `glb`  | `model/gltf-binary`        |
+| `fbx`  | `application/octet-stream` |
+| `obj`  | `text/plain`               |
+| `usdz` | `model/vnd.usdz+zip`       |
 
 ## Cost Estimation
 
-| Operation | Mode | Estimated Cost |
-|-----------|------|---------------|
-| `mesh.generate` | Preview | $0.20 / generation |
+| Operation       | Mode                   | Estimated Cost     |
+| --------------- | ---------------------- | ------------------ |
+| `mesh.generate` | Preview                | $0.20 / generation |
 | `mesh.generate` | Refine (with textures) | $0.40 / generation |
 
 ## Related Packages

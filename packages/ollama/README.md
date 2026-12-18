@@ -29,18 +29,18 @@ pnpm add @reaatech/media-pipeline-mcp-ollama
 ## Quick Start
 
 ```typescript
-import { OllamaProvider } from "@reaatech/media-pipeline-mcp-ollama";
+import { OllamaProvider } from '@reaatech/media-pipeline-mcp-ollama';
 
 const provider = new OllamaProvider({
-  baseUrl: "http://localhost:11434",
-  defaultModel: "llama3.2",
+  baseUrl: 'http://localhost:11434',
+  defaultModel: 'llama3.2',
 });
 
 // Text completion
 const textResult = await provider.execute({
-  operation: "text.complete",
+  operation: 'text.complete',
   params: {
-    prompt: "Write a haiku about cherry blossoms",
+    prompt: 'Write a haiku about cherry blossoms',
     temperature: 0.7,
     max_tokens: 100,
   },
@@ -52,10 +52,10 @@ console.log(textResult.metadata.model); // "llama3.2"
 
 // Embedding generation
 const embedResult = await provider.execute({
-  operation: "embedding.generate",
+  operation: 'embedding.generate',
   params: {
-    input: "What is the meaning of life?",
-    model: "nomic-embed-text",
+    input: 'What is the meaning of life?',
+    model: 'nomic-embed-text',
   },
   config: {},
 });
@@ -65,11 +65,11 @@ console.log(embedResult.metadata.dimensions); // e.g. 768
 
 // Image description (requires multimodal model)
 const descResult = await provider.execute({
-  operation: "image.describe",
+  operation: 'image.describe',
   params: {
     artifact_data: imageBuffer,
-    model: "llama3.2-vision",
-    prompt: "Describe this image in detail.",
+    model: 'llama3.2-vision',
+    prompt: 'Describe this image in detail.',
   },
   config: {},
 });
@@ -81,29 +81,29 @@ With auto-pull enabled:
 
 ```typescript
 const provider = new OllamaProvider({
-  baseUrl: "http://localhost:11434",
-  autoPull: true,     // Pull models automatically if not present
-  defaultModel: "llama3.2",
+  baseUrl: 'http://localhost:11434',
+  autoPull: true, // Pull models automatically if not present
+  defaultModel: 'llama3.2',
 });
 ```
 
 ## Supported Operations
 
-| Operation | Ollama API Endpoint | Description |
-|-----------|-------------------|-------------|
-| `text.complete` | `/api/generate` | Text generation with prompt, system message, temperature, and max token control |
-| `embedding.generate` | `/api/embeddings` | Generate vector embeddings for text input |
-| `image.describe` | `/api/generate` | Describe images using multimodal vision models |
+| Operation            | Ollama API Endpoint | Description                                                                     |
+| -------------------- | ------------------- | ------------------------------------------------------------------------------- |
+| `text.complete`      | `/api/generate`     | Text generation with prompt, system message, temperature, and max token control |
+| `embedding.generate` | `/api/embeddings`   | Generate vector embeddings for text input                                       |
+| `image.describe`     | `/api/generate`     | Describe images using multimodal vision models                                  |
 
 ## Configuration
 
 ```typescript
 interface OllamaConfig {
-  baseUrl?: string;        // Default: "http://localhost:11434"
-  defaultModel?: string;   // Default: "llama3.2"
-  timeoutMs?: number;      // Default: 120000 (2 min)
-  headers?: Record<string, string>;  // Custom HTTP headers
-  autoPull?: boolean;      // Default: false — auto-pull missing models
+  baseUrl?: string; // Default: "http://localhost:11434"
+  defaultModel?: string; // Default: "llama3.2"
+  timeoutMs?: number; // Default: 120000 (2 min)
+  headers?: Record<string, string>; // Custom HTTP headers
+  autoPull?: boolean; // Default: false — auto-pull missing models
 }
 ```
 
@@ -113,14 +113,14 @@ interface OllamaConfig {
 
 Main provider class extending `MediaProvider`.
 
-| Member | Type | Description |
-|--------|------|-------------|
-| `supportedOperations` | `string[]` | `['text.complete', 'embedding.generate', 'image.describe']` |
-| `supportsStreaming` | `Set<string>` | `{'text.complete', 'embedding.generate'}` |
-| `supportsWebhooks` | `boolean` | `false` — Ollama has no outbound webhooks |
-| `healthCheck()` | `Promise<ProviderHealth>` | Checks `/api/tags` endpoint |
-| `estimateCost()` | `Promise<CostEstimate>` | Always returns `{ costUsd: 0 }` |
-| `execute(input)` | `Promise<ProviderOutput>` | Routes to `textComplete`, `embeddingGenerate`, or `imageDescribe` |
+| Member                | Type                      | Description                                                       |
+| --------------------- | ------------------------- | ----------------------------------------------------------------- |
+| `supportedOperations` | `string[]`                | `['text.complete', 'embedding.generate', 'image.describe']`       |
+| `supportsStreaming`   | `Set<string>`             | `{'text.complete', 'embedding.generate'}`                         |
+| `supportsWebhooks`    | `boolean`                 | `false` — Ollama has no outbound webhooks                         |
+| `healthCheck()`       | `Promise<ProviderHealth>` | Checks `/api/tags` endpoint                                       |
+| `estimateCost()`      | `Promise<CostEstimate>`   | Always returns `{ costUsd: 0 }`                                   |
+| `execute(input)`      | `Promise<ProviderOutput>` | Routes to `textComplete`, `embeddingGenerate`, or `imageDescribe` |
 
 ### `createOllamaProvider(config?)`
 
@@ -132,38 +132,38 @@ Configuration interface (see Configuration section above).
 
 ## Text Completion Parameters
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `prompt` | `string` | — | Input text prompt (required) |
-| `model` | `string` | Provider default | Model name to use |
-| `system` | `string` | — | System prompt |
-| `temperature` | `number` | — | Sampling temperature |
-| `max_tokens` | `number` | — | Maximum output tokens |
-| `stream` | `boolean` | `false` | Streaming mode (use `supportsStreaming` metadata) |
+| Parameter     | Type      | Default          | Description                                       |
+| ------------- | --------- | ---------------- | ------------------------------------------------- |
+| `prompt`      | `string`  | —                | Input text prompt (required)                      |
+| `model`       | `string`  | Provider default | Model name to use                                 |
+| `system`      | `string`  | —                | System prompt                                     |
+| `temperature` | `number`  | —                | Sampling temperature                              |
+| `max_tokens`  | `number`  | —                | Maximum output tokens                             |
+| `stream`      | `boolean` | `false`          | Streaming mode (use `supportsStreaming` metadata) |
 
 ## Embedding Parameters
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `input` | `string` | — | Text to embed (required) |
-| `model` | `string` | Provider default | Embedding model name |
+| Parameter | Type     | Default          | Description              |
+| --------- | -------- | ---------------- | ------------------------ |
+| `input`   | `string` | —                | Text to embed (required) |
+| `model`   | `string` | Provider default | Embedding model name     |
 
 ## Image Description Parameters
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `artifact_data` | `Buffer` | — | Image data buffer (required) |
-| `model` | `string` | `"llama3.2-vision"` | Multimodal model name |
-| `prompt` | `string` | `"Describe this image in detail."` | Custom description prompt |
-| `detail` | `string` | `"detailed"` | Detail level metadata |
+| Parameter       | Type     | Default                            | Description                  |
+| --------------- | -------- | ---------------------------------- | ---------------------------- |
+| `artifact_data` | `Buffer` | —                                  | Image data buffer (required) |
+| `model`         | `string` | `"llama3.2-vision"`                | Multimodal model name        |
+| `prompt`        | `string` | `"Describe this image in detail."` | Custom description prompt    |
+| `detail`        | `string` | `"detailed"`                       | Detail level metadata        |
 
 ## Cost Estimation
 
-| Operation | Estimated Cost |
-|-----------|---------------|
-| `text.complete` | $0.00 (local) |
-| `embedding.generate` | $0.00 (local) |
-| `image.describe` | $0.00 (local) |
+| Operation            | Estimated Cost |
+| -------------------- | -------------- |
+| `text.complete`      | $0.00 (local)  |
+| `embedding.generate` | $0.00 (local)  |
+| `image.describe`     | $0.00 (local)  |
 
 ## Related Packages
 

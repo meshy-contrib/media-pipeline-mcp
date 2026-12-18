@@ -1,5 +1,12 @@
+import { Readable } from 'node:stream';
 import type { S3Client } from '@aws-sdk/client-s3';
-import type { ArtifactMeta, ArtifactStore, S3StorageConfig, StorageResult } from './types.js';
+import type {
+  ArtifactData,
+  ArtifactMeta,
+  ArtifactStore,
+  S3StorageConfig,
+  StorageResult,
+} from './types.js';
 
 export class S3Storage implements ArtifactStore {
   private bucket: string;
@@ -43,7 +50,7 @@ export class S3Storage implements ArtifactStore {
     return this.prefix ? `${this.prefix}${id}` : id;
   }
 
-  async put(id: string, data: Buffer | NodeJS.ReadableStream, meta: ArtifactMeta): Promise<string> {
+  async put(id: string, data: ArtifactData, meta: ArtifactMeta): Promise<string> {
     const client = await this.getClient();
     const { PutObjectCommand } = await import('@aws-sdk/client-s3');
 
@@ -57,7 +64,7 @@ export class S3Storage implements ArtifactStore {
         Body: buffer,
         ContentType: meta.mimeType,
         Metadata: {
-          artifactType: meta.type,
+          artifactType: String(meta.type),
           sourceStep: meta.sourceStep || '',
           metadata: JSON.stringify(meta.metadata || {}),
         },
@@ -92,10 +99,12 @@ export class S3Storage implements ArtifactStore {
           : undefined,
       };
 
-      return {
-        data: response.Body as Buffer | ReadableStream,
-        meta,
-      };
+      const data = response.Body;
+      if (!data || (!Buffer.isBuffer(data) && !(data instanceof Readable))) {
+        throw new Error(`Unsupported artifact data for: ${id}`);
+      }
+
+      return { data, meta };
     } catch (error) {
       const err = error as { name?: string; $metadata?: { httpStatusCode?: number } };
       if (err.name === 'NoSuchKey' || err.$metadata?.httpStatusCode === 404) {
@@ -157,16 +166,10 @@ export class S3Storage implements ArtifactStore {
 
       const id = this.prefix ? key.substring(this.prefix.length) : key;
 
-      // Try to extract metadata from the object if it was stored with metadata
-      const storedMeta = (object as unknown as { Metadata?: Record<string, string> }).Metadata
-        ?.artifacttype;
-      const storedMimeType = (object as unknown as { Metadata?: Record<string, string> }).Metadata
-        ?.mimetype;
-
       metas.push({
         id,
-        type: (storedMeta as ArtifactMeta['type']) || this.guessTypeFromKey(key),
-        mimeType: storedMimeType || this.guessMimeTypeFromKey(key),
+        type: this.guessTypeFromKey(key),
+        mimeType: this.guessMimeTypeFromKey(key),
       });
     }
 
@@ -246,8 +249,7 @@ export class S3Storage implements ArtifactStore {
   private async streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
     const chunks: Uint8Array[] = [];
 
-    const nodeStream = stream as unknown as NodeJS.ReadableStream;
-    for await (const chunk of nodeStream) {
+    for await (const chunk of stream) {
       chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
     }
 

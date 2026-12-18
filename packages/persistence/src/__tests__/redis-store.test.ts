@@ -53,7 +53,11 @@ class FakeRedis implements RedisClientLike {
     return this.strings.get(key) ?? null;
   }
 
-  async set(key: string, value: string, ...args: unknown[]): Promise<unknown> {
+  async set(
+    key: string,
+    value: string,
+    ...args: [] | ['EX', number] | ['NX', 'EX', number]
+  ): Promise<'OK' | 1 | null> {
     this.maybeFail();
     let nx = false;
     for (let i = 0; i < args.length; i++) {

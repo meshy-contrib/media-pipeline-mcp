@@ -1,24 +1,48 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ComfyUIConfig } from '../comfyui-provider.js';
+import type { ComfyNodeOutput, ComfyUIConfig, ComfyValue } from '../comfyui-provider.js';
 import { ComfyUIProvider } from '../comfyui-provider.js';
 
 const mockInput = { operation: '', params: {}, config: {} };
 
-type ComfyUIProviderForTest = {
-  baseUrl: string;
-  pollIntervalMs: number;
-  retentionMs: number;
-  downloadOutputs: boolean;
-  pollForCompletion(promptId: string): Promise<Record<string, unknown>>;
-  mimeTypeFromFilename(filename: string): string;
-  setNestedValue(obj: Record<string, unknown>, path: string, value: unknown): void;
-};
+class TestComfyUIProvider extends ComfyUIProvider {
+  get configuredBaseUrl(): string {
+    return this.baseUrl;
+  }
+
+  get configuredPollIntervalMs(): number {
+    return this.pollIntervalMs;
+  }
+
+  get configuredRetentionMs(): number {
+    return this.retentionMs;
+  }
+
+  get configuredDownloadOutputs(): boolean {
+    return this.downloadOutputs;
+  }
+
+  public override pollForCompletion(promptId: string): Promise<Record<string, ComfyNodeOutput>> {
+    return super.pollForCompletion(promptId);
+  }
+
+  public override mimeTypeFromFilename(filename: string): string {
+    return super.mimeTypeFromFilename(filename);
+  }
+
+  public override setNestedValue(
+    obj: Record<string, ComfyValue>,
+    path: string,
+    value: string | number | boolean,
+  ): void {
+    super.setNestedValue(obj, path, value);
+  }
+}
 
 describe('ComfyUIProvider', () => {
-  let provider: ComfyUIProvider;
+  let provider: TestComfyUIProvider;
 
   beforeEach(() => {
-    provider = new ComfyUIProvider();
+    provider = new TestComfyUIProvider();
   });
 
   describe('basic properties', () => {
@@ -37,10 +61,10 @@ describe('ComfyUIProvider', () => {
     });
 
     it('should set default config values', () => {
-      expect((provider as unknown as ComfyUIProviderForTest).baseUrl).toBe('http://localhost:8188');
-      expect((provider as unknown as ComfyUIProviderForTest).pollIntervalMs).toBe(1000);
-      expect((provider as unknown as ComfyUIProviderForTest).retentionMs).toBe(600_000);
-      expect((provider as unknown as ComfyUIProviderForTest).downloadOutputs).toBe(true);
+      expect(provider.configuredBaseUrl).toBe('http://localhost:8188');
+      expect(provider.configuredPollIntervalMs).toBe(1000);
+      expect(provider.configuredRetentionMs).toBe(600_000);
+      expect(provider.configuredDownloadOutputs).toBe(true);
     });
 
     it('should accept custom config', () => {
@@ -50,11 +74,11 @@ describe('ComfyUIProvider', () => {
         retentionMs: 300_000,
         downloadOutputs: false,
       };
-      const custom = new ComfyUIProvider(config);
-      expect((custom as unknown as ComfyUIProviderForTest).baseUrl).toBe('http://custom:8188');
-      expect((custom as unknown as ComfyUIProviderForTest).pollIntervalMs).toBe(500);
-      expect((custom as unknown as ComfyUIProviderForTest).retentionMs).toBe(300_000);
-      expect((custom as unknown as ComfyUIProviderForTest).downloadOutputs).toBe(false);
+      const custom = new TestComfyUIProvider(config);
+      expect(custom.configuredBaseUrl).toBe('http://custom:8188');
+      expect(custom.configuredPollIntervalMs).toBe(500);
+      expect(custom.configuredRetentionMs).toBe(300_000);
+      expect(custom.configuredDownloadOutputs).toBe(false);
     });
   });
 
@@ -246,7 +270,7 @@ describe('runWorkflow - POST /prompt error', () => {
       text: async () => 'Invalid prompt',
     });
 
-    const p = new ComfyUIProvider();
+    const p = new TestComfyUIProvider();
     await expect(
       p.execute({
         operation: 'image.generate',
@@ -263,7 +287,7 @@ describe('runWorkflow - dimensions edge cases', () => {
   });
 
   it('should skip invalid dimensions string', async () => {
-    const p = new ComfyUIProvider();
+    const p = new TestComfyUIProvider();
     const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce({
       ok: true,
@@ -294,7 +318,7 @@ describe('runWorkflow - dimensions edge cases', () => {
   });
 
   it('should handle dimensions with valid width/height', async () => {
-    const p = new ComfyUIProvider();
+    const p = new TestComfyUIProvider();
     const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce({
       ok: true,
@@ -331,7 +355,7 @@ describe('runWorkflow - download failure and no outputs', () => {
   });
 
   it('should throw when image download fails', async () => {
-    const p = new ComfyUIProvider();
+    const p = new TestComfyUIProvider();
     const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce({
       ok: true,
@@ -363,7 +387,7 @@ describe('runWorkflow - download failure and no outputs', () => {
   });
 
   it('should throw when downloadOutputs is false and no outputs', async () => {
-    const noDownloadProvider = new ComfyUIProvider({ downloadOutputs: false });
+    const noDownloadProvider = new TestComfyUIProvider({ downloadOutputs: false });
 
     const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce({
@@ -405,7 +429,7 @@ describe('pollForCompletion - error paths', () => {
     });
     fetchMock.mockResolvedValueOnce({ status: 500, ok: false });
 
-    const p = new ComfyUIProvider({ pollIntervalMs: 1, retentionMs: 10 });
+    const p = new TestComfyUIProvider({ pollIntervalMs: 1, retentionMs: 10 });
 
     await expect(
       p.execute({
@@ -424,7 +448,7 @@ describe('pollForCompletion - error paths', () => {
     });
     fetchMock.mockResolvedValueOnce({ status: 404, ok: false });
 
-    const fastProvider = new ComfyUIProvider({ pollIntervalMs: 1, retentionMs: 10 });
+    const fastProvider = new TestComfyUIProvider({ pollIntervalMs: 1, retentionMs: 10 });
 
     await expect(
       fastProvider.execute({
@@ -449,10 +473,10 @@ describe('pollForCompletion - error paths', () => {
     });
     fetchMock.mockResolvedValue({ status: 404, ok: false });
 
-    const p = new ComfyUIProvider({ pollIntervalMs: 1, retentionMs: 10 });
-    await expect(
-      (p as unknown as ComfyUIProviderForTest).pollForCompletion('poll-error'),
-    ).rejects.toThrow('did not complete within retention period');
+    const p = new TestComfyUIProvider({ pollIntervalMs: 1, retentionMs: 10 });
+    await expect(p.pollForCompletion('poll-error')).rejects.toThrow(
+      'did not complete within retention period',
+    );
   });
 
   it('should handle fetch rejection during polling', async () => {
@@ -463,7 +487,7 @@ describe('pollForCompletion - error paths', () => {
     });
     fetchMock.mockRejectedValueOnce(new Error('Network error'));
 
-    const fastProvider = new ComfyUIProvider({ pollIntervalMs: 1, retentionMs: 10 });
+    const fastProvider = new TestComfyUIProvider({ pollIntervalMs: 1, retentionMs: 10 });
 
     await expect(
       fastProvider.execute({
@@ -477,70 +501,54 @@ describe('pollForCompletion - error paths', () => {
 
 describe('mimeTypeFromFilename', () => {
   it('should return image/png for .png', () => {
-    const p = new ComfyUIProvider();
-    expect((p as unknown as ComfyUIProviderForTest).mimeTypeFromFilename('test.png')).toBe(
-      'image/png',
-    );
+    const p = new TestComfyUIProvider();
+    expect(p.mimeTypeFromFilename('test.png')).toBe('image/png');
   });
 
   it('should return image/jpeg for .jpg and .jpeg', () => {
-    const p = new ComfyUIProvider();
-    expect((p as unknown as ComfyUIProviderForTest).mimeTypeFromFilename('test.jpg')).toBe(
-      'image/jpeg',
-    );
-    expect((p as unknown as ComfyUIProviderForTest).mimeTypeFromFilename('test.jpeg')).toBe(
-      'image/jpeg',
-    );
+    const p = new TestComfyUIProvider();
+    expect(p.mimeTypeFromFilename('test.jpg')).toBe('image/jpeg');
+    expect(p.mimeTypeFromFilename('test.jpeg')).toBe('image/jpeg');
   });
 
   it('should return image/webp for .webp', () => {
-    const p = new ComfyUIProvider();
-    expect((p as unknown as ComfyUIProviderForTest).mimeTypeFromFilename('test.webp')).toBe(
-      'image/webp',
-    );
+    const p = new TestComfyUIProvider();
+    expect(p.mimeTypeFromFilename('test.webp')).toBe('image/webp');
   });
 
   it('should return video/mp4 for .mp4', () => {
-    const p = new ComfyUIProvider();
-    expect((p as unknown as ComfyUIProviderForTest).mimeTypeFromFilename('test.mp4')).toBe(
-      'video/mp4',
-    );
+    const p = new TestComfyUIProvider();
+    expect(p.mimeTypeFromFilename('test.mp4')).toBe('video/mp4');
   });
 
   it('should return video/webm for .webm', () => {
-    const p = new ComfyUIProvider();
-    expect((p as unknown as ComfyUIProviderForTest).mimeTypeFromFilename('test.webm')).toBe(
-      'video/webm',
-    );
+    const p = new TestComfyUIProvider();
+    expect(p.mimeTypeFromFilename('test.webm')).toBe('video/webm');
   });
 
   it('should return application/octet-stream for unknown extension', () => {
-    const p = new ComfyUIProvider();
-    expect((p as unknown as ComfyUIProviderForTest).mimeTypeFromFilename('test.unknown')).toBe(
-      'application/octet-stream',
-    );
+    const p = new TestComfyUIProvider();
+    expect(p.mimeTypeFromFilename('test.unknown')).toBe('application/octet-stream');
   });
 
   it('should return application/octet-stream when no extension', () => {
-    const p = new ComfyUIProvider();
-    expect((p as unknown as ComfyUIProviderForTest).mimeTypeFromFilename('test')).toBe(
-      'application/octet-stream',
-    );
+    const p = new TestComfyUIProvider();
+    expect(p.mimeTypeFromFilename('test')).toBe('application/octet-stream');
   });
 });
 
 describe('setNestedValue', () => {
   it('should create nested objects', () => {
-    const p = new ComfyUIProvider();
-    const obj: Record<string, unknown> = {};
-    (p as unknown as ComfyUIProviderForTest).setNestedValue(obj, 'a.b.c', 'value');
-    expect((obj as Record<string, Record<string, { c: string }>>).a.b.c).toBe('value');
+    const p = new TestComfyUIProvider();
+    const obj: Record<string, ComfyValue> = {};
+    p.setNestedValue(obj, 'a.b.c', 'value');
+    expect(obj).toEqual({ a: { b: { c: 'value' } } });
   });
 
   it('should convert width/height from string to number', () => {
-    const p = new ComfyUIProvider();
-    const obj: Record<string, unknown> = {};
-    (p as unknown as ComfyUIProviderForTest).setNestedValue(obj, 'outputs.width', '1024');
+    const p = new TestComfyUIProvider();
+    const obj: Record<string, ComfyValue> = {};
+    p.setNestedValue(obj, 'outputs.width', '1024');
     expect(obj.outputs).toEqual({ width: 1024 });
   });
 });
@@ -549,8 +557,13 @@ describe('createComfyUIProvider', () => {
   it('should create a provider with custom config', async () => {
     const mod = await import('../comfyui-provider.js');
     const instance = mod.createComfyUIProvider({ baseUrl: 'http://test:8188' });
+    global.fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
     expect(instance.name).toBe('comfyui');
-    expect((instance as unknown as ComfyUIProviderForTest).baseUrl).toBe('http://test:8188');
+    await instance.healthCheck();
+    expect(global.fetch).toHaveBeenCalledWith(
+      'http://test:8188/system_stats',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 });
 
@@ -565,7 +578,7 @@ describe('index exports', () => {
 describe('F10 typed errors + §0.6 capabilities', () => {
   it('throws WorkflowNotFoundError (typed, code WORKFLOW_NOT_FOUND) for unknown workflow', async () => {
     const { WorkflowNotFoundError } = await import('@reaatech/media-pipeline-mcp-core');
-    const p = new ComfyUIProvider();
+    const p = new TestComfyUIProvider();
     try {
       await p.execute({
         operation: 'image.generate',
@@ -590,7 +603,7 @@ describe('F10 typed errors + §0.6 capabilities', () => {
     });
     fetchMock.mockResolvedValue({ status: 404, ok: false });
 
-    const p = new ComfyUIProvider({ pollIntervalMs: 1, retentionMs: 5 });
+    const p = new TestComfyUIProvider({ pollIntervalMs: 1, retentionMs: 5 });
     try {
       await p.execute({ operation: 'image.generate', params: { prompt: 'x' }, config: {} });
       throw new Error('expected throw');
@@ -602,7 +615,7 @@ describe('F10 typed errors + §0.6 capabilities', () => {
 
   it('throws InvalidInputError (typed, code INVALID_INPUT) for missing required input', async () => {
     const { InvalidInputError } = await import('@reaatech/media-pipeline-mcp-core');
-    const p = new ComfyUIProvider();
+    const p = new TestComfyUIProvider();
     try {
       await p.execute({ operation: 'image.edit', params: { prompt: 'test' }, config: {} });
       throw new Error('expected throw');
@@ -614,7 +627,7 @@ describe('F10 typed errors + §0.6 capabilities', () => {
   });
 
   it('declares §0.6 capability flags per plan', () => {
-    const p = new ComfyUIProvider();
+    const p = new TestComfyUIProvider();
     expect(p.supportsWebhooks).toBe(false);
     expect(p.supportsStreaming?.has('image.generate')).toBe(true);
     expect(p.supportsStreaming?.has('video.generate')).toBe(true);
@@ -653,7 +666,7 @@ describe('F10 workflowsDir loader', () => {
       };
       await writeFile(join(dir, 'my-flow.json'), JSON.stringify(wf), 'utf8');
 
-      const p = new ComfyUIProvider({ workflowsDir: dir });
+      const p = new TestComfyUIProvider({ workflowsDir: dir });
       // Trigger lazy load.
       await p.loadWorkflowsFromDir();
       const loaded = p.getWorkflow('custom/my-flow');

@@ -164,11 +164,15 @@ export class PipelineValidator {
       }
 
       // Validate additional gates array
-      const stepExt = step as { gates?: Array<{ action?: string; maxRetries?: number }> };
-      if (stepExt.gates && Array.isArray(stepExt.gates)) {
-        for (let gi = 0; gi < stepExt.gates.length; gi++) {
-          const gate = stepExt.gates[gi];
-          if (gate.action === 'retry' && gate.maxRetries === undefined) {
+      if (step.gates) {
+        for (let gi = 0; gi < step.gates.length; gi++) {
+          const gate = step.gates[gi];
+          if (
+            gate.type !== 'safety' &&
+            gate.type !== 'loudness' &&
+            gate.action === 'retry' &&
+            gate.maxRetries === undefined
+          ) {
             warnings.push(
               `Step '${step.id}' gate[${gi}] has retry action but no maxRetries specified`,
             );
@@ -186,7 +190,7 @@ export class PipelineValidator {
   }
 
   private validateBudgetConfig(definition: PipelineDefinition, warnings: string[]): void {
-    const budget = (definition as { budget?: { maxUsd?: number; onExceed?: string } }).budget;
+    const budget = definition.budget;
     if (budget) {
       if (budget.maxUsd !== undefined && budget.maxUsd <= 0) {
         warnings.push('Budget maxUsd must be greater than 0');
@@ -199,9 +203,7 @@ export class PipelineValidator {
 
   private validateVariantsConfig(definition: PipelineDefinition, warnings: string[]): void {
     for (const step of definition.steps) {
-      const variants = (
-        step as { variants?: { n?: number; seedStrategy?: string; judge?: { type?: string } } }
-      ).variants;
+      const variants = step.variants;
       if (variants) {
         if (variants.n !== undefined && (variants.n < 2 || variants.n > 16)) {
           warnings.push(`Step '${step.id}' variants.n must be between 2 and 16, got ${variants.n}`);
@@ -222,19 +224,10 @@ export class PipelineValidator {
   }
 
   private validateRunContext(definition: PipelineDefinition, warnings: string[]): void {
-    const context = (
-      definition as {
-        context?: {
-          voices?: Record<string, unknown>;
-          styles?: Record<string, unknown>;
-          vars?: Record<string, unknown>;
-        };
-      }
-    ).context;
+    const context = definition.context;
     if (context) {
       if (context.voices) {
-        for (const [name, ref] of Object.entries(context.voices)) {
-          const voiceRef = ref as { provider?: string };
+        for (const [name, voiceRef] of Object.entries(context.voices)) {
           if (
             voiceRef.provider &&
             !['elevenlabs', 'openai', 'google', 'deepgram-tts'].includes(voiceRef.provider)

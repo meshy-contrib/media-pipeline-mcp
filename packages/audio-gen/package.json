@@ -14,6 +14,9 @@
     "url": "https://github.com/reaatech/media-pipeline-mcp/issues"
   },
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -39,12 +42,11 @@
   "dependencies": {
     "@reaatech/media-pipeline-mcp-core": "workspace:*",
     "@reaatech/media-pipeline-mcp-provider-core": "workspace:*",
-    "@reaatech/media-pipeline-mcp-storage": "workspace:*",
-    "uuid": "^9.0.0"
+    "@reaatech/media-pipeline-mcp-storage": "workspace:*"
   },
   "peerDependencies": {
-    "ws": "^8.20.1",
-    "@google-cloud/speech": "^6.0.0"
+    "@google-cloud/speech": "^8.3.1",
+    "ws": "^8.23.3"
   },
   "peerDependenciesMeta": {
     "ws": {
@@ -55,12 +57,11 @@
     }
   },
   "devDependencies": {
-    "@types/node": "^25.9.2",
-    "@types/uuid": "^9.0.0",
-    "@types/ws": "^8.5.0",
-    "tsup": "^8.4.0",
-    "typescript": "^5.8.3",
-    "vitest": "^3.1.1",
-    "ws": "^8.20.1"
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "tsup": "^9.0.0",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.3"
   }
 }

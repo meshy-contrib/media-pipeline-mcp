@@ -2,7 +2,7 @@ import { type Counter, type Gauge, type Histogram, ValueType } from '@openteleme
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
-import { SemanticResourceAttributes } from '@opentelemetry/semantic-conventions';
+import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
 import type { ObservabilityConfig } from './observability-service.js';
 
 export class MetricsService {
@@ -17,8 +17,8 @@ export class MetricsService {
 
   constructor(config: ObservabilityConfig) {
     const resource = resourceFromAttributes({
-      [SemanticResourceAttributes.SERVICE_NAME]: config.serviceName,
-      [SemanticResourceAttributes.SERVICE_VERSION]: config.serviceVersion,
+      [ATTR_SERVICE_NAME]: config.serviceName,
+      [ATTR_SERVICE_VERSION]: config.serviceVersion,
     });
 
     // Use a simple metric reader - only create periodic exporter if OTLP endpoint is configured

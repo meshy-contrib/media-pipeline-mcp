@@ -254,7 +254,7 @@ export class FalProvider extends MediaProvider {
     return `data:application/octet-stream;base64,${base64}`;
   }
 
-  private parseImageSize(aspectRatio?: string): { width: number; height: number } {
+  protected parseImageSize(aspectRatio?: string): { width: number; height: number } {
     const defaults = { width: 1024, height: 1024 };
     if (!aspectRatio) return defaults;
 

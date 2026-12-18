@@ -1,5 +1,5 @@
 import type { PipelineStep, VariantsConfig } from '@reaatech/media-pipeline-mcp-core';
-import { ArtifactRegistry, type PipelineExecutor } from '@reaatech/media-pipeline-mcp-core';
+import { ArtifactRegistry, PipelineExecutor } from '@reaatech/media-pipeline-mcp-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPipelineOperations, PipelineOperations } from './pipeline-operations.js';
 import { VariantsExecutor, type VariantsExecutorContext } from './variants.js';
@@ -274,7 +274,7 @@ describe('PipelineOperations', () => {
           {
             id: 'step1',
             operation: 'image.generate',
-            inputs: { prompt: 'Test', seed: 42 as unknown as string },
+            inputs: { prompt: 'Test', seed: 42 },
             config: {},
           },
         ],
@@ -294,7 +294,8 @@ describe('PipelineOperations', () => {
     });
 
     it('should create instance with options', () => {
-      const mockExecutor = { resume: vi.fn() } as unknown as PipelineExecutor;
+      const mockExecutor = new PipelineExecutor({ providers: [] });
+      vi.spyOn(mockExecutor, 'resume');
       const instance = createPipelineOperations(artifactRegistry, { executor: mockExecutor });
       expect(instance).toBeInstanceOf(PipelineOperations);
     });

@@ -306,11 +306,9 @@ describe('Quality Gate Evaluators', () => {
         action: 'fail' as const,
       };
 
-      expect(() =>
-        createQualityGateEvaluator(
-          gate as unknown as Parameters<typeof createQualityGateEvaluator>[0],
-        ),
-      ).toThrow('Unknown quality gate type');
+      expect(() => Reflect.apply(createQualityGateEvaluator, undefined, [gate])).toThrow(
+        'Unknown quality gate type',
+      );
     });
 
     it('should create CustomEvaluator for custom gates', () => {

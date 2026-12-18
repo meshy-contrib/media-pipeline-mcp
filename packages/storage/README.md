@@ -30,14 +30,14 @@ pnpm add @reaatech/media-pipeline-mcp-storage
 ## Quick Start
 
 ```typescript
-import { createStorage } from "@reaatech/media-pipeline-mcp-storage";
+import { createStorage } from '@reaatech/media-pipeline-mcp-storage';
 
 // Local filesystem
 const local = createStorage({
-  type: "local",
+  type: 'local',
   config: {
-    basePath: "./artifacts",
-    ttl: 86400000,          // 24h in ms
+    basePath: './artifacts',
+    ttl: 86400000, // 24h in ms
     serveHttp: true,
     httpPort: 3001,
   },
@@ -45,39 +45,39 @@ const local = createStorage({
 
 // S3
 const s3 = createStorage({
-  type: "s3",
+  type: 's3',
   config: {
-    bucket: "my-media-artifacts",
-    region: "us-east-1",
-    prefix: "pipelines/",
+    bucket: 'my-media-artifacts',
+    region: 'us-east-1',
+    prefix: 'pipelines/',
   },
 });
 
 // GCS
 const gcs = createStorage({
-  type: "gcs",
+  type: 'gcs',
   config: {
-    bucket: "my-media-artifacts",
-    prefix: "pipelines/",
+    bucket: 'my-media-artifacts',
+    prefix: 'pipelines/',
   },
 });
 
 // Store an artifact
-const uri = await local.put("artifact-123", buffer, {
-  id: "artifact-123",
-  type: "image",
-  mimeType: "image/png",
+const uri = await local.put('artifact-123', buffer, {
+  id: 'artifact-123',
+  type: 'image',
+  mimeType: 'image/png',
   metadata: { width: 1024, height: 1024 },
 });
 console.log(uri); // "file:///absolute/path/to/artifacts/artifact-123.png"
 
 // Retrieve an artifact
-const retrieved = await local.get("artifact-123");
+const retrieved = await local.get('artifact-123');
 console.log(retrieved.meta.mimeType); // "image/png"
 // retrieved.data is a ReadableStream
 
 // Generate a signed URL
-const signedUrl = await s3.getSignedUrl("artifact-123", 3600);
+const signedUrl = await s3.getSignedUrl('artifact-123', 3600);
 // Direct client access for one hour
 ```
 
@@ -87,7 +87,11 @@ const signedUrl = await s3.getSignedUrl("artifact-123", 3600);
 
 ```typescript
 interface ArtifactStore {
-  put(id: string, data: Buffer | NodeJS.ReadableStream | unknown, meta: ArtifactMeta): Promise<string>;
+  put(
+    id: string,
+    data: Buffer | NodeJS.ReadableStream | unknown,
+    meta: ArtifactMeta,
+  ): Promise<string>;
   get(id: string): Promise<StorageResult>;
   getSignedUrl(id: string, expiresIn?: number): Promise<string>;
   delete(id: string): Promise<void>;
@@ -104,9 +108,9 @@ Type-safe factory function.
 function createStorage(config: StorageConfig): ArtifactStore;
 
 type StorageConfig =
-  | { type: "local"; config: LocalStorageConfig }
-  | { type: "s3";   config: S3StorageConfig }
-  | { type: "gcs";  config: GCSStorageConfig };
+  | { type: 'local'; config: LocalStorageConfig }
+  | { type: 's3'; config: S3StorageConfig }
+  | { type: 'gcs'; config: GCSStorageConfig };
 ```
 
 ### `LocalStorage`
@@ -122,15 +126,16 @@ class LocalStorage implements ArtifactStore {
 
 #### `LocalStorageConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `basePath` | `string` | **required** | Directory for artifact storage |
-| `ttl` | `number` | — | Auto-cleanup TTL in milliseconds |
-| `serveHttp` | `boolean` | `false` | Enable HTTP artifact serving |
-| `httpPort` | `number` | — | HTTP server port |
-| `httpHost` | `string` | — | HTTP server host |
+| Property    | Type      | Default      | Description                      |
+| ----------- | --------- | ------------ | -------------------------------- |
+| `basePath`  | `string`  | **required** | Directory for artifact storage   |
+| `ttl`       | `number`  | —            | Auto-cleanup TTL in milliseconds |
+| `serveHttp` | `boolean` | `false`      | Enable HTTP artifact serving     |
+| `httpPort`  | `number`  | —            | HTTP server port                 |
+| `httpHost`  | `string`  | —            | HTTP server host                 |
 
 Behaviors:
+
 - **Automatic directory creation** — base path created with `mkdir -p` on construction
 - **Hourly TTL sweep** — `setInterval` every 3600s cleans files older than TTL
 - **Metadata sidecar** — each artifact file gets a `.meta.json` companion
@@ -149,16 +154,17 @@ class S3Storage implements ArtifactStore {
 
 #### `S3StorageConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `bucket` | `string` | **required** | S3 bucket name |
-| `region` | `string` | **required** | AWS region |
-| `prefix` | `string` | `""` | Key prefix for all objects |
-| `accessKeyId` | `string` | — | AWS access key (or use env/IMDS) |
-| `secretAccessKey` | `string` | — | AWS secret key (or use env/IMDS) |
-| `endpoint` | `string` | — | Custom S3 endpoint (MinIO: `http://localhost:9000`) |
+| Property          | Type     | Default      | Description                                         |
+| ----------------- | -------- | ------------ | --------------------------------------------------- |
+| `bucket`          | `string` | **required** | S3 bucket name                                      |
+| `region`          | `string` | **required** | AWS region                                          |
+| `prefix`          | `string` | `""`         | Key prefix for all objects                          |
+| `accessKeyId`     | `string` | —            | AWS access key (or use env/IMDS)                    |
+| `secretAccessKey` | `string` | —            | AWS secret key (or use env/IMDS)                    |
+| `endpoint`        | `string` | —            | Custom S3 endpoint (MinIO: `http://localhost:9000`) |
 
 Behaviors:
+
 - **Lazy initialization** — S3 client created on first operation
 - **Presigned URLs** — generated via `@aws-sdk/s3-request-presigner` with configurable expiry
 - **Metadata in headers** — artifact type, MIME type, source step, custom metadata stored as S3 object metadata
@@ -177,14 +183,15 @@ class GCSStorage implements ArtifactStore {
 
 #### `GCSStorageConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `bucket` | `string` | **required** | GCS bucket name |
-| `prefix` | `string` | `""` | Object name prefix |
-| `projectId` | `string` | — | GCP project ID (or use env) |
-| `keyFilename` | `string` | — | Service account JSON key path |
+| Property      | Type     | Default      | Description                   |
+| ------------- | -------- | ------------ | ----------------------------- |
+| `bucket`      | `string` | **required** | GCS bucket name               |
+| `prefix`      | `string` | `""`         | Object name prefix            |
+| `projectId`   | `string` | —            | GCP project ID (or use env)   |
+| `keyFilename` | `string` | —            | Service account JSON key path |
 
 Behaviors:
+
 - **Lazy initialization** — GCS client created on first operation
 - **Signed URLs** — generated via `file.getSignedUrl()` with configurable expiry
 - **Metadata in GCS metadata** — artifact type, mime type, source step, custom metadata in object custom metadata
@@ -196,7 +203,7 @@ Behaviors:
 ```typescript
 interface ArtifactMeta {
   id?: string;
-  type: ArtifactType;      // "image" | "video" | "audio" | "text" | "document"
+  type: ArtifactType; // "image" | "video" | "audio" | "text" | "document"
   mimeType: string;
   size?: number;
   metadata?: Record<string, unknown>;
@@ -220,7 +227,10 @@ Wraps any `ArtifactStore` to enforce tenant-based ID prefixing. Every artifact I
 
 ```typescript
 class TenantScopedArtifactStore implements ArtifactStore {
-  constructor(private store: ArtifactStore, private tenantId: string);
+  constructor(
+    private store: ArtifactStore,
+    private tenantId: string,
+  );
   // All ArtifactStore methods proxied with tenantId prefix
 }
 ```
@@ -231,19 +241,19 @@ class TenantScopedArtifactStore implements ArtifactStore {
 
 ```typescript
 const storage = createStorage({
-  type: "local",
+  type: 'local',
   config: {
-    basePath: "./artifacts",
+    basePath: './artifacts',
     serveHttp: true,
     httpPort: 3001,
     ttl: 172800000, // 48h
   },
 });
 
-const uri = await storage.put("photo-001", buffer, {
-  id: "photo-001",
-  type: "image",
-  mimeType: "image/png",
+const uri = await storage.put('photo-001', buffer, {
+  id: 'photo-001',
+  type: 'image',
+  mimeType: 'image/png',
   metadata: { width: 1024, height: 1024 },
 });
 // Artifact served at http://localhost:3001/artifacts/photo-001.png
@@ -251,16 +261,18 @@ const uri = await storage.put("photo-001", buffer, {
 
 ### S3 with MinIO (Development)
 
+Use the operator-generated MinIO credentials from the environment:
+
 ```typescript
 const storage = createStorage({
-  type: "s3",
+  type: 's3',
   config: {
-    bucket: "media-artifacts",
-    region: "us-east-1",
-    prefix: "dev/",
-    endpoint: "http://localhost:9000",
-    accessKeyId: "minioadmin",
-    secretAccessKey: "minioadmin",
+    bucket: 'media-artifacts',
+    region: 'us-east-1',
+    prefix: 'dev/',
+    endpoint: 'http://localhost:9000',
+    accessKeyId: process.env.MINIO_ROOT_USER!,
+    secretAccessKey: process.env.MINIO_ROOT_PASSWORD!,
   },
 });
 ```
@@ -268,7 +280,7 @@ const storage = createStorage({
 ### Signed URLs for Direct Client Access
 
 ```typescript
-const signedUrl = await storage.getSignedUrl("artifact-123", 3600);
+const signedUrl = await storage.getSignedUrl('artifact-123', 3600);
 // S3:  public presigned URL, expires in 1 hour
 // GCS: public signed URL, expires in 1 hour
 // Local: file:// URI with expires query param
@@ -281,13 +293,20 @@ const blob = await response.blob();
 ### Tenant-Scoped Access
 
 ```typescript
-import { TenantScopedArtifactStore } from "@reaatech/media-pipeline-mcp-storage";
+import { TenantScopedArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
 
-const baseStore = createStorage({ type: "s3", config: { bucket: "artifacts", region: "us-east-1" } });
-const tenantStore = new TenantScopedArtifactStore(baseStore, "tenant-abc");
+const baseStore = createStorage({
+  type: 's3',
+  config: { bucket: 'artifacts', region: 'us-east-1' },
+});
+const tenantStore = new TenantScopedArtifactStore(baseStore, 'tenant-abc');
 
 // All IDs prefixed with "tenant-abc/"
-await tenantStore.put("photo-001", buffer, { id: "photo-001", type: "image", mimeType: "image/png" });
+await tenantStore.put('photo-001', buffer, {
+  id: 'photo-001',
+  type: 'image',
+  mimeType: 'image/png',
+});
 // Stored as s3://artifacts/tenant-abc/photo-001
 ```
 
@@ -295,8 +314,8 @@ await tenantStore.put("photo-001", buffer, { id: "photo-001", type: "image", mim
 
 ```typescript
 const backends = [
-  createStorage({ type: "local", config: { basePath: "./artifacts" } }),
-  createStorage({ type: "s3", config: { bucket: "prod-artifacts", region: "us-east-1" } }),
+  createStorage({ type: 'local', config: { basePath: './artifacts' } }),
+  createStorage({ type: 's3', config: { bucket: 'prod-artifacts', region: 'us-east-1' } }),
 ];
 
 for (const backend of backends) {

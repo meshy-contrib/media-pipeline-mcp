@@ -31,60 +31,63 @@ pnpm add @reaatech/media-pipeline-mcp-audio-gen
 ## Quick Start
 
 ```typescript
-import { createAudioGenOperations } from "@reaatech/media-pipeline-mcp-audio-gen";
-import { ElevenLabsProvider } from "@reaatech/media-pipeline-mcp-elevenlabs";
-import { DeepgramProvider } from "@reaatech/media-pipeline-mcp-deepgram";
-import { OpenAIProvider } from "@reaatech/media-pipeline-mcp-openai";
+import { createAudioGenOperations } from '@reaatech/media-pipeline-mcp-audio-gen';
+import { ElevenLabsProvider } from '@reaatech/media-pipeline-mcp-elevenlabs';
+import { DeepgramProvider } from '@reaatech/media-pipeline-mcp-deepgram';
+import { OpenAIProvider } from '@reaatech/media-pipeline-mcp-openai';
 
 const ops = createAudioGenOperations(artifactRegistry, storage);
 
 // Register providers — operations auto-route to the right one
-ops.registerProvider("openai", new OpenAIProvider({ apiKey: process.env.OPENAI_API_KEY! }));
-ops.registerProvider("elevenlabs", new ElevenLabsProvider({ apiKey: process.env.ELEVENLABS_API_KEY! }));
-ops.registerProvider("deepgram", new DeepgramProvider({ apiKey: process.env.DEEPGRAM_API_KEY! }));
+ops.registerProvider('openai', new OpenAIProvider({ apiKey: process.env.OPENAI_API_KEY! }));
+ops.registerProvider(
+  'elevenlabs',
+  new ElevenLabsProvider({ apiKey: process.env.ELEVENLABS_API_KEY! }),
+);
+ops.registerProvider('deepgram', new DeepgramProvider({ apiKey: process.env.DEEPGRAM_API_KEY! }));
 
 // Text to speech — routes to OpenAI or ElevenLabs
 const speech = await ops.textToSpeech({
-  text: "Welcome to the media pipeline.",
-  voice: "alloy",
+  text: 'Welcome to the media pipeline.',
+  voice: 'alloy',
   speed: 1.0,
-  format: "mp3",
-  provider: "openai", // optional: force a specific provider
+  format: 'mp3',
+  provider: 'openai', // optional: force a specific provider
 });
 
 // Transcribe audio — routes to Deepgram or OpenAI
-const transcript = await ops.speechToText("audio-123", {
-  language: "en",
+const transcript = await ops.speechToText('audio-123', {
+  language: 'en',
   diarize: true,
-  model: "whisper-1",
+  model: 'whisper-1',
 });
 
 // Identify speakers
-const speakers = await ops.diarize("meeting-456", {
-  language: "en",
+const speakers = await ops.diarize('meeting-456', {
+  language: 'en',
 });
 
 // Separate audio stems
-const vocals = await ops.isolate("song-789", {
-  target: "vocals",
-  model: "demucs",
+const vocals = await ops.isolate('song-789', {
+  target: 'vocals',
+  model: 'demucs',
 });
 
 // Generate music
 const music = await ops.generateMusic({
-  prompt: "Upbeat electronic pop with a driving beat",
+  prompt: 'Upbeat electronic pop with a driving beat',
   duration: 60,
   instrumental: false,
-  style: "electronic-pop",
+  style: 'electronic-pop',
   tempo: 128,
-  format: "mp3",
+  format: 'mp3',
 });
 
 // Generate a sound effect
 const sfx = await ops.generateSoundEffect({
-  prompt: "Heavy wooden door creaking open",
+  prompt: 'Heavy wooden door creaking open',
   duration: 3,
-  format: "wav",
+  format: 'wav',
 });
 ```
 
@@ -126,12 +129,12 @@ class AudioGenOperations {
 
 ```typescript
 interface TTSConfig {
-  text: string;                     // Text to convert to speech
-  voice?: string;                   // Voice ID (default: "alloy")
-  speed?: number;                   // Speech speed 0.5–2.0 (default: 1.0)
-  format?: "mp3" | "wav" | "ogg" | "flac";  // Output format (default: "mp3")
-  model?: string;                   // Model override (default: "tts-1")
-  provider?: string;                // Force specific provider (e.g., "openai", "elevenlabs")
+  text: string; // Text to convert to speech
+  voice?: string; // Voice ID (default: "alloy")
+  speed?: number; // Speech speed 0.5–2.0 (default: 1.0)
+  format?: 'mp3' | 'wav' | 'ogg' | 'flac'; // Output format (default: "mp3")
+  model?: string; // Model override (default: "tts-1")
+  provider?: string; // Force specific provider (e.g., "openai", "elevenlabs")
 }
 ```
 
@@ -139,10 +142,10 @@ interface TTSConfig {
 
 ```typescript
 interface STTConfig {
-  language?: string;                // Language code (e.g., "en", "es")
-  diarize?: boolean;                // Enable speaker diarization (default: false)
-  model?: string;                   // Model override (default: "whisper-1")
-  provider?: string;                // Force specific provider (e.g., "openai", "deepgram")
+  language?: string; // Language code (e.g., "en", "es")
+  diarize?: boolean; // Enable speaker diarization (default: false)
+  model?: string; // Model override (default: "whisper-1")
+  provider?: string; // Force specific provider (e.g., "openai", "deepgram")
 }
 ```
 
@@ -150,9 +153,9 @@ interface STTConfig {
 
 ```typescript
 interface DiarizeConfig {
-  language?: string;                // Language code
-  model?: string;                   // Model override (default: "pyannote")
-  provider?: string;                // Force specific provider (e.g., "deepgram")
+  language?: string; // Language code
+  model?: string; // Model override (default: "pyannote")
+  provider?: string; // Force specific provider (e.g., "deepgram")
 }
 ```
 
@@ -160,9 +163,9 @@ interface DiarizeConfig {
 
 ```typescript
 interface IsolateConfig {
-  target: "vocals" | "instruments" | "drums" | "bass";  // Stem to isolate
-  model?: string;                   // Model override (default: "demucs")
-  provider?: string;                // Force specific provider (e.g., "replicate")
+  target: 'vocals' | 'instruments' | 'drums' | 'bass'; // Stem to isolate
+  model?: string; // Model override (default: "demucs")
+  provider?: string; // Force specific provider (e.g., "replicate")
 }
 ```
 
@@ -170,14 +173,14 @@ interface IsolateConfig {
 
 ```typescript
 interface MusicConfig {
-  prompt: string;                   // Text description of music to generate
-  duration?: number;                // Duration in seconds (default: 30)
-  instrumental?: boolean;           // Instrumental only (default: true)
-  style?: string;                   // Musical style (e.g., "pop", "rock", "classical")
-  tempo?: number;                   // BPM tempo (e.g., 120)
-  format?: "mp3" | "wav" | "ogg" | "flac";  // Output format (default: "mp3")
-  model?: string;                   // Model override (default: "music-gen")
-  provider?: string;                // Force specific provider
+  prompt: string; // Text description of music to generate
+  duration?: number; // Duration in seconds (default: 30)
+  instrumental?: boolean; // Instrumental only (default: true)
+  style?: string; // Musical style (e.g., "pop", "rock", "classical")
+  tempo?: number; // BPM tempo (e.g., 120)
+  format?: 'mp3' | 'wav' | 'ogg' | 'flac'; // Output format (default: "mp3")
+  model?: string; // Model override (default: "music-gen")
+  provider?: string; // Force specific provider
 }
 ```
 
@@ -185,11 +188,11 @@ interface MusicConfig {
 
 ```typescript
 interface SoundEffectConfig {
-  prompt: string;                   // Text description of the sound effect
-  duration?: number;                // Duration in seconds (default: 5)
-  format?: "mp3" | "wav" | "ogg" | "flac";  // Output format (default: "mp3")
-  model?: string;                   // Model override (default: "sfx-gen")
-  provider?: string;                // Force specific provider
+  prompt: string; // Text description of the sound effect
+  duration?: number; // Duration in seconds (default: 5)
+  format?: 'mp3' | 'wav' | 'ogg' | 'flac'; // Output format (default: "mp3")
+  model?: string; // Model override (default: "sfx-gen")
+  provider?: string; // Force specific provider
 }
 ```
 
@@ -205,7 +208,7 @@ class TranscribeStream extends EventEmitter {
   sendAudio(data: Buffer): void;
   close(): Promise<TranscribeStreamResult>;
 
-  on(event: "event", listener: (event: TranscribeStreamEvent) => void): this;
+  on(event: 'event', listener: (event: TranscribeStreamEvent) => void): this;
 }
 ```
 
@@ -214,18 +217,18 @@ class TranscribeStream extends EventEmitter {
 ```typescript
 interface TranscribeStreamRequest {
   source: {
-    kind: "inline" | "url" | "mic" | "inline-sample";
-    encoding?: "linear16" | "opus" | "mulaw";
+    kind: 'inline' | 'url' | 'mic' | 'inline-sample';
+    encoding?: 'linear16' | 'opus' | 'mulaw';
     sampleRateHz?: number;
-    data?: string;                  // Base64-encoded audio for inline mode
-    url?: string;                   // Audio URL for url mode
+    data?: string; // Base64-encoded audio for inline mode
+    url?: string; // Audio URL for url mode
   };
   language?: string;
   model?: string;
   provider?: string;
-  interim?: boolean;                // Return interim results (default: false)
-  diarize?: boolean;                // Enable speaker diarization (default: false)
-  endpointingMs?: number;           // Endpointing sensitivity in ms
+  interim?: boolean; // Return interim results (default: false)
+  diarize?: boolean; // Enable speaker diarization (default: false)
+  endpointingMs?: number; // Endpointing sensitivity in ms
 }
 ```
 
@@ -233,10 +236,18 @@ interface TranscribeStreamRequest {
 
 ```typescript
 type TranscribeStreamEvent =
-  | { kind: "interim"; transcript: string; confidence?: number; words?: WordTiming[] }
-  | { kind: "final"; transcript: string; confidence?: number; words?: WordTiming[]; startMs: number; endMs: number; speaker?: string }
-  | { kind: "metadata"; languageDetected?: string; sampleRateHz?: number }
-  | { kind: "error"; code: string; message: string };
+  | { kind: 'interim'; transcript: string; confidence?: number; words?: WordTiming[] }
+  | {
+      kind: 'final';
+      transcript: string;
+      confidence?: number;
+      words?: WordTiming[];
+      startMs: number;
+      endMs: number;
+      speaker?: string;
+    }
+  | { kind: 'metadata'; languageDetected?: string; sampleRateHz?: number }
+  | { kind: 'error'; code: string; message: string };
 ```
 
 #### `ProviderUnsupportedError`
@@ -253,9 +264,12 @@ Thrown when microphone capture is requested but `node-record-lpcm16` is not inst
 
 ```typescript
 const ops = createAudioGenOperations(artifactRegistry, storage);
-ops.registerProvider("openai", new OpenAIProvider({ apiKey: process.env.OPENAI_API_KEY! }));
-ops.registerProvider("deepgram", new DeepgramProvider({ apiKey: process.env.DEEPGRAM_API_KEY! }));
-ops.registerProvider("elevenlabs", new ElevenLabsProvider({ apiKey: process.env.ELEVENLABS_API_KEY! }));
+ops.registerProvider('openai', new OpenAIProvider({ apiKey: process.env.OPENAI_API_KEY! }));
+ops.registerProvider('deepgram', new DeepgramProvider({ apiKey: process.env.DEEPGRAM_API_KEY! }));
+ops.registerProvider(
+  'elevenlabs',
+  new ElevenLabsProvider({ apiKey: process.env.ELEVENLABS_API_KEY! }),
+);
 
 // Automatically routes: TTS → ElevenLabs prefers audio.tts, STT → Deepgram prefers audio.stt
 // Use `provider` param to override the default routing
@@ -264,15 +278,13 @@ ops.registerProvider("elevenlabs", new ElevenLabsProvider({ apiKey: process.env.
 ### Transcription with Diarization
 
 ```typescript
-const result = await ops.speechToText("meeting-audio", {
-  language: "en",
+const result = await ops.speechToText('meeting-audio', {
+  language: 'en',
   diarize: true,
-  model: "whisper-1",
+  model: 'whisper-1',
 });
 
-const segments = JSON.parse(
-  (await storage.get(result.id)).data.toString()
-);
+const segments = JSON.parse((await storage.get(result.id)).data.toString());
 // segments = [
 //   { speaker: "Speaker 1", text: "...", start: 0.0, end: 2.5, confidence: 0.97 },
 //   { speaker: "Speaker 2", text: "...", start: 3.0, end: 5.8, confidence: 0.94 },
@@ -284,9 +296,9 @@ const segments = JSON.parse(
 ```typescript
 // If a dedicated diarization provider exists, uses it.
 // Falls back to STT provider with diarize: true if not available.
-const result = await ops.diarize("meeting-audio", {
-  language: "en",
-  model: "pyannote",
+const result = await ops.diarize('meeting-audio', {
+  language: 'en',
+  model: 'pyannote',
 });
 
 console.log(result.metadata.speakers); // 3
@@ -298,23 +310,23 @@ for (const segment of result.metadata.segments) {
 ### Source Separation (Audio Stems)
 
 ```typescript
-const vocals = await ops.isolate("song-123", { target: "vocals" });
-const drums = await ops.isolate("song-123", { target: "drums" });
-const bass = await ops.isolate("song-123", { target: "bass" });
-const instruments = await ops.isolate("song-123", { target: "instruments" });
+const vocals = await ops.isolate('song-123', { target: 'vocals' });
+const drums = await ops.isolate('song-123', { target: 'drums' });
+const bass = await ops.isolate('song-123', { target: 'bass' });
+const instruments = await ops.isolate('song-123', { target: 'instruments' });
 ```
 
 ### Music Generation
 
 ```typescript
 const music = await ops.generateMusic({
-  prompt: "Upbeat electronic pop with a driving beat and synth melody",
+  prompt: 'Upbeat electronic pop with a driving beat and synth melody',
   duration: 60,
   instrumental: false,
-  style: "electronic-pop",
+  style: 'electronic-pop',
   tempo: 128,
-  format: "mp3",
-  provider: "elevenlabs",  // optional provider override
+  format: 'mp3',
+  provider: 'elevenlabs', // optional provider override
 });
 ```
 
@@ -322,43 +334,43 @@ const music = await ops.generateMusic({
 
 ```typescript
 const sfx = await ops.generateSoundEffect({
-  prompt: "Heavy wooden door creaking open slowly",
+  prompt: 'Heavy wooden door creaking open slowly',
   duration: 3,
-  format: "mp3",
+  format: 'mp3',
 });
 ```
 
 ### Real-time STT Streaming
 
 ```typescript
-import { TranscribeStream, ProviderUnsupportedError } from "@reaatech/media-pipeline-mcp-audio-gen";
+import { TranscribeStream, ProviderUnsupportedError } from '@reaatech/media-pipeline-mcp-audio-gen';
 
 const ts = new TranscribeStream({ apiKey: process.env.DEEPGRAM_API_KEY! });
 
 // Listen for streaming events
-ts.on("event", (event) => {
-  if (event.kind === "interim") {
-    console.log("Partial:", event.transcript);
-  } else if (event.kind === "final") {
-    console.log("Final:", event.transcript, `(${event.speaker ?? "unknown"})`);
-  } else if (event.kind === "error") {
+ts.on('event', (event) => {
+  if (event.kind === 'interim') {
+    console.log('Partial:', event.transcript);
+  } else if (event.kind === 'final') {
+    console.log('Final:', event.transcript, `(${event.speaker ?? 'unknown'})`);
+  } else if (event.kind === 'error') {
     console.error(event.code, event.message);
   }
 });
 
 // Stream from URL
 await ts.start({
-  source: { kind: "url", url: "https://example.com/live-audio" },
-  language: "en",
+  source: { kind: 'url', url: 'https://example.com/live-audio' },
+  language: 'en',
   interim: true,
   diarize: true,
   endpointingMs: 800,
 });
 
 const result = await ts.close();
-console.log("Full transcript:", result.transcript);
-console.log("Duration:", result.durationMs, "ms");
-console.log("Audio bytes:", result.bytes);
+console.log('Full transcript:', result.transcript);
+console.log('Duration:', result.durationMs, 'ms');
+console.log('Audio bytes:', result.bytes);
 ```
 
 ## Related Packages

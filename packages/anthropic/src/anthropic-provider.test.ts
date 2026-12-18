@@ -15,11 +15,32 @@ vi.mock('@anthropic-ai/sdk', () => {
   };
 });
 
+class TestAnthropicProvider extends AnthropicProvider {
+  override getDescribePrompt(format: string): string {
+    return super.getDescribePrompt(format);
+  }
+
+  override getOCRPrompt(format: string): string {
+    return super.getOCRPrompt(format);
+  }
+
+  override lookupCost(
+    input: ProviderInput,
+    usage: { input_tokens: number; output_tokens: number },
+  ): Promise<number> {
+    return super.lookupCost(input, usage);
+  }
+
+  override isNonRetryableError(error: Error): boolean {
+    return super.isNonRetryableError(error);
+  }
+}
+
 describe('AnthropicProvider', () => {
-  let provider: AnthropicProvider;
+  let provider: TestAnthropicProvider;
 
   beforeEach(() => {
-    provider = new AnthropicProvider({
+    provider = new TestAnthropicProvider({
       apiKey: 'test-api-key',
       model: 'claude-sonnet-4-20250514',
     });
@@ -197,7 +218,7 @@ describe('AnthropicProvider', () => {
     it('should throw error for unsupported operation', async () => {
       await expect(
         provider.execute({
-          operation: 'unknown.operation' as unknown as string,
+          operation: 'unknown.operation',
           config: {},
           params: {},
         }),
@@ -213,7 +234,7 @@ describe('AnthropicProvider', () => {
     });
 
     it('should return unhealthy on error', async () => {
-      const failingProvider = new AnthropicProvider({ apiKey: '' });
+      const failingProvider = new TestAnthropicProvider({ apiKey: '' });
       const mockClient = failingProvider['client'];
       mockClient.messages.create = vi.fn().mockRejectedValue(new Error('Auth failed'));
 
@@ -250,119 +271,71 @@ describe('AnthropicProvider', () => {
 
   describe('getDescribePrompt', () => {
     it('should return brief prompt', () => {
-      const prompt = (
-        provider as unknown as { getDescribePrompt(format: string): string }
-      ).getDescribePrompt('brief');
+      const prompt = provider.getDescribePrompt('brief');
       expect(prompt).toContain('1-2 sentences');
     });
 
     it('should return detailed prompt', () => {
-      const prompt = (
-        provider as unknown as { getDescribePrompt(format: string): string }
-      ).getDescribePrompt('detailed');
+      const prompt = provider.getDescribePrompt('detailed');
       expect(prompt).toContain('detailed description');
     });
 
     it('should return structured prompt', () => {
-      const prompt = (
-        provider as unknown as { getDescribePrompt(format: string): string }
-      ).getDescribePrompt('structured');
+      const prompt = provider.getDescribePrompt('structured');
       expect(prompt).toContain('structured description');
     });
 
     it('should default to detailed for unknown level', () => {
-      const prompt = (
-        provider as unknown as { getDescribePrompt(format: string): string }
-      ).getDescribePrompt('unknown');
+      const prompt = provider.getDescribePrompt('unknown');
       expect(prompt).toContain('detailed');
     });
   });
 
   describe('getOCRPrompt', () => {
     it('should return plain_text prompt', () => {
-      expect(
-        (provider as unknown as { getOCRPrompt(format: string): string }).getOCRPrompt(
-          'plain_text',
-        ),
-      ).toContain('Extract all text');
+      expect(provider.getOCRPrompt('plain_text')).toContain('Extract all text');
     });
 
     it('should return structured_json prompt', () => {
-      expect(
-        (provider as unknown as { getOCRPrompt(format: string): string }).getOCRPrompt(
-          'structured_json',
-        ),
-      ).toContain('structured JSON');
+      expect(provider.getOCRPrompt('structured_json')).toContain('structured JSON');
     });
 
     it('should return markdown prompt', () => {
-      expect(
-        (provider as unknown as { getOCRPrompt(format: string): string }).getOCRPrompt('markdown'),
-      ).toContain('markdown');
+      expect(provider.getOCRPrompt('markdown')).toContain('markdown');
     });
 
     it('should default to plain_text for unknown format', () => {
-      expect(
-        (provider as unknown as { getOCRPrompt(format: string): string }).getOCRPrompt('unknown'),
-      ).toContain('Extract all text');
+      expect(provider.getOCRPrompt('unknown')).toContain('Extract all text');
     });
   });
 
   describe('isNonRetryableError', () => {
     it('should identify authentication error', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('Authentication failed'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('Authentication failed'))).toBe(true);
     });
 
     it('should identify invalid api key', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('invalid api key'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('invalid api key'))).toBe(true);
     });
 
     it('should identify permission denied', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('permission denied'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('permission denied'))).toBe(true);
     });
 
     it('should identify insufficient credits', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('insufficient credits'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('insufficient credits'))).toBe(true);
     });
 
     it('should identify content filtering', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('content filtering'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('content filtering'))).toBe(true);
     });
 
     it('should identify policy violation', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('policy violation'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('policy violation'))).toBe(true);
     });
 
     it('should allow retry for network error', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('network timeout'),
-        ),
-      ).toBe(false);
+      expect(provider.isNonRetryableError(new Error('network timeout'))).toBe(false);
     });
   });
 
@@ -376,18 +349,7 @@ describe('AnthropicProvider', () => {
 
   describe('lookupCost', () => {
     it('should calculate cost from pricing for known operation', async () => {
-      const cost = await (
-        provider as unknown as {
-          lookupCost(
-            input: {
-              operation: string;
-              params: Record<string, unknown>;
-              config: Record<string, unknown>;
-            },
-            usage: { input_tokens: number; output_tokens: number },
-          ): Promise<number>;
-        }
-      ).lookupCost(
+      const cost = await provider.lookupCost(
         { operation: 'image.describe', params: {}, config: {} },
         { input_tokens: 1000, output_tokens: 500 },
       );
@@ -395,18 +357,7 @@ describe('AnthropicProvider', () => {
     });
 
     it('should use default rates for unknown operation', async () => {
-      const cost = await (
-        provider as unknown as {
-          lookupCost(
-            input: {
-              operation: string;
-              params: Record<string, unknown>;
-              config: Record<string, unknown>;
-            },
-            usage: { input_tokens: number; output_tokens: number },
-          ): Promise<number>;
-        }
-      ).lookupCost(
+      const cost = await provider.lookupCost(
         { operation: 'unknown', params: {}, config: {} },
         { input_tokens: 1000, output_tokens: 500 },
       );

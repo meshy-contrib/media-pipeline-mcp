@@ -1,5 +1,3 @@
-import type { MediaProvider } from '@reaatech/media-pipeline-mcp-provider-core';
-import type { ArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRatioFanOutExecutor, RatioFanOutExecutor } from '../ratios.js';
 
@@ -35,8 +33,8 @@ describe('RatioFanOutExecutor', () => {
       { prompt: 'test' },
       { ratios: ['1:1', '16:9'] },
       {
-        provider: mockProvider as unknown as MediaProvider,
-        storage: mockStorage as unknown as ArtifactStore,
+        provider: mockProvider,
+        storage: mockStorage,
         operation: 'image.generate',
       },
     );
@@ -65,8 +63,8 @@ describe('RatioFanOutExecutor', () => {
       { dimensions: '100x200' },
       { ratios: ['4:5'], fallback: 'pad' },
       {
-        provider: mockProvider as unknown as MediaProvider,
-        storage: mockStorage as unknown as ArtifactStore,
+        provider: mockProvider,
+        storage: mockStorage,
         operation: 'image.generate',
       },
     );
@@ -98,8 +96,8 @@ describe('RatioFanOutExecutor', () => {
         { dimensions: '100x200' },
         { ratios: ['4:5'], fallback: 'fail' },
         {
-          provider: mockProvider as unknown as MediaProvider,
-          storage: mockStorage as unknown as ArtifactStore,
+          provider: mockProvider,
+          storage: mockStorage,
           operation: 'image.generate',
         },
       ),
@@ -130,8 +128,8 @@ describe('RatioFanOutExecutor', () => {
       { prompt: 'test' },
       { ratios: ['1:1', '16:9'], reuseLargest: true },
       {
-        provider: mockProvider as unknown as MediaProvider,
-        storage: mockStorage as unknown as ArtifactStore,
+        provider: mockProvider,
+        storage: mockStorage,
         operation: 'image.generate',
       },
     );
@@ -162,8 +160,8 @@ describe('RatioFanOutExecutor', () => {
       { prompt: 'test' },
       { ratios: ['1:1', '16:9'], reuseLargest: false },
       {
-        provider: mockProvider as unknown as MediaProvider,
-        storage: mockStorage as unknown as ArtifactStore,
+        provider: mockProvider,
+        storage: mockStorage,
         operation: 'image.generate',
       },
     );
@@ -191,8 +189,8 @@ describe('RatioFanOutExecutor', () => {
       { dimensions: '100x200' },
       { ratios: ['4:5'], fallback: 'smart-crop' },
       {
-        provider: mockProvider as unknown as MediaProvider,
-        storage: mockStorage as unknown as ArtifactStore,
+        provider: mockProvider,
+        storage: mockStorage,
         operation: 'image.generate',
       },
     );
@@ -222,8 +220,8 @@ describe('RatioFanOutExecutor', () => {
       { dimensions: '100x200' },
       { ratios: ['4:5'], fallback: 'smart-crop', faceAware: true },
       {
-        provider: mockProvider as unknown as MediaProvider,
-        storage: mockStorage as unknown as ArtifactStore,
+        provider: mockProvider,
+        storage: mockStorage,
         operation: 'image.generate',
       },
     );
@@ -254,8 +252,8 @@ describe('RatioFanOutExecutor', () => {
       { prompt: 'test' },
       { ratios: ['16:9'] },
       {
-        provider: mockProvider as unknown as MediaProvider,
-        storage: mockStorage as unknown as ArtifactStore,
+        provider: mockProvider,
+        storage: mockStorage,
         operation: 'image.generate',
       },
     );
@@ -285,8 +283,8 @@ describe('RatioFanOutExecutor', () => {
       { dimensions: '100x200' },
       { ratios: ['4:5'], fallback: 'pad', padColor: '#FFFFFF' },
       {
-        provider: mockProvider as unknown as MediaProvider,
-        storage: mockStorage as unknown as ArtifactStore,
+        provider: mockProvider,
+        storage: mockStorage,
         operation: 'image.generate',
       },
     );
@@ -296,20 +294,12 @@ describe('RatioFanOutExecutor', () => {
   });
 
   it('findBestNativeRatio finds best available ratio match', async () => {
-    const best = (
-      executor as unknown as {
-        findBestNativeRatio(target: string, available: string[]): string | undefined;
-      }
-    ).findBestNativeRatio('4:5', ['1:1', '16:9', '9:16', '4:5', '2:3']);
+    const best = executor.findBestNativeRatio('4:5', ['1:1', '16:9', '9:16', '4:5', '2:3']);
     expect(best).toBe('4:5');
   });
 
   it('findBestNativeRatio falls back when no exact match', async () => {
-    const best = (
-      executor as unknown as {
-        findBestNativeRatio(target: string, available: string[]): string | undefined;
-      }
-    ).findBestNativeRatio('21:9', ['1:1', '4:5', '16:9']);
+    const best = executor.findBestNativeRatio('21:9', ['1:1', '4:5', '16:9']);
     expect(best).toBe('16:9');
   });
 });

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -6,7 +7,6 @@ import type { Readable } from 'node:stream';
 import type { Artifact, ArtifactRegistry } from '@reaatech/media-pipeline-mcp-core';
 import type { MediaProvider, ProviderInput } from '@reaatech/media-pipeline-mcp-provider-core';
 import type { ArtifactMeta, ArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
-import { v4 as uuidv4 } from 'uuid';
 
 export interface VideoGenerateConfig {
   prompt: string;
@@ -99,7 +99,7 @@ export class VideoGenOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -163,7 +163,7 @@ export class VideoGenOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -232,7 +232,7 @@ export class VideoGenOperations {
 
     for (let i = 0; i < frameTimestamps.length; i++) {
       const timestamp = frameTimestamps[i];
-      const newId = `artifact-${uuidv4()}`;
+      const newId = `artifact-${randomUUID()}`;
       const framePath = path.join(tempDir, `frame-${i}.png`);
 
       // Use ffmpeg to extract frame at timestamp
@@ -334,7 +334,7 @@ export class VideoGenOperations {
     await this.extractAudioWithFfmpeg(tempVideoPath, tempAudioPath);
 
     const audioBuffer = fs.readFileSync(tempAudioPath);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,

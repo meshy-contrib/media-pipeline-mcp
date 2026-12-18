@@ -1,57 +1,138 @@
+import type { protos as aiplatformProtos } from '@google-cloud/aiplatform';
+import type { protos as documentAiProtos } from '@google-cloud/documentai';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DocumentAIDocument } from './google-provider.js';
 import { GoogleProvider } from './google-provider.js';
 
+type ProcessDocumentTuple = [
+  documentAiProtos.google.cloud.documentai.v1.IProcessResponse,
+  documentAiProtos.google.cloud.documentai.v1.IProcessRequest | undefined,
+  object | undefined,
+];
+type GetProcessorTuple = [
+  documentAiProtos.google.cloud.documentai.v1.IProcessor,
+  documentAiProtos.google.cloud.documentai.v1.IGetProcessorRequest | undefined,
+  object | undefined,
+];
+type PredictTuple = [
+  aiplatformProtos.google.cloud.aiplatform.v1.IPredictResponse,
+  aiplatformProtos.google.cloud.aiplatform.v1.IPredictRequest | undefined,
+  object | undefined,
+];
+
+class TestGoogleProvider extends GoogleProvider {
+  public override formatAsMarkdown(document: DocumentAIDocument) {
+    return super.formatAsMarkdown(document);
+  }
+
+  public override extractTablesFromDocument(document: DocumentAIDocument) {
+    return super.extractTablesFromDocument(document);
+  }
+
+  public override tableToMarkdown(table: { headers: string[]; rows: string[][] }) {
+    return super.tableToMarkdown(table);
+  }
+
+  public override extractFieldsFromDocument(
+    document: DocumentAIDocument,
+    schema: Record<string, string>,
+  ) {
+    return super.extractFieldsFromDocument(document, schema);
+  }
+
+  public override convertType(value: string, type: string) {
+    return super.convertType(value, type);
+  }
+
+  public override getDescribePrompt(detailLevel: string) {
+    return super.getDescribePrompt(detailLevel);
+  }
+
+  public override isNonRetryableError(error: Error) {
+    return super.isNonRetryableError(error);
+  }
+}
+
 const mockProcessDocument = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({
-    document: {
-      text: 'Extracted text from document',
-      textConfidence: 0.95,
-      pages: [
-        {
-          blocks: [
+  vi
+    .fn<
+      (
+        request: documentAiProtos.google.cloud.documentai.v1.IProcessRequest,
+      ) => Promise<ProcessDocumentTuple>
+    >()
+    .mockResolvedValue([
+      {
+        document: {
+          text: 'Extracted text from document',
+          pages: [
             {
-              paragraphs: [
-                { words: [{ symbols: [{ text: 'Hello' }, { text: ' ' }, { text: 'World' }] }] },
-              ],
-            },
-          ],
-          tables: [
-            {
-              headerRows: [
+              paragraphs: [{ layout: { textAnchor: { content: 'Hello World' } } }],
+              tables: [
                 {
-                  cells: [
-                    { layout: { textAnchor: { text: 'Name' } } },
-                    { layout: { textAnchor: { text: 'Age' } } },
+                  headerRows: [
+                    {
+                      cells: [
+                        { layout: { textAnchor: { content: 'Name' } } },
+                        { layout: { textAnchor: { content: 'Age' } } },
+                      ],
+                    },
+                  ],
+                  bodyRows: [
+                    {
+                      cells: [
+                        { layout: { textAnchor: { content: 'Alice' } } },
+                        { layout: { textAnchor: { content: '30' } } },
+                      ],
+                    },
                   ],
                 },
               ],
-              bodyRows: [
+              formFields: [
                 {
-                  cells: [
-                    { layout: { textAnchor: { text: 'Alice' } } },
-                    { layout: { textAnchor: { text: '30' } } },
-                  ],
+                  fieldName: { textAnchor: { content: 'name' } },
+                  fieldValue: { textAnchor: { content: 'John Doe' } },
                 },
               ],
-            },
-          ],
-          formFields: [
-            {
-              fieldName: { textAnchor: { text: 'name' } },
-              fieldValue: { textAnchor: { text: 'John Doe' } },
             },
           ],
         },
-      ],
-    },
-  }),
+      },
+      undefined,
+      undefined,
+    ]),
 );
 
-const mockGetProcessor = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+const mockGetProcessor = vi.hoisted(() =>
+  vi
+    .fn<
+      (
+        request: documentAiProtos.google.cloud.documentai.v1.IGetProcessorRequest,
+      ) => Promise<GetProcessorTuple>
+    >()
+    .mockResolvedValue([{}, undefined, undefined]),
+);
 const mockPredict = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({
-    predictions: [{ content: 'A beautiful sunset over mountains' }],
-  }),
+  vi
+    .fn<
+      (
+        request: aiplatformProtos.google.cloud.aiplatform.v1.IPredictRequest,
+      ) => Promise<PredictTuple>
+    >()
+    .mockResolvedValue([
+      {
+        predictions: [
+          {
+            structValue: {
+              fields: {
+                content: { stringValue: 'A beautiful sunset over mountains' },
+              },
+            },
+          },
+        ],
+      },
+      undefined,
+      undefined,
+    ]),
 );
 
 vi.mock('@google-cloud/documentai', () => {
@@ -72,11 +153,11 @@ vi.mock('@google-cloud/aiplatform', () => {
 });
 
 describe('GoogleProvider', () => {
-  let provider: GoogleProvider;
+  let provider: TestGoogleProvider;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    provider = new GoogleProvider({
+    provider = new TestGoogleProvider({
       projectId: 'test-project',
       location: 'us',
       documentAiProcessorId: 'test-processor',
@@ -96,7 +177,7 @@ describe('GoogleProvider', () => {
     });
 
     it('should use keyFile when provided', () => {
-      const p = new GoogleProvider({ projectId: 'p', keyFile: '/path/to/key.json' });
+      const p = new TestGoogleProvider({ projectId: 'p', keyFile: '/path/to/key.json' });
       expect(p['clientOptions'].keyFilename).toBe('/path/to/key.json');
     });
   });
@@ -193,7 +274,7 @@ describe('GoogleProvider', () => {
     it('should throw error for unsupported operation', async () => {
       await expect(
         provider.execute({
-          operation: 'unknown.operation' as unknown as string,
+          operation: 'unknown.operation',
           config: {},
           params: {},
         }),
@@ -209,7 +290,7 @@ describe('GoogleProvider', () => {
     });
 
     it('should return healthy when no processor ID configured', async () => {
-      const p = new GoogleProvider({ projectId: 'test-project' });
+      const p = new TestGoogleProvider({ projectId: 'test-project' });
       const health = await p.healthCheck();
       expect(health.healthy).toBe(true);
     });
@@ -243,36 +324,20 @@ describe('GoogleProvider', () => {
       const doc = {
         pages: [
           {
-            blocks: [
-              {
-                paragraphs: [
-                  {
-                    words: [{ symbols: [{ text: 'Hello' }] }, { symbols: [{ text: 'World' }] }],
-                  },
-                ],
-              },
+            paragraphs: [
+              { layout: { textAnchor: { content: 'Hello' } } },
+              { layout: { textAnchor: { content: 'World' } } },
             ],
           },
         ],
       };
-      const md = (
-        provider as unknown as { formatAsMarkdown(doc: Record<string, unknown>): string }
-      ).formatAsMarkdown(doc);
-      expect(md).toBe('Hello World');
+      const md = provider.formatAsMarkdown(doc);
+      expect(md).toBe('Hello\nWorld');
     });
 
     it('should return empty string for empty document', () => {
-      expect(
-        (
-          provider as unknown as { formatAsMarkdown(doc: Record<string, unknown>): string }
-        ).formatAsMarkdown({}),
-      ).toBe('');
-
-      expect(
-        (
-          provider as unknown as { formatAsMarkdown(doc: Record<string, unknown>): string }
-        ).formatAsMarkdown({ pages: [{ blocks: [] }] }),
-      ).toBe('');
+      expect(provider.formatAsMarkdown({})).toBe('');
+      expect(provider.formatAsMarkdown({ pages: [{ blocks: [] }] })).toBe('');
     });
   });
 
@@ -286,16 +351,16 @@ describe('GoogleProvider', () => {
                 headerRows: [
                   {
                     cells: [
-                      { layout: { textAnchor: { text: 'A' } } },
-                      { layout: { textAnchor: { text: 'B' } } },
+                      { layout: { textAnchor: { content: 'A' } } },
+                      { layout: { textAnchor: { content: 'B' } } },
                     ],
                   },
                 ],
                 bodyRows: [
                   {
                     cells: [
-                      { layout: { textAnchor: { text: '1' } } },
-                      { layout: { textAnchor: { text: '2' } } },
+                      { layout: { textAnchor: { content: '1' } } },
+                      { layout: { textAnchor: { content: '2' } } },
                     ],
                   },
                 ],
@@ -304,21 +369,11 @@ describe('GoogleProvider', () => {
           },
         ],
       };
-      const tables = (
-        provider as unknown as {
-          extractTablesFromDocument(
-            doc: Record<string, unknown>,
-          ): Array<{ headers: string[]; rows: string[][] }>;
-        }
-      ).extractTablesFromDocument(doc);
+      const tables = provider.extractTablesFromDocument(doc);
       expect(tables).toHaveLength(1);
       expect(tables[0].headers).toEqual(['A', 'B']);
 
-      const md = (
-        provider as unknown as {
-          tableToMarkdown(table: { headers: string[]; rows: string[][] }): string;
-        }
-      ).tableToMarkdown(tables[0]);
+      const md = provider.tableToMarkdown(tables[0]);
       expect(md).toContain('| A | B |');
       expect(md).toContain('| 1 | 2 |');
     });
@@ -331,34 +386,27 @@ describe('GoogleProvider', () => {
           {
             formFields: [
               {
-                fieldName: { textAnchor: { text: 'name' } },
-                fieldValue: { textAnchor: { text: 'John' } },
+                fieldName: { textAnchor: { content: 'name' } },
+                fieldValue: { textAnchor: { content: 'John' } },
               },
               {
-                fieldName: { textAnchor: { text: 'age' } },
-                fieldValue: { textAnchor: { text: '25' } },
+                fieldName: { textAnchor: { content: 'age' } },
+                fieldValue: { textAnchor: { content: '25' } },
               },
               {
-                fieldName: { textAnchor: { text: 'active' } },
-                fieldValue: { textAnchor: { text: 'true' } },
+                fieldName: { textAnchor: { content: 'active' } },
+                fieldValue: { textAnchor: { content: 'true' } },
               },
               {
-                fieldName: { textAnchor: { text: 'start_date' } },
-                fieldValue: { textAnchor: { text: '2024-01-15' } },
+                fieldName: { textAnchor: { content: 'start_date' } },
+                fieldValue: { textAnchor: { content: '2024-01-15' } },
               },
             ],
           },
         ],
       };
       const schema = { name: 'string', age: 'number', active: 'boolean', start_date: 'date' };
-      const extracted = (
-        provider as unknown as {
-          extractFieldsFromDocument(
-            doc: Record<string, unknown>,
-            schema: Record<string, string>,
-          ): Record<string, unknown>;
-        }
-      ).extractFieldsFromDocument(doc, schema);
+      const extracted = provider.extractFieldsFromDocument(doc, schema);
       expect(extracted.name).toBe('John');
       expect(extracted.age).toBe(25);
       expect(extracted.active).toBe(true);
@@ -367,121 +415,56 @@ describe('GoogleProvider', () => {
 
     it('should return null for missing fields', () => {
       const doc = { pages: [{ formFields: [] }] };
-      const extracted = (
-        provider as unknown as {
-          extractFieldsFromDocument(
-            doc: Record<string, unknown>,
-            schema: Record<string, string>,
-          ): Record<string, unknown>;
-        }
-      ).extractFieldsFromDocument(doc, { missing: 'string' });
+      const extracted = provider.extractFieldsFromDocument(doc, { missing: 'string' });
       expect(extracted.missing).toBeNull();
     });
   });
 
   describe('convertType', () => {
     it('should convert to number', () => {
-      expect(
-        (provider as unknown as { convertType(value: string, type: string): unknown }).convertType(
-          '42',
-          'number',
-        ),
-      ).toBe(42);
+      expect(provider.convertType('42', 'number')).toBe(42);
     });
 
     it('should convert to boolean', () => {
-      expect(
-        (provider as unknown as { convertType(value: string, type: string): unknown }).convertType(
-          'true',
-          'boolean',
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { convertType(value: string, type: string): unknown }).convertType(
-          'yes',
-          'boolean',
-        ),
-      ).toBe(true);
+      expect(provider.convertType('true', 'boolean')).toBe(true);
+      expect(provider.convertType('yes', 'boolean')).toBe(true);
     });
 
     it('should convert to date', () => {
-      const result = (
-        provider as unknown as { convertType(value: string, type: string): unknown }
-      ).convertType('2024-01-15', 'date');
+      const result = provider.convertType('2024-01-15', 'date');
       expect(result).toContain('2024');
     });
 
     it('should default to string', () => {
-      expect(
-        (provider as unknown as { convertType(value: string, type: string): unknown }).convertType(
-          'hello',
-          'string',
-        ),
-      ).toBe('hello');
+      expect(provider.convertType('hello', 'string')).toBe('hello');
     });
   });
 
   describe('getDescribePrompt', () => {
     it('should return brief prompt', () => {
-      expect(
-        (provider as unknown as { getDescribePrompt(format: string): string }).getDescribePrompt(
-          'brief',
-        ),
-      ).toContain('1-2 sentences');
+      expect(provider.getDescribePrompt('brief')).toContain('1-2 sentences');
     });
 
     it('should return structured prompt', () => {
-      expect(
-        (provider as unknown as { getDescribePrompt(format: string): string }).getDescribePrompt(
-          'structured',
-        ),
-      ).toContain('structured');
+      expect(provider.getDescribePrompt('structured')).toContain('structured');
     });
 
     it('should default to detailed', () => {
-      expect(
-        (provider as unknown as { getDescribePrompt(format: string): string }).getDescribePrompt(
-          'unknown',
-        ),
-      ).toContain('detailed');
+      expect(provider.getDescribePrompt('unknown')).toContain('detailed');
     });
   });
 
   describe('isNonRetryableError', () => {
     it('should detect non-retryable errors', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('permission denied'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('invalid credentials'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('project not found'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('processor not found'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('quota exceeded'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('permission denied'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('invalid credentials'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('project not found'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('processor not found'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('quota exceeded'))).toBe(true);
     });
 
     it('should allow retry for transient errors', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('network timeout'),
-        ),
-      ).toBe(false);
+      expect(provider.isNonRetryableError(new Error('network timeout'))).toBe(false);
     });
   });
 });

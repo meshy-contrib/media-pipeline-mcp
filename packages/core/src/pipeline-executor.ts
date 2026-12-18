@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ArtifactRegistry } from './artifact-registry.js';
 import {
   ArtifactNotFoundError,
@@ -12,18 +12,24 @@ import { createQualityGateEvaluator } from './quality-gates/index.js';
 import type {
   Artifact,
   BudgetConfig,
+  CacheConfig,
   CostLedger,
   CostRecord,
   Pipeline,
   PipelineDefinition,
   PipelineEstimate,
   PipelineEvent,
+  PipelineGate,
   PipelineRunRecord,
   PipelineStateStore,
   PipelineStep,
+  QualityGateAction,
   QualityGateResult,
+  RatioFanOutConfig,
+  RouteConfig,
   RunContext,
   StepStateRecord,
+  VariantsConfig,
 } from './types/index.js';
 
 // S3: legacy → spec-canonical event-name map. Both forms are valid (see
@@ -44,7 +50,7 @@ const LEGACY_TO_SPEC_EVENT: Partial<Record<PipelineEvent['type'], PipelineEvent[
 // between @reaatech/media-pipeline-mcp-core and the feature packages.
 
 export interface RouteStepParams {
-  route: unknown;
+  route: RouteConfig;
   operation: string;
   resolvedInputs: Record<string, unknown>;
   stepConfig: Record<string, unknown>;
@@ -58,7 +64,7 @@ export type RouteStepFn = (
 ) => Promise<{ artifact: Artifact; providerName: string } | null>;
 
 export interface VariantsStepParams {
-  variants: unknown;
+  variants: VariantsConfig;
   step: PipelineStep;
   resolvedInputs: Record<string, unknown>;
   pipelineId: string;
@@ -68,7 +74,7 @@ export interface VariantsStepParams {
 export type VariantsStepFn = (params: VariantsStepParams) => Promise<{ artifact: Artifact } | null>;
 
 export interface RatiosStepParams {
-  ratios: unknown;
+  ratios: RatioFanOutConfig;
   operation: string;
   resolvedInputs: Record<string, unknown>;
   stepConfig: Record<string, unknown>;
@@ -78,15 +84,21 @@ export interface RatiosStepParams {
 export type RatiosStepFn = (params: RatiosStepParams) => Promise<{ artifact: Artifact } | null>;
 
 export interface GateEvalParams {
-  gate: unknown;
+  gate: PipelineGate;
   artifact: Artifact;
   artifactUri: string;
   stepId: string;
 }
 
-export type GateEvalFn = (
-  params: GateEvalParams,
-) => Promise<{ passed: boolean; action: string; resultArtifact?: Artifact } | null>;
+export interface GateEvalResult {
+  passed: boolean;
+  action: QualityGateAction | 'redact' | 'normalize';
+  reasoning?: string;
+  score?: number;
+  resultArtifact?: Artifact;
+}
+
+export type GateEvalFn = (params: GateEvalParams) => Promise<GateEvalResult | null>;
 
 export interface ContextResolveParams {
   inputs: Record<string, unknown>;
@@ -96,6 +108,19 @@ export interface ContextResolveParams {
 
 export type ContextResolveFn = (params: ContextResolveParams) => Record<string, unknown>;
 
+export interface ProviderOperationInput {
+  operation: string;
+  params: Record<string, unknown>;
+  config: Record<string, unknown>;
+}
+
+export interface ProviderExecutionResult {
+  data?: Buffer | NodeJS.ReadableStream;
+  artifact: Omit<Artifact, 'id' | 'createdAt'>;
+  cost_usd?: number;
+  duration_ms?: number;
+}
+
 export interface Provider {
   readonly name: string;
   readonly supportedOperations: string[];
@@ -103,23 +128,20 @@ export interface Provider {
     operation: string,
     inputs: Record<string, unknown>,
     config: Record<string, unknown>,
-  ): Promise<{
-    data?: Buffer | NodeJS.ReadableStream;
-    artifact: Omit<Artifact, 'id' | 'createdAt'>;
-    cost_usd?: number;
-    duration_ms?: number;
-  }>;
+  ): Promise<ProviderExecutionResult>;
+  executeWithCache?(
+    input: ProviderOperationInput,
+    cache?: CacheConfig,
+  ): Promise<ProviderExecutionResult>;
   healthCheck(): Promise<boolean>;
   /**
    * F4/F5 estimateCost — optional on the executor's narrow Provider shape because legacy
    * mock providers may not implement it. Real providers (MediaProvider subclasses) all do.
    * Returns a CostEstimate-like value the executor uses for budget preflight + dry-run.
    */
-  estimateCost?(input: {
-    operation: string;
-    params: Record<string, unknown>;
-    config: Record<string, unknown>;
-  }): Promise<{ costUsd: number; estimatedDurationMs?: number }>;
+  estimateCost?(
+    input: ProviderOperationInput,
+  ): Promise<{ costUsd: number; estimatedDurationMs?: number }>;
 }
 
 export interface PipelineExecutorOptions {
@@ -280,7 +302,7 @@ export class PipelineExecutor {
     // F17: hash the pipeline definition so every manifest signed during this run
     // references the same audit identity. Persists for the duration of execute().
     this.currentPipelineDefHash = this.hashPipelineDefinition(definition);
-    const budget: BudgetConfig | undefined = (definition as { budget?: BudgetConfig }).budget;
+    const budget: BudgetConfig | undefined = definition.budget;
     let runCost = 0;
 
     // Persist run if store configured
@@ -819,8 +841,8 @@ export class PipelineExecutor {
       perStep.push(stepEntry);
 
       // Check for router spread warning
-      const stepRoute = (step as { route?: { candidates?: unknown[] } }).route;
-      if (stepRoute?.candidates && stepRoute.candidates.length > 1) {
+      const stepRoute = step.route;
+      if (stepRoute && stepRoute.candidates.length > 1) {
         warnings.push({
           stepId: step.id,
           code: 'router-spread',
@@ -1006,7 +1028,7 @@ export class PipelineExecutor {
         }
 
         // Run additional gates array if configured
-        const gates = (step as { gates?: Array<{ type?: string }> }).gates;
+        const gates = step.gates;
         if (gates && gates.length > 0) {
           for (const gate of gates) {
             // F16: Handle safety gate via injected callback
@@ -1019,14 +1041,10 @@ export class PipelineExecutor {
               });
               if (gateResult) {
                 if (!gateResult.passed) {
-                  const safetyResult = gateResult as typeof gateResult & {
-                    reasoning?: string;
-                    score?: number;
-                  };
                   if (gateResult.action === 'fail') {
                     throw new SafetyGateRejectedError(
-                      safetyResult.reasoning ?? 'csam',
-                      safetyResult.score ?? 0,
+                      gateResult.reasoning ?? 'csam',
+                      gateResult.score ?? 0,
                     );
                   }
                   this.emitEvent({
@@ -1034,7 +1052,7 @@ export class PipelineExecutor {
                     pipelineId: pipeline.id,
                     stepId: step.id,
                     timestamp: new Date().toISOString(),
-                    data: { reason: `Safety gate rejected: ${safetyResult.reasoning}` },
+                    data: { reason: `Safety gate rejected: ${gateResult.reasoning}` },
                   });
                   return { status: 'gated', artifact: result.artifact };
                 }
@@ -1074,10 +1092,11 @@ export class PipelineExecutor {
               }
             }
 
-            const gateResult = await this.evaluateQualityGate(
-              gate as import('./types/index.js').QualityGate,
-              result.artifact,
-            );
+            if (gate.type === 'safety' || gate.type === 'loudness') {
+              throw new Error(`Unknown quality gate type: ${gate.type}`);
+            }
+
+            const gateResult = await this.evaluateQualityGate(gate, result.artifact);
             if (!gateResult.passed) {
               this.emitEvent({
                 type: 'step:gated',
@@ -1125,16 +1144,9 @@ export class PipelineExecutor {
     pipeline: Pipeline,
   ): Promise<{ artifact: Artifact; costUsd?: number } | null> {
     let resolvedInputs = await this.resolveInputs(step.inputs);
-    const stepExt = step as PipelineStep & {
-      contextRefs?: unknown;
-      route?: unknown;
-      variants?: unknown;
-      ratios?: unknown;
-      cache?: { mode?: string; ttlSeconds?: number };
-    };
 
     // F13: Context resolution
-    if (this.contextResolveFn && this.context && stepExt.contextRefs) {
+    if (this.contextResolveFn && this.context && step.contextRefs) {
       const providerName = this.providers.get(step.operation)?.name ?? 'unknown';
       resolvedInputs = this.contextResolveFn({
         inputs: resolvedInputs,
@@ -1144,13 +1156,13 @@ export class PipelineExecutor {
     }
 
     // F8: Route-based provider selection
-    const route = stepExt.route;
+    const route = step.route;
     if (route && this.routeStepFn) {
       const routeResult = await this.routeStepFn({
         route,
         operation: step.operation,
         resolvedInputs,
-        stepConfig: step.config as Record<string, unknown>,
+        stepConfig: step.config,
         pipelineId: pipeline.id,
         stepId: step.id,
         getProviderByName: (name) => this.providers.get(name) ?? this.findProviderByName(name),
@@ -1161,7 +1173,7 @@ export class PipelineExecutor {
     }
 
     // F9: Variants execution
-    const variants = stepExt.variants;
+    const variants = step.variants;
     if (variants && this.variantsStepFn) {
       const variantsResult = await this.variantsStepFn({
         variants,
@@ -1176,13 +1188,13 @@ export class PipelineExecutor {
     }
 
     // F11: Ratio fan-out execution
-    const ratios = stepExt.ratios;
+    const ratios = step.ratios;
     if (ratios && this.ratiosStepFn) {
       const ratiosResult = await this.ratiosStepFn({
         ratios,
         operation: step.operation,
         resolvedInputs,
-        stepConfig: step.config as Record<string, unknown>,
+        stepConfig: step.config,
         stepId: step.id,
       });
       if (ratiosResult) {
@@ -1208,21 +1220,10 @@ export class PipelineExecutor {
 
     // F2: Use executeWithCache when the step has a cache config
     // and the provider exposes the method
-    const cacheConfig = stepExt.cache;
-    type ExecuteResult = Awaited<ReturnType<Provider['execute']>>;
-    const providerWithCache = provider as Provider & {
-      executeWithCache?: (
-        input: {
-          operation: string;
-          params: Record<string, unknown>;
-          config: Record<string, unknown>;
-        },
-        cache?: { mode?: string; ttlSeconds?: number },
-      ) => Promise<ExecuteResult>;
-    };
+    const cacheConfig = step.cache;
     const result =
-      cacheConfig && typeof providerWithCache.executeWithCache === 'function'
-        ? await providerWithCache.executeWithCache(
+      cacheConfig && provider.executeWithCache
+        ? await provider.executeWithCache(
             { operation: step.operation, params: providerInputs, config: step.config },
             cacheConfig.mode
               ? { mode: cacheConfig.mode, ttlSeconds: cacheConfig.ttlSeconds }
@@ -1308,10 +1309,6 @@ export class PipelineExecutor {
     // runs share a hash. `id` stays because it's part of the identity.
     const normalized = { id: def.id, steps: def.steps };
     const canonical = JSON.stringify(normalized, Object.keys(normalized).sort());
-    // crypto.createHash needs the actual module — use Node's built-in. randomUUID is
-    // already imported from 'node:crypto' at top of file.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { createHash } = require('node:crypto') as typeof import('node:crypto');
     return createHash('sha256').update(canonical).digest('hex');
   }
 

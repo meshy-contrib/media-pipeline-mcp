@@ -62,7 +62,7 @@ export class ReplicateProvider extends MediaProvider {
     'video.image_to_video',
   ];
 
-  private client: Replicate;
+  protected client: Replicate;
   private config: ReplicateProviderConfig;
 
   private defaultModels: Record<string, string> = {
@@ -195,9 +195,9 @@ export class ReplicateProvider extends MediaProvider {
           throw new Error(`Unsupported operation: ${input.operation}`);
       }
 
-      const output = await (
-        this.client.run as unknown as (m: string, i: Record<string, unknown>) => Promise<unknown>
-      )(model, replicateInput);
+      const output: unknown = await this.client.run(model as Parameters<Replicate['run']>[0], {
+        input: replicateInput,
+      });
 
       // Convert output to ProviderOutput
       let data: Buffer;

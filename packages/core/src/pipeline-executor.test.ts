@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArtifactNotFoundError, RunInProgressError, RunNotResumableError } from './errors.js';
 import { MockProvider } from './mock-provider.js';
+import type { ProviderExecutionResult, ProviderOperationInput } from './pipeline-executor.js';
 import { createStepStateRecord, PipelineExecutor } from './pipeline-executor.js';
 import type {
+  CacheConfig,
   PipelineDefinition,
   PipelineRunRecord,
   PipelineStateStore,
-  PipelineStep,
-  ProviderOutput,
-  QualityGate,
 } from './types/index.js';
 
 describe('PipelineExecutor', () => {
@@ -825,7 +824,7 @@ describe('PipelineExecutor — F5 estimate', () => {
       id: 'router-spread',
       steps: [{ id: 's1', operation: 'mock.generate', inputs: { prompt: 'test' }, config: {} }],
     };
-    (definition.steps[0] as PipelineStep).route = {
+    definition.steps[0].route = {
       candidates: [
         { provider: 'p1', model: 'm' },
         { provider: 'p2', model: 'm' },
@@ -1024,7 +1023,7 @@ describe('PipelineExecutor — Phase 2 features', () => {
       id: 'ratios-step',
       steps: [{ id: 's1', operation: 'mock.generate', inputs: { prompt: 'hello' }, config: {} }],
     };
-    (definition.steps[0] as unknown as { ratios: string[] }).ratios = ['1:1', '16:9', '4:5'];
+    definition.steps[0].ratios = { ratios: ['1:1', '16:9', '4:5'] };
 
     const result = await executor.execute(definition);
     expect(result.status).toBe('completed');
@@ -1043,9 +1042,7 @@ describe('PipelineExecutor — Phase 2 features', () => {
       id: 'context-resolve',
       steps: [{ id: 's1', operation: 'mock.generate', inputs: { prompt: 'hello' }, config: {} }],
     };
-    (definition.steps[0] as unknown as { contextRefs: { voice: string } }).contextRefs = {
-      voice: 'narrator',
-    };
+    definition.steps[0].contextRefs = [{ kind: 'voice', name: 'narrator' }];
 
     const result = await executor.execute(definition);
     expect(result.status).toBe('completed');
@@ -1435,7 +1432,7 @@ describe('PipelineExecutor — executeStep error handling', () => {
       operations: ['mock.generate'],
       delay: 5,
     });
-    nullProvider.execute = async () => null as unknown as ProviderOutput;
+    Reflect.set(nullProvider, 'execute', async () => null);
 
     const executor = new PipelineExecutor({ providers: [nullProvider] });
     const definition: PipelineDefinition = {
@@ -1571,7 +1568,7 @@ describe('PipelineExecutor — Safety and loudness gates', () => {
           operation: 'mock.generate',
           inputs: { prompt: 'test' },
           config: {},
-          gates: [{ type: 'safety', config: {}, action: 'fail' }] as unknown as QualityGate[],
+          gates: [{ type: 'safety', action: 'fail' }],
         },
       ],
     };
@@ -1595,7 +1592,7 @@ describe('PipelineExecutor — Safety and loudness gates', () => {
           operation: 'mock.generate',
           inputs: { prompt: 'test' },
           config: {},
-          gates: [{ type: 'safety', config: {}, action: 'fail' }] as unknown as QualityGate[],
+          gates: [{ type: 'safety', action: 'fail' }],
         },
       ],
     };
@@ -1619,7 +1616,7 @@ describe('PipelineExecutor — Safety and loudness gates', () => {
           operation: 'mock.generate',
           inputs: { prompt: 'test' },
           config: {},
-          gates: [{ type: 'safety', config: {}, action: 'fail' }] as unknown as QualityGate[],
+          gates: [{ type: 'safety', action: 'fail' }],
         },
       ],
     };
@@ -1643,7 +1640,7 @@ describe('PipelineExecutor — Safety and loudness gates', () => {
           operation: 'mock.generate',
           inputs: { prompt: 'test' },
           config: {},
-          gates: [{ type: 'loudness', config: {} }] as unknown as QualityGate[],
+          gates: [{ type: 'loudness', action: 'warn' }],
         },
       ],
     };
@@ -1667,7 +1664,7 @@ describe('PipelineExecutor — Safety and loudness gates', () => {
           operation: 'mock.generate',
           inputs: { prompt: 'test' },
           config: {},
-          gates: [{ type: 'loudness', config: {} }] as unknown as QualityGate[],
+          gates: [{ type: 'loudness', action: 'fail' }],
         },
       ],
     };
@@ -1700,7 +1697,7 @@ describe('PipelineExecutor — Safety and loudness gates', () => {
           operation: 'mock.generate',
           inputs: { prompt: 'test' },
           config: {},
-          gates: [{ type: 'loudness', config: { target: -14 } }] as unknown as QualityGate[],
+          gates: [{ type: 'loudness', preset: 'youtube', action: 'normalize' }],
         },
       ],
     };
@@ -1724,7 +1721,7 @@ describe('PipelineExecutor — Safety and loudness gates', () => {
           operation: 'mock.generate',
           inputs: { prompt: 'test' },
           config: {},
-          gates: [{ type: 'loudness', config: { target: -14 } }] as unknown as QualityGate[],
+          gates: [{ type: 'loudness', preset: 'youtube', action: 'warn' }],
         },
       ],
     };
@@ -1741,28 +1738,26 @@ describe('PipelineExecutor — Cache integration', () => {
       operations: ['mock.generate'],
       delay: 5,
     });
-    const executeWithCache = vi.fn(async (_params: unknown, _cacheOpts?: unknown) => ({
-      data: Buffer.from('cached'),
-      artifact: {
-        type: 'image',
-        uri: 'cache://result',
-        mimeType: 'image/png',
-        metadata: {},
-        sourceStep: undefined,
-      },
-      cost_usd: 0.001,
-      duration_ms: 5,
-    }));
-    (
-      cacheProvider as unknown as {
-        executeWithCache: (
-          params: unknown,
-          cacheOpts?: unknown,
-        ) => Promise<Record<string, unknown>>;
-      }
-    ).executeWithCache = executeWithCache;
+    const executeWithCache = vi.fn(
+      async (
+        _input: ProviderOperationInput,
+        _cacheConfig?: CacheConfig,
+      ): Promise<ProviderExecutionResult> => ({
+        data: Buffer.from('cached'),
+        artifact: {
+          type: 'image',
+          uri: 'cache://result',
+          mimeType: 'image/png',
+          metadata: {},
+          sourceStep: undefined,
+        },
+        cost_usd: 0.001,
+        duration_ms: 5,
+      }),
+    );
+    const cacheProviderWithCache = Object.assign(cacheProvider, { executeWithCache });
 
-    const executor = new PipelineExecutor({ providers: [cacheProvider] });
+    const executor = new PipelineExecutor({ providers: [cacheProviderWithCache] });
     const definition: PipelineDefinition = {
       id: 'cache-test',
       steps: [
@@ -1827,15 +1822,16 @@ describe('PipelineExecutor — F3 lost-artifact handling', () => {
     // The error surfaces through emitEvent → step:failed. Re-run via executeStepOnce
     // directly to capture the exact thrown type.
     try {
-      await (
-        exec as unknown as { executeStepOnce: (s: unknown, p: unknown) => Promise<unknown> }
-      ).executeStepOnce(def.steps[0], {
-        id: 'p',
-        artifacts: new Map(),
-        steps: def.steps,
-        status: 'running',
-        completedSteps: [],
-      });
+      await Reflect.apply(Reflect.get(exec, 'executeStepOnce'), exec, [
+        def.steps[0],
+        {
+          id: 'p',
+          artifacts: new Map(),
+          steps: def.steps,
+          status: 'running',
+          completedSteps: [],
+        },
+      ]);
       throw new Error('expected throw');
     } catch (err) {
       expect(err).toBeInstanceOf(ArtifactNotFoundError);

@@ -1,3 +1,4 @@
+import type { ArtifactMeta, ArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineProvider, MediaProvider } from './base-provider.js';
 import type {
@@ -8,26 +9,6 @@ import type {
   ProviderInput,
   ProviderOutput,
 } from './types.js';
-
-type PrivateProvider = {
-  canonicalJson: (obj: unknown) => string;
-  canonicalNumber: (n: number) => string;
-  computeCacheKey: (input: ProviderInput, cacheConfig?: CacheConfig) => string;
-  isNonRetryableError: (error: unknown) => boolean;
-  generateArtifactId: () => string;
-  storeArtifact: (
-    data: Buffer,
-    type: string,
-    mimeType: string,
-    metadata: Record<string, unknown>,
-    sourceStep?: string,
-  ) => Promise<string>;
-  storage: Record<string, unknown> | undefined;
-  filterDeterministic: (
-    params: Record<string, unknown> | undefined,
-    pcc: ProviderCacheConfig,
-  ) => Record<string, unknown>;
-};
 
 class TestProvider extends MediaProvider {
   readonly name = 'test-provider';
@@ -44,6 +25,37 @@ class TestProvider extends MediaProvider {
   async estimateCost(_input: ProviderInput): Promise<CostEstimate> {
     return { costUsd: 0.01, currency: 'USD' };
   }
+
+  canonicalJsonForTest(value: unknown): string {
+    return this.canonicalJson(value);
+  }
+
+  canonicalNumberForTest(value: number): string {
+    return this.canonicalNumber(value);
+  }
+
+  computeCacheKeyForTest(input: ProviderInput, cacheConfig?: CacheConfig): string {
+    return this.computeCacheKey(input, cacheConfig);
+  }
+
+  isNonRetryableErrorForTest(error: unknown): boolean {
+    return this.isNonRetryableError(error);
+  }
+
+  generateArtifactIdForTest(): string {
+    return this.generateArtifactId();
+  }
+
+  getConfiguredStorage(): ArtifactStore | undefined {
+    return this.storage;
+  }
+
+  filterDeterministicForTest(
+    params: Record<string, unknown> | undefined,
+    config: ProviderCacheConfig,
+  ): Record<string, unknown> {
+    return this.filterDeterministic(params, config);
+  }
 }
 
 class CacheTrackingProvider extends MediaProvider {
@@ -57,12 +69,37 @@ class CacheTrackingProvider extends MediaProvider {
 
   async execute(_input: ProviderInput): Promise<ProviderOutput> {
     this.executeCount++;
-    return { data: Buffer.from(`exec-${this.executeCount}`), mimeType: 'text/plain', metadata: {} };
+    return {
+      data: Buffer.from(`exec-${this.executeCount}`),
+      mimeType: 'text/plain',
+      metadata: { executeCount: this.executeCount },
+      costUsd: 0.01,
+    };
   }
 
   async estimateCost(_input: ProviderInput): Promise<CostEstimate> {
     return { costUsd: 0.01, currency: 'USD' };
   }
+}
+
+function createArtifactStoreDouble(uri: string): {
+  store: ArtifactStore;
+  put: ReturnType<typeof vi.fn<(id: string, data: unknown, meta: ArtifactMeta) => Promise<string>>>;
+} {
+  const put = vi.fn<(id: string, data: unknown, meta: ArtifactMeta) => Promise<string>>(
+    async () => uri,
+  );
+  const store: ArtifactStore = {
+    put,
+    get: vi.fn(async () => {
+      throw new Error('Not implemented');
+    }),
+    getSignedUrl: vi.fn(async () => uri),
+    delete: vi.fn(async () => {}),
+    list: vi.fn(async () => []),
+    healthCheck: vi.fn(async () => true),
+  };
+  return { store, put };
 }
 
 describe('MediaProvider', () => {
@@ -165,12 +202,19 @@ describe('MediaProvider', () => {
       const cacheTracker = new CacheTrackingProvider();
       const input: ProviderInput = { operation: 'test.op', params: { x: 1 }, config: {} };
 
-      await cacheTracker.executeWithCache(input, { mode: 'use', ttlSeconds: 60 });
+      const first = await cacheTracker.executeWithCache(input, { mode: 'use', ttlSeconds: 60 });
       expect(cacheTracker.executeCount).toBe(1);
 
       const second = await cacheTracker.executeWithCache(input, { mode: 'use', ttlSeconds: 60 });
       expect(cacheTracker.executeCount).toBe(1);
+      expect(second.data).toBe(first.data);
       expect(second.data).toEqual(Buffer.from('exec-1'));
+      expect(second.costUsd).toBe(0);
+      expect(second.metadata).toEqual({
+        executeCount: 1,
+        cached: true,
+        originalCostUsd: 0.01,
+      });
     });
 
     it('should refresh cache and not store when mode is refresh', async () => {
@@ -209,58 +253,56 @@ describe('MediaProvider', () => {
       const cacheTracker = new CacheTrackingProvider();
       const input: ProviderInput = { operation: 'test.op', params: {}, config: {} };
 
-      await cacheTracker.executeWithCache(input, undefined as unknown as CacheConfig);
+      await cacheTracker.executeWithCache(input);
       expect(cacheTracker.executeCount).toBe(1);
 
-      await cacheTracker.executeWithCache(input, undefined as unknown as CacheConfig);
+      await cacheTracker.executeWithCache(input);
       expect(cacheTracker.executeCount).toBe(2);
     });
   });
 
   describe('canonicalJson', () => {
     it('should produce sorted key output', () => {
-      expect(
-        (provider as unknown as PrivateProvider).canonicalJson({ b: 2, a: 1, c: { z: 9, y: 8 } }),
-      ).toBe('{"a":1,"b":2,"c":{"y":8,"z":9}}');
-    });
-
-    it('should handle null and undefined', () => {
-      expect((provider as unknown as PrivateProvider).canonicalJson(null)).toBe('null');
-      expect((provider as unknown as PrivateProvider).canonicalJson(undefined)).toBe('null');
-    });
-
-    it('should handle primitives', () => {
-      expect((provider as unknown as PrivateProvider).canonicalJson('hello')).toBe('"hello"');
-      expect((provider as unknown as PrivateProvider).canonicalJson(true)).toBe('true');
-      expect((provider as unknown as PrivateProvider).canonicalJson(false)).toBe('false');
-    });
-
-    it('should handle arrays', () => {
-      expect((provider as unknown as PrivateProvider).canonicalJson([3, 1, 2])).toBe('[3,1,2]');
-    });
-
-    it('should handle empty arrays', () => {
-      expect((provider as unknown as PrivateProvider).canonicalJson([])).toBe('[]');
-    });
-
-    it('should handle deeply nested objects', () => {
-      expect((provider as unknown as PrivateProvider).canonicalJson({ a: { b: { c: 1 } } })).toBe(
-        '{"a":{"b":{"c":1}}}',
+      expect(provider.canonicalJsonForTest({ b: 2, a: 1, c: { z: 9, y: 8 } })).toBe(
+        '{"a":1,"b":2,"c":{"y":8,"z":9}}',
       );
     });
 
+    it('should handle null and undefined', () => {
+      expect(provider.canonicalJsonForTest(null)).toBe('null');
+      expect(provider.canonicalJsonForTest(undefined)).toBe('null');
+    });
+
+    it('should handle primitives', () => {
+      expect(provider.canonicalJsonForTest('hello')).toBe('"hello"');
+      expect(provider.canonicalJsonForTest(true)).toBe('true');
+      expect(provider.canonicalJsonForTest(false)).toBe('false');
+    });
+
+    it('should handle arrays', () => {
+      expect(provider.canonicalJsonForTest([3, 1, 2])).toBe('[3,1,2]');
+    });
+
+    it('should handle empty arrays', () => {
+      expect(provider.canonicalJsonForTest([])).toBe('[]');
+    });
+
+    it('should handle deeply nested objects', () => {
+      expect(provider.canonicalJsonForTest({ a: { b: { c: 1 } } })).toBe('{"a":{"b":{"c":1}}}');
+    });
+
     it('should format numbers without trailing zeros', () => {
-      expect((provider as unknown as PrivateProvider).canonicalJson(1.5)).toBe('1.5');
-      expect((provider as unknown as PrivateProvider).canonicalJson(10)).toBe('10');
-      expect((provider as unknown as PrivateProvider).canonicalJson(0.1)).toBe('0.1');
+      expect(provider.canonicalJsonForTest(1.5)).toBe('1.5');
+      expect(provider.canonicalJsonForTest(10)).toBe('10');
+      expect(provider.canonicalJsonForTest(0.1)).toBe('0.1');
     });
   });
 
   describe('canonicalNumber', () => {
     it('should strip trailing zeros', () => {
-      expect((provider as unknown as PrivateProvider).canonicalNumber(1.5)).toBe('1.5');
-      expect((provider as unknown as PrivateProvider).canonicalNumber(100)).toBe('100');
-      expect((provider as unknown as PrivateProvider).canonicalNumber(0.001)).toBe('0.001');
+      expect(provider.canonicalNumberForTest(1.5)).toBe('1.5');
+      expect(provider.canonicalNumberForTest(100)).toBe('100');
+      expect(provider.canonicalNumberForTest(0.001)).toBe('0.001');
     });
   });
 
@@ -280,18 +322,18 @@ describe('MediaProvider', () => {
         params: { b: 2, a: 1, model: 'm', model_version: 'v1' },
         config: {},
       };
-      const key1 = (provider as unknown as PrivateProvider).computeCacheKey(input1);
-      const key2 = (provider as unknown as PrivateProvider).computeCacheKey(input2);
+      const key1 = provider.computeCacheKeyForTest(input1);
+      const key2 = provider.computeCacheKeyForTest(input2);
       expect(key1).toBe(key2);
     });
 
     it('should produce different keys for different inputs', () => {
-      const key1 = (provider as unknown as PrivateProvider).computeCacheKey({
+      const key1 = provider.computeCacheKeyForTest({
         operation: 'op',
         params: { a: 1 },
         config: {},
       });
-      const key2 = (provider as unknown as PrivateProvider).computeCacheKey({
+      const key2 = provider.computeCacheKeyForTest({
         operation: 'op',
         params: { a: 2 },
         config: {},
@@ -300,12 +342,12 @@ describe('MediaProvider', () => {
     });
 
     it('should produce different keys when the model version changes', () => {
-      const k1 = (provider as unknown as PrivateProvider).computeCacheKey({
+      const k1 = provider.computeCacheKeyForTest({
         operation: 'op',
         params: { prompt: 'x', model: 'm', model_version: 'v1' },
         config: {},
       });
-      const k2 = (provider as unknown as PrivateProvider).computeCacheKey({
+      const k2 = provider.computeCacheKeyForTest({
         operation: 'op',
         params: { prompt: 'x', model: 'm', model_version: 'v2' },
         config: {},
@@ -319,11 +361,11 @@ describe('MediaProvider', () => {
         params: { prompt: 'x' },
         config: { tenantId: 'acme' },
       };
-      const global = (provider as unknown as PrivateProvider).computeCacheKey(input, {
+      const global = provider.computeCacheKeyForTest(input, {
         mode: 'use',
         scope: 'global',
       });
-      const tenant = (provider as unknown as PrivateProvider).computeCacheKey(input, {
+      const tenant = provider.computeCacheKeyForTest(input, {
         mode: 'use',
         scope: 'tenant',
       });
@@ -333,44 +375,30 @@ describe('MediaProvider', () => {
 
   describe('isNonRetryableError', () => {
     it('should identify authentication errors', () => {
-      expect(
-        (provider as unknown as PrivateProvider).isNonRetryableError(
-          new Error('Authentication failed'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableErrorForTest(new Error('Authentication failed'))).toBe(true);
     });
 
     it('should identify unauthorized errors', () => {
-      expect(
-        (provider as unknown as PrivateProvider).isNonRetryableError(new Error('401 Unauthorized')),
-      ).toBe(true);
+      expect(provider.isNonRetryableErrorForTest(new Error('401 Unauthorized'))).toBe(true);
     });
 
     it('should identify validation errors', () => {
-      expect(
-        (provider as unknown as PrivateProvider).isNonRetryableError(
-          new Error('Validation failed'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableErrorForTest(new Error('Validation failed'))).toBe(true);
     });
 
     it('should identify invalid api key errors', () => {
-      expect(
-        (provider as unknown as PrivateProvider).isNonRetryableError(new Error('invalid api key')),
-      ).toBe(true);
+      expect(provider.isNonRetryableErrorForTest(new Error('invalid api key'))).toBe(true);
     });
 
     it('should allow retry for network errors', () => {
-      expect(
-        (provider as unknown as PrivateProvider).isNonRetryableError(new Error('Network timeout')),
-      ).toBe(false);
+      expect(provider.isNonRetryableErrorForTest(new Error('Network timeout'))).toBe(false);
     });
   });
 
   describe('generateArtifactId', () => {
     it('should generate unique artifact IDs', () => {
-      const id1 = (provider as unknown as PrivateProvider).generateArtifactId();
-      const id2 = (provider as unknown as PrivateProvider).generateArtifactId();
+      const id1 = provider.generateArtifactIdForTest();
+      const id2 = provider.generateArtifactIdForTest();
       expect(id1).toMatch(/^artifact-\d+-[a-z0-9]{7}$/);
       expect(id2).toMatch(/^artifact-\d+-[a-z0-9]{7}$/);
       expect(id1).not.toBe(id2);
@@ -392,21 +420,14 @@ describe('MediaProvider', () => {
   describe('storeArtifact', () => {
     it('should throw when storage is not configured', async () => {
       await expect(
-        (provider as unknown as PrivateProvider).storeArtifact(
-          Buffer.from('test'),
-          'image',
-          'image/png',
-          {},
-        ),
+        provider.storeArtifact(Buffer.from('test'), 'image', 'image/png', {}),
       ).rejects.toThrow('Storage not configured');
     });
 
     it('should succeed when storage is configured', async () => {
-      const mockStore = {
-        put: vi.fn().mockResolvedValue('file://test-artifact'),
-      };
-      provider.setStorage(mockStore as unknown as Parameters<typeof provider.setStorage>[0]);
-      const uri = await (provider as unknown as PrivateProvider).storeArtifact(
+      const { store, put } = createArtifactStoreDouble('file://test-artifact');
+      provider.setStorage(store);
+      const uri = await provider.storeArtifact(
         Buffer.from('test-data'),
         'image',
         'image/png',
@@ -414,44 +435,32 @@ describe('MediaProvider', () => {
         'step-1',
       );
       expect(uri).toBe('file://test-artifact');
-      expect(mockStore.put).toHaveBeenCalledOnce();
-      const callArg = mockStore.put.mock.calls[0][2];
+      expect(put).toHaveBeenCalledOnce();
+      const callArg = put.mock.calls[0][2];
       expect(callArg.type).toBe('image');
       expect(callArg.mimeType).toBe('image/png');
     });
 
     it('should generate unique IDs for consecutive calls', async () => {
-      const mockStore = {
-        put: vi.fn().mockResolvedValue('file://a'),
-      };
-      provider.setStorage(mockStore as unknown as Parameters<typeof provider.setStorage>[0]);
-      await (provider as unknown as PrivateProvider).storeArtifact(
-        Buffer.from('a'),
-        'image',
-        'image/png',
-        {},
-      );
-      await (provider as unknown as PrivateProvider).storeArtifact(
-        Buffer.from('b'),
-        'audio',
-        'audio/mp3',
-        {},
-      );
-      expect(mockStore.put).toHaveBeenCalledTimes(2);
+      const { store, put } = createArtifactStoreDouble('file://a');
+      provider.setStorage(store);
+      await provider.storeArtifact(Buffer.from('a'), 'image', 'image/png', {});
+      await provider.storeArtifact(Buffer.from('b'), 'audio', 'audio/mp3', {});
+      expect(put).toHaveBeenCalledTimes(2);
     });
   });
 
   describe('setStorage', () => {
     it('should set storage instance', () => {
-      const mockStore = { put: vi.fn() };
-      provider.setStorage(mockStore as unknown as Parameters<typeof provider.setStorage>[0]);
-      expect((provider as unknown as PrivateProvider).storage).toBe(mockStore);
+      const { store } = createArtifactStoreDouble('file://test-artifact');
+      provider.setStorage(store);
+      expect(provider.getConfiguredStorage()).toBe(store);
     });
   });
 
   describe('filterDeterministic', () => {
     it('should filter by deterministicParams', () => {
-      const result = (provider as unknown as PrivateProvider).filterDeterministic(
+      const result = provider.filterDeterministicForTest(
         { prompt: 'hello', seed: 42, model: 'm1' },
         {
           deterministicParams: ['prompt', 'model'],
@@ -464,7 +473,7 @@ describe('MediaProvider', () => {
     });
 
     it('should exclude nonDeterministicParams', () => {
-      const result = (provider as unknown as PrivateProvider).filterDeterministic(
+      const result = provider.filterDeterministicForTest(
         { prompt: 'hello', seed: 42, model: 'm1' },
         {
           deterministicParams: [],
@@ -477,7 +486,7 @@ describe('MediaProvider', () => {
     });
 
     it('should handle undefined params', () => {
-      const result = (provider as unknown as PrivateProvider).filterDeterministic(undefined, {
+      const result = provider.filterDeterministicForTest(undefined, {
         deterministicParams: [],
         nonDeterministicParams: [],
         normalize: (x: Record<string, unknown>) => x,
@@ -489,15 +498,11 @@ describe('MediaProvider', () => {
   describe('canonicalJson with non-standard types', () => {
     it('should handle function values', () => {
       const fn = () => 42;
-      expect((provider as unknown as PrivateProvider).canonicalJson(fn)).toEqual(
-        expect.stringContaining('=>'),
-      );
+      expect(provider.canonicalJsonForTest(fn)).toEqual(expect.stringContaining('=>'));
     });
 
     it('should handle symbol values', () => {
-      expect((provider as unknown as PrivateProvider).canonicalJson(Symbol('test'))).toBe(
-        'Symbol(test)',
-      );
+      expect(provider.canonicalJsonForTest(Symbol('test'))).toBe('Symbol(test)');
     });
   });
 });
@@ -506,6 +511,38 @@ describe('defineProvider', () => {
   it('should return the same class', () => {
     const defined = defineProvider(TestProvider);
     expect(defined).toBe(TestProvider);
+  });
+
+  it('should preserve constructor arguments and the provider receiver', async () => {
+    class ConfiguredProvider extends MediaProvider {
+      readonly supportedOperations = ['configured.operation'];
+
+      constructor(
+        readonly name: string,
+        private readonly unitCost: number,
+      ) {
+        super();
+      }
+
+      async execute(): Promise<ProviderOutput> {
+        throw new Error('Not implemented');
+      }
+
+      async estimateCost(_input: ProviderInput): Promise<CostEstimate> {
+        return { costUsd: this.unitCost, currency: 'USD' };
+      }
+    }
+
+    const DefinedProvider = defineProvider(ConfiguredProvider);
+    const configured = new DefinedProvider('configured', 0.25);
+    const estimate = await configured.estimateCost({
+      operation: 'configured.operation',
+      params: {},
+      config: {},
+    });
+
+    expect(configured.name).toBe('configured');
+    expect(estimate.costUsd).toBe(0.25);
   });
 });
 

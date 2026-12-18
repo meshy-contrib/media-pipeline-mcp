@@ -8,6 +8,7 @@ import type {
 } from '@reaatech/media-pipeline-mcp-provider-core';
 import { MediaProvider } from '@reaatech/media-pipeline-mcp-provider-core';
 import type {
+  ArtifactData,
   ArtifactMeta,
   ArtifactStore,
   StorageResult,
@@ -23,7 +24,7 @@ class MockStorage implements ArtifactStore {
     return true;
   }
 
-  async put(id: string, data: Buffer | Readable | unknown, meta: ArtifactMeta): Promise<string> {
+  async put(id: string, data: ArtifactData, meta: ArtifactMeta): Promise<string> {
     const buffer = Buffer.isBuffer(data) ? data : Buffer.from('mock-audio');
     this.store.set(id, buffer);
     this.metas.set(id, meta);
@@ -57,6 +58,12 @@ class MockStorage implements ArtifactStore {
 const TestArtifactRegistry = ArtifactRegistry;
 type TestArtifactRegistry = ArtifactRegistry;
 
+class TestAudioGenOperations extends AudioGenOperations {
+  public override getProvider(operation: string, preferred?: string) {
+    return super.getProvider(operation, preferred);
+  }
+}
+
 class MockProvider extends MediaProvider {
   readonly name: string;
   readonly supportedOperations: string[];
@@ -85,7 +92,7 @@ class MockProvider extends MediaProvider {
 describe('AudioGenOperations', () => {
   let artifactRegistry: TestArtifactRegistry;
   let storage: MockStorage;
-  let operations: AudioGenOperations;
+  let operations: TestAudioGenOperations;
 
   const ttsResult: ProviderOutput = {
     data: Buffer.from('mock-audio-data'),
@@ -133,7 +140,7 @@ describe('AudioGenOperations', () => {
   beforeEach(() => {
     artifactRegistry = new TestArtifactRegistry();
     storage = new MockStorage();
-    operations = new AudioGenOperations(artifactRegistry, storage);
+    operations = new TestAudioGenOperations(artifactRegistry, storage);
 
     operations.registerProvider('mock-tts', new MockProvider('mock-tts', ['audio.tts'], ttsResult));
     operations.registerProvider('mock-stt', new MockProvider('mock-stt', ['audio.stt'], sttResult));
@@ -370,29 +377,17 @@ describe('AudioGenOperations', () => {
 
   describe('getProvider (private)', () => {
     it('should return preferred provider when it supports the operation', () => {
-      const p = (
-        operations as unknown as {
-          getProvider(op: string, preferred?: string): { name: string } | undefined;
-        }
-      ).getProvider('audio.tts', 'mock-tts');
+      const p = operations.getProvider('audio.tts', 'mock-tts');
       expect(p!.name).toBe('mock-tts');
     });
 
     it('should fallback when preferred provider does not support operation', () => {
-      const p = (
-        operations as unknown as {
-          getProvider(op: string, preferred?: string): { name: string } | undefined;
-        }
-      ).getProvider('audio.isolate', 'mock-tts');
+      const p = operations.getProvider('audio.isolate', 'mock-tts');
       expect(p!.name).toBe('mock-isolate');
     });
 
     it('should return undefined when no provider supports operation', () => {
-      const p = (
-        operations as unknown as {
-          getProvider(op: string, preferred?: string): { name: string } | undefined;
-        }
-      ).getProvider('unknown.op');
+      const p = operations.getProvider('unknown.op');
       expect(p).toBeUndefined();
     });
   });
@@ -412,10 +407,7 @@ describe('createAudioGenOperations', () => {
     const { createAudioGenOperations } = mod;
     const { ArtifactRegistry } = await import('@reaatech/media-pipeline-mcp-core');
     const registry = new ArtifactRegistry();
-    const result = createAudioGenOperations(
-      registry,
-      {} as unknown as Parameters<typeof createAudioGenOperations>[1],
-    );
+    const result = createAudioGenOperations(registry, new MockStorage());
     expect(result).toBeDefined();
     expect(result).toBeInstanceOf(mod.AudioGenOperations);
   });

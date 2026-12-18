@@ -8,6 +8,8 @@ import type { MediaProvider, ProviderInput } from '@reaatech/media-pipeline-mcp-
 import type { ArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
 
 export type SubtitleFormat = 'srt' | 'vtt' | 'ass';
+export type SubtitleProvider = Pick<MediaProvider, 'name' | 'supportedOperations' | 'execute'>;
+export type SubtitleStorage = Pick<ArtifactStore, 'get' | 'put'>;
 
 export interface SubtitleConfig {
   artifactId: string;
@@ -52,11 +54,11 @@ const MAX_CPS = 17; // Characters per second
 
 export class SubtitlePipeline {
   constructor(
-    private providers: Map<string, MediaProvider>,
-    private storage: ArtifactStore,
+    private providers: ReadonlyMap<string, SubtitleProvider>,
+    private storage: SubtitleStorage,
   ) {}
 
-  private getProvider(operation: string, preferred?: string): MediaProvider {
+  private getProvider(operation: string, preferred?: string): SubtitleProvider {
     const preferredProvider = preferred ? this.providers.get(preferred) : undefined;
     if (preferredProvider?.supportedOperations.includes(operation)) {
       return preferredProvider;
@@ -549,8 +551,8 @@ export class SubtitlePipeline {
 }
 
 export function createSubtitlePipeline(
-  providers: Map<string, MediaProvider>,
-  storage: ArtifactStore,
+  providers: ReadonlyMap<string, SubtitleProvider>,
+  storage: SubtitleStorage,
 ): SubtitlePipeline {
   return new SubtitlePipeline(providers, storage);
 }

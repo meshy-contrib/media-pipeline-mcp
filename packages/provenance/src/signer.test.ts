@@ -4,7 +4,8 @@ import {
   verify as cryptoVerify,
   generateKeyPairSync,
 } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,55 @@ void createPublicKey;
 import { ProvenanceSigningFailedError } from '@reaatech/media-pipeline-mcp-core';
 import { ProvenanceSigner } from './signer.js';
 import type { ProvenanceManifest, SigningKeyConfig } from './types.js';
+
+const require = createRequire(import.meta.url);
+const c2paNodeInstalled = (() => {
+  try {
+    require.resolve('@contentauth/c2pa-node');
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+interface C2paReaderModule {
+  Reader: {
+    fromAsset(asset: { buffer: Buffer; mimeType: string }): Promise<{
+      json(): {
+        validation_state?: string;
+        validation_results?: {
+          activeManifest?: {
+            success: Array<{ code: string }>;
+            failure: Array<{ code: string }>;
+          };
+        };
+      };
+      getActive(): {
+        title?: string;
+        claim_generator_info?: Array<{ name: string }>;
+        assertions?: Array<{ label: string; data: unknown }>;
+      };
+    } | null>;
+  };
+}
+
+async function loadC2paReader(): Promise<C2paReaderModule> {
+  const moduleName: string = '@contentauth/c2pa-node';
+  return (await import(moduleName)) as C2paReaderModule;
+}
+
+async function readTestFixtures(): Promise<{
+  privateKey: string;
+  certificate: string;
+  image: Buffer;
+}> {
+  const [privateKey, certificate, image] = await Promise.all([
+    readFile(new URL('./fixtures/test-es256-key.pem', import.meta.url), 'utf8'),
+    readFile(new URL('./fixtures/test-es256-cert.pem', import.meta.url), 'utf8'),
+    readFile(new URL('./fixtures/test-image.png', import.meta.url)),
+  ]);
+  return { privateKey, certificate, image };
+}
 
 function manifest(overrides?: Partial<ProvenanceManifest>): ProvenanceManifest {
   return {
@@ -467,14 +517,16 @@ describe('ProvenanceSigner — KMS algorithm gates', () => {
   }
 });
 
-describe('ProvenanceSigner — in-file embedding (c2pa-node missing)', () => {
+describe('ProvenanceSigner — in-file embedding fallback', () => {
   let privatePem: string;
   beforeEach(() => {
     const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
     privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
   });
 
-  it("strict embedMode='in-file' throws when c2pa-node is not installed", async () => {
+  it("strict embedMode='in-file' throws when @contentauth/c2pa-node is not installed", async () => {
+    if (c2paNodeInstalled) return;
+
     const fakeStorage = {
       get: vi.fn(async () => ({
         data: Buffer.from('asset bytes'),
@@ -493,10 +545,10 @@ describe('ProvenanceSigner — in-file embedding (c2pa-node missing)', () => {
       },
       { storage: fakeStorage },
     );
-    await expect(signer.sign('a', manifest())).rejects.toThrow(/c2pa-node/);
+    await expect(signer.sign('a', manifest())).rejects.toThrow(/@contentauth\/c2pa-node/);
   });
 
-  it("embedMode='both' falls back to sidecar-only with a warning when c2pa-node is missing", async () => {
+  it("embedMode='both' falls back to sidecar-only with a warning when embedding fails", async () => {
     const fakeStorage = {
       get: vi.fn(async () => ({
         data: Buffer.from('asset bytes'),
@@ -541,6 +593,137 @@ describe('ProvenanceSigner — in-file embedding (c2pa-node missing)', () => {
     expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/storage handle/));
     warnSpy.mockRestore();
   });
+});
+
+describe('ProvenanceSigner — real @contentauth/c2pa-node round trip', () => {
+  it.skipIf(!c2paNodeInstalled)('embeds a signed PNG and verifies it with Reader', async () => {
+    const { privateKey, certificate, image } = await readTestFixtures();
+    let signedBytes: Buffer | undefined;
+    const storage = {
+      get: vi.fn(async () => ({
+        data: image,
+        meta: {
+          id: 'a',
+          type: 'image',
+          mimeType: 'image/png',
+          metadata: { origin: 'test' },
+        },
+      })),
+      put: vi.fn(async (_id: string, data: Buffer) => {
+        signedBytes = data;
+        return 'storage://a-c2pa';
+      }),
+    };
+    const signer = new ProvenanceSigner(
+      {
+        enabled: true,
+        embedMode: 'in-file',
+        signingKey: {
+          source: { kind: 'pem-inline', privateKey, certificate },
+          algorithm: 'es256',
+        },
+      },
+      { storage },
+    );
+    const inputManifest = manifest({
+      ingredients: [{ artifactId: 'source-1', relationship: 'inputTo' }],
+    });
+
+    const result = await signer.sign('a', inputManifest);
+
+    expect(result).toEqual({ signedArtifactId: 'a-c2pa', manifestUri: 'c2pa://a-c2pa' });
+    expect(storage.put).toHaveBeenCalledWith(
+      'a-c2pa',
+      expect.any(Buffer),
+      expect.objectContaining({
+        mimeType: 'image/png',
+        metadata: expect.objectContaining({
+          origin: 'test',
+          c2pa: expect.objectContaining({ signedFrom: 'a', algorithm: 'es256' }),
+        }),
+      }),
+    );
+    if (!signedBytes) throw new Error('Expected signed artifact bytes');
+    expect(signedBytes.equals(image)).toBe(false);
+    expect(signedBytes.subarray(0, 8)).toEqual(image.subarray(0, 8));
+
+    const { Reader } = await loadC2paReader();
+    const reader = await Reader.fromAsset({ buffer: signedBytes, mimeType: 'image/png' });
+    expect(reader).not.toBeNull();
+    if (!reader) throw new Error('Expected C2PA reader');
+
+    const store = reader.json();
+    const validation = store.validation_results?.activeManifest;
+    expect(store.validation_state).toBe('Valid');
+    expect(validation?.success.map((status) => status.code)).toEqual(
+      expect.arrayContaining(['claimSignature.validated', 'assertion.dataHash.match']),
+    );
+    expect(validation?.failure.map((status) => status.code)).toEqual([
+      'signingCredential.untrusted',
+    ]);
+
+    const active = reader.getActive();
+    expect(active.title).toBe(inputManifest.title);
+    expect(active.claim_generator_info).toContainEqual(
+      expect.objectContaining({ name: inputManifest.claimGenerator }),
+    );
+    expect(active.assertions).toContainEqual(
+      expect.objectContaining({
+        label: 'media-pipeline-mcp.provenance',
+        data: {
+          pipelineDefHash: inputManifest.pipelineDefHash,
+          runId: inputManifest.runId,
+          generatedAt: inputManifest.generatedAt,
+        },
+      }),
+    );
+    expect(active.assertions).toContainEqual(
+      expect.objectContaining({
+        label: 'c2pa.actions.v2',
+        data: {
+          actions: [
+            expect.objectContaining({
+              action: 'c2pa.created',
+              digitalSourceType: 'http://c2pa.org/digitalsourcetype/empty',
+            }),
+          ],
+        },
+      }),
+    );
+  });
+
+  it.skipIf(!c2paNodeInstalled)(
+    'returns an embedded artifact and a sidecar in both mode',
+    async () => {
+      const { privateKey, certificate, image } = await readTestFixtures();
+      const storage = {
+        get: vi.fn(async () => ({
+          data: image,
+          meta: { id: 'a', type: 'image', mimeType: 'image/png' },
+        })),
+        put: vi.fn(async () => 'storage://a-c2pa'),
+      };
+      const signer = new ProvenanceSigner(
+        {
+          enabled: true,
+          embedMode: 'both',
+          signingKey: {
+            source: { kind: 'pem-inline', privateKey, certificate },
+            algorithm: 'es256',
+          },
+        },
+        { storage },
+      );
+
+      const result = await signer.sign('a', manifest());
+
+      expect(result.signedArtifactId).toBe('a-c2pa');
+      expect(storage.put).toHaveBeenCalledOnce();
+      const sidecar = decodeSidecar(result.manifestUri);
+      expect(sidecar.embedded).toBe(true);
+      expect(sidecar.manifest).toEqual(manifest());
+    },
+  );
 });
 
 describe('ProvenanceSigner — customSigner hook', () => {

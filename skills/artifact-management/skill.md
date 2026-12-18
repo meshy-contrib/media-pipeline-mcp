@@ -6,23 +6,24 @@ Artifact storage, retrieval, and lifecycle management — handles the persistenc
 
 ## MCP Tools
 
-| Tool | Input Schema | Output | Rate Limit |
-|------|-------------|--------|------------|
-| `media.artifact.get` | `{ artifact_id: string }` | `{ artifact: Artifact, data: ReadableStream \| Buffer }` | 120 RPM |
-| `media.artifact.list` | `{ prefix?: string, limit?: number, types?: string[] }` | `{ artifacts: Artifact[], next_token?: string }` | 60 RPM |
-| `media.artifact.delete` | `{ artifact_id: string }` | `{ success: boolean, deleted_uri?: string }` | 30 RPM |
-
+| Tool                    | Input Schema                                            | Output                                                   | Rate Limit |
+| ----------------------- | ------------------------------------------------------- | -------------------------------------------------------- | ---------- |
+| `media.artifact.get`    | `{ artifact_id: string }`                               | `{ artifact: Artifact, data: ReadableStream \| Buffer }` | 120 RPM    |
+| `media.artifact.list`   | `{ prefix?: string, limit?: number, types?: string[] }` | `{ artifacts: Artifact[], next_token?: string }`         | 60 RPM     |
+| `media.artifact.delete` | `{ artifact_id: string }`                               | `{ success: boolean, deleted_uri?: string }`             | 30 RPM     |
 
 ## Usage Examples
 
 ### Example 1: Retrieve artifact
 
 **Tool call:**
+
 ```json
 { "artifact_id": "artifact-123" }
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -39,11 +40,13 @@ Artifact storage, retrieval, and lifecycle management — handles the persistenc
 ### Example 2: List artifacts
 
 **Tool call:**
+
 ```json
 { "prefix": "pipelines/product-photo/", "limit": 10, "types": ["image"] }
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifacts": [
@@ -57,11 +60,13 @@ Artifact storage, retrieval, and lifecycle management — handles the persistenc
 ### Example 3: Get signed URL
 
 **Tool call:**
+
 ```json
 { "artifact_id": "artifact-123", "expires_in_seconds": 3600 }
 ```
 
 **Expected response:**
+
 ```json
 {
   "signed_url": "https://bucket.s3.amazonaws.com/artifacts/artifact-123.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&...",
@@ -71,12 +76,12 @@ Artifact storage, retrieval, and lifecycle management — handles the persistenc
 
 ## Error Handling
 
-| Error | Cause | Recovery |
-|-------|-------|----------|
-| `ARTIFACT_NOT_FOUND` | Artifact ID doesn't exist | Return 404, suggest checking artifact_id |
-| `STORAGE_UNAVAILABLE` | Storage backend down | Retry with backoff, fail if persistent |
-| `ACCESS_DENIED` | No permission to access artifact | Return 403, check permissions |
-| `ARTIFACT_EXPIRED` | Artifact TTL expired | Return 410, artifact no longer available |
+| Error                 | Cause                            | Recovery                                 |
+| --------------------- | -------------------------------- | ---------------------------------------- |
+| `ARTIFACT_NOT_FOUND`  | Artifact ID doesn't exist        | Return 404, suggest checking artifact_id |
+| `STORAGE_UNAVAILABLE` | Storage backend down             | Retry with backoff, fail if persistent   |
+| `ACCESS_DENIED`       | No permission to access artifact | Return 403, check permissions            |
+| `ARTIFACT_EXPIRED`    | Artifact TTL expired             | Return 410, artifact no longer available |
 
 ## Security Considerations
 
@@ -87,21 +92,21 @@ Artifact storage, retrieval, and lifecycle management — handles the persistenc
 
 ## Performance Characteristics
 
-| Metric | Target |
-|--------|--------|
-| Get artifact metadata | < 10ms |
-| Get artifact data | Storage-dependent |
-| List artifacts | < 100ms for 100 items |
-| Delete artifact | < 50ms |
+| Metric                | Target                |
+| --------------------- | --------------------- |
+| Get artifact metadata | < 10ms                |
+| Get artifact data     | Storage-dependent     |
+| List artifacts        | < 100ms for 100 items |
+| Delete artifact       | < 50ms                |
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `STORAGE_TYPE` | `local` | Storage backend (local/s3/gcs) |
-| `ARTIFACT_TTL_HOURS` | `24` | Default TTL for artifacts |
-| `SIGNED_URL_EXPIRY_SECONDS` | `3600` | Default signed URL expiration |
-| `MAX_ARTIFACT_SIZE_MB` | `100` | Maximum artifact size |
+| Variable                    | Default | Description                    |
+| --------------------------- | ------- | ------------------------------ |
+| `STORAGE_TYPE`              | `local` | Storage backend (local/s3/gcs) |
+| `ARTIFACT_TTL_HOURS`        | `24`    | Default TTL for artifacts      |
+| `SIGNED_URL_EXPIRY_SECONDS` | `3600`  | Default signed URL expiration  |
+| `MAX_ARTIFACT_SIZE_MB`      | `100`   | Maximum artifact size          |
 
 ## Testing
 
@@ -111,7 +116,7 @@ describe('artifact-management', () => {
     const artifact = await storeArtifact({
       type: 'image',
       data: Buffer.from('test'),
-      metadata: { width: 100, height: 100 }
+      metadata: { width: 100, height: 100 },
     });
 
     const retrieved = await getArtifact(artifact.id);
@@ -134,3 +139,4 @@ describe('artifact-management', () => {
     await expect(getArtifact(artifact.id)).rejects.toThrow('ARTIFACT_NOT_FOUND');
   });
 });
+```

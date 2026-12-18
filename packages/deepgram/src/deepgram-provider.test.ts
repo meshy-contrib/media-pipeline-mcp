@@ -1,10 +1,25 @@
+import type { ListenV1Response } from '@deepgram/sdk';
 import type { ProviderInput } from '@reaatech/media-pipeline-mcp-provider-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeepgramProvider } from './deepgram-provider.js';
 
 const mockTranscribeFile = vi.hoisted(() => vi.fn());
-const mockFetch = vi.fn();
+const mockFetch = vi.fn<typeof fetch>();
 global.fetch = mockFetch;
+
+class TestDeepgramProvider extends DeepgramProvider {
+  override extractSegments(result: ListenV1Response) {
+    return super.extractSegments(result);
+  }
+
+  override countUniqueSpeakers(utterances: Array<{ speaker?: string | number }>): number {
+    return super.countUniqueSpeakers(utterances);
+  }
+
+  override isNonRetryableError(error: Error): boolean {
+    return super.isNonRetryableError(error);
+  }
+}
 
 vi.mock('@deepgram/sdk', () => {
   return {
@@ -23,9 +38,17 @@ vi.mock('@deepgram/sdk', () => {
   };
 });
 
-function makeMockTranscribeResponse(overrides: Record<string, unknown> = {}) {
+function makeMockTranscribeResponse(overrides: Partial<ListenV1Response> = {}): ListenV1Response {
   return {
-    metadata: {},
+    metadata: {
+      request_id: 'request-1',
+      sha256: 'audio-sha256',
+      created: '2026-01-01T00:00:00Z',
+      duration: 2,
+      channels: 1,
+      models: ['nova-2'],
+      model_info: {},
+    },
     results: {
       channels: [
         {
@@ -42,9 +65,9 @@ function makeMockTranscribeResponse(overrides: Record<string, unknown> = {}) {
         },
       ],
       utterances: [
-        { speaker: 'Speaker 1', transcript: 'Hello world', start: 0, end: 1, confidence: 0.95 },
+        { speaker: 0, transcript: 'Hello world', start: 0, end: 1, confidence: 0.95 },
         {
-          speaker: 'Speaker 2',
+          speaker: 1,
           transcript: 'This is a test',
           start: 1,
           end: 2,
@@ -57,12 +80,12 @@ function makeMockTranscribeResponse(overrides: Record<string, unknown> = {}) {
 }
 
 describe('DeepgramProvider', () => {
-  let provider: DeepgramProvider;
+  let provider: TestDeepgramProvider;
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockTranscribeFile.mockResolvedValue(makeMockTranscribeResponse());
-    provider = new DeepgramProvider({
+    provider = new TestDeepgramProvider({
       apiKey: 'test-api-key',
       models: { stt: 'nova-2', diarize: 'nova-2' },
     });
@@ -143,7 +166,7 @@ describe('DeepgramProvider', () => {
     it('should throw for unsupported operation', async () => {
       await expect(
         provider.execute({
-          operation: 'unknown.operation' as unknown as string,
+          operation: 'unknown.operation',
           config: {},
           params: {},
         }),
@@ -157,7 +180,7 @@ describe('DeepgramProvider', () => {
     });
 
     it('should return healthy when API responds ok', async () => {
-      mockFetch.mockResolvedValue({ ok: true });
+      mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
 
       const health = await provider.healthCheck();
       expect(health.healthy).toBe(true);
@@ -165,7 +188,7 @@ describe('DeepgramProvider', () => {
     });
 
     it('should return unhealthy on API error', async () => {
-      mockFetch.mockResolvedValue({ ok: false, statusText: 'Forbidden' });
+      mockFetch.mockResolvedValue(new Response(null, { status: 403, statusText: 'Forbidden' }));
 
       const health = await provider.healthCheck();
       expect(health.healthy).toBe(false);
@@ -209,93 +232,48 @@ describe('DeepgramProvider', () => {
   describe('extractSegments', () => {
     it('should extract word-level segments from result', () => {
       const result = makeMockTranscribeResponse();
-      const segments = (
-        provider as unknown as {
-          extractSegments(
-            result: Record<string, unknown>,
-          ): Array<{ text: string; start: number; end: number; confidence: number }>;
-        }
-      ).extractSegments(result);
+      const segments = provider.extractSegments(result);
       expect(segments).toHaveLength(2);
       expect(segments[0].text).toBe('Hello');
       expect(segments[1].text).toBe('world');
     });
 
     it('should handle missing words gracefully', () => {
-      const segments = (
-        provider as unknown as {
-          extractSegments(
-            result: Record<string, unknown>,
-          ): Array<{ text: string; start: number; end: number; confidence: number }>;
-        }
-      ).extractSegments({
+      const result = makeMockTranscribeResponse({
         results: { channels: [{ alternatives: [{}] }] },
       });
+      const segments = provider.extractSegments(result);
       expect(segments).toEqual([]);
     });
   });
 
   describe('countUniqueSpeakers', () => {
     it('should count unique speakers', () => {
-      const count = (
-        provider as unknown as {
-          countUniqueSpeakers(utterances: Array<{ speaker: string }>): number;
-        }
-      ).countUniqueSpeakers([{ speaker: 'A' }, { speaker: 'B' }, { speaker: 'A' }]);
+      const count = provider.countUniqueSpeakers([
+        { speaker: 'A' },
+        { speaker: 'B' },
+        { speaker: 'A' },
+      ]);
       expect(count).toBe(2);
     });
 
     it('should handle empty utterances', () => {
-      expect(
-        (
-          provider as unknown as {
-            countUniqueSpeakers(utterances: Array<{ speaker: string }>): number;
-          }
-        ).countUniqueSpeakers([]),
-      ).toBe(0);
+      expect(provider.countUniqueSpeakers([])).toBe(0);
     });
   });
 
   describe('isNonRetryableError', () => {
     it('should detect non-retryable errors', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('authentication failed'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('invalid api key'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('permission denied'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('insufficient credits'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('unsupported model'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('invalid audio format'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('authentication failed'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('invalid api key'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('permission denied'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('insufficient credits'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('unsupported model'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('invalid audio format'))).toBe(true);
     });
 
     it('should allow retry for transient errors', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('timeout'),
-        ),
-      ).toBe(false);
+      expect(provider.isNonRetryableError(new Error('timeout'))).toBe(false);
     });
   });
 });

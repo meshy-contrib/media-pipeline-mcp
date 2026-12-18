@@ -6,18 +6,19 @@ OCR, table extraction, field extraction, and document summarization using vision
 
 ## MCP Tools
 
-| Tool | Input Schema | Output | Rate Limit |
-|------|-------------|--------|------------|
-| `document.ocr` | `{ artifact_id: string, output_format?: 'plain_text' \| 'structured_json' \| 'markdown', language?: string }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM |
-| `document.extract_tables` | `{ artifact_id: string, output_format?: 'markdown' \| 'json', page_number?: number }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM |
-| `document.extract_fields` | `{ artifact_id: string, field_schema: object, page_number?: number }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM |
-| `document.summarize` | `{ artifact_id: string, length?: 'short' \| 'medium' \| 'long' \| 'detailed', style?: string, language?: string }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM |
+| Tool                      | Input Schema                                                                                                       | Output                                                          | Rate Limit |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- | ---------- |
+| `document.ocr`            | `{ artifact_id: string, output_format?: 'plain_text' \| 'structured_json' \| 'markdown', language?: string }`      | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM     |
+| `document.extract_tables` | `{ artifact_id: string, output_format?: 'markdown' \| 'json', page_number?: number }`                              | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM     |
+| `document.extract_fields` | `{ artifact_id: string, field_schema: object, page_number?: number }`                                              | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM     |
+| `document.summarize`      | `{ artifact_id: string, length?: 'short' \| 'medium' \| 'long' \| 'detailed', style?: string, language?: string }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM     |
 
 ## Usage Examples
 
 ### Example 1: OCR on document image
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-doc-image",
@@ -27,6 +28,7 @@ OCR, table extraction, field extraction, and document summarization using vision
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -63,6 +65,7 @@ OCR, table extraction, field extraction, and document summarization using vision
 ### Example 2: Extract tables from document
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-spreadsheet-image",
@@ -71,6 +74,7 @@ OCR, table extraction, field extraction, and document summarization using vision
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -102,6 +106,7 @@ OCR, table extraction, field extraction, and document summarization using vision
 ### Example 3: Extract structured fields
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-invoice",
@@ -116,6 +121,7 @@ OCR, table extraction, field extraction, and document summarization using vision
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -127,7 +133,7 @@ OCR, table extraction, field extraction, and document summarization using vision
       "fields": {
         "invoice_number": "INV-2024-001",
         "invoice_date": "2024-01-15",
-        "total_amount": 535.00,
+        "total_amount": 535.0,
         "vendor_name": "Acme Supplies Inc.",
         "customer_name": "John Smith"
       },
@@ -148,6 +154,7 @@ OCR, table extraction, field extraction, and document summarization using vision
 ### Example 4: Summarize document
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-long-document",
@@ -158,6 +165,7 @@ OCR, table extraction, field extraction, and document summarization using vision
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -180,13 +188,13 @@ OCR, table extraction, field extraction, and document summarization using vision
 
 ## Error Handling
 
-| Error | Cause | Recovery |
-|-------|-------|----------|
-| `PROVIDER_ERROR` | Provider API failure | Retry with backoff, use fallback |
-| `DOCUMENT_UNREADABLE` | Document quality too low or corrupted | Return error, suggest improving quality |
-| `LANGUAGE_NOT_SUPPORTED` | Requested language not available | List supported languages |
-| `SCHEMA_INVALID` | Field extraction schema is malformed | Return validation errors |
-| `TIMEOUT` | Processing exceeded timeout | Fail with actionable error |
+| Error                    | Cause                                 | Recovery                                |
+| ------------------------ | ------------------------------------- | --------------------------------------- |
+| `PROVIDER_ERROR`         | Provider API failure                  | Retry with backoff, use fallback        |
+| `DOCUMENT_UNREADABLE`    | Document quality too low or corrupted | Return error, suggest improving quality |
+| `LANGUAGE_NOT_SUPPORTED` | Requested language not available      | List supported languages                |
+| `SCHEMA_INVALID`         | Field extraction schema is malformed  | Return validation errors                |
+| `TIMEOUT`                | Processing exceeded timeout           | Fail with actionable error              |
 
 ## Security Considerations
 
@@ -197,22 +205,22 @@ OCR, table extraction, field extraction, and document summarization using vision
 
 ## Performance Characteristics
 
-| Metric | Target |
-|--------|--------|
-| OCR (1 page) | 2-5s |
-| Table extraction (1 table) | 3-8s |
-| Field extraction (5 fields) | 4-10s |
-| Summarization (1000 words) | 3-7s |
+| Metric                      | Target |
+| --------------------------- | ------ |
+| OCR (1 page)                | 2-5s   |
+| Table extraction (1 table)  | 3-8s   |
+| Field extraction (5 fields) | 4-10s  |
+| Summarization (1000 words)  | 3-7s   |
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
+| Variable                               | Default        | Description                          |
+| -------------------------------------- | -------------- | ------------------------------------ |
 | `DOCUMENT_EXTRACTION_DEFAULT_PROVIDER` | `google_docai` | Default document processing provider |
-| `DOCUMENT_EXTRACTION_DEFAULT_LANGUAGE` | `en` | Default language for OCR |
-| `DOCUMENT_EXTRACTION_TIMEOUT_MS` | `60000` | Timeout for document processing |
-| `DOCUMENT_EXTRACTION_MAX_PAGES` | `100` | Maximum pages per document |
-| `DOCUMENT_EXTRACTION_PII_REDACTION` | `false` | Auto-redact PII in outputs |
+| `DOCUMENT_EXTRACTION_DEFAULT_LANGUAGE` | `en`           | Default language for OCR             |
+| `DOCUMENT_EXTRACTION_TIMEOUT_MS`       | `60000`        | Timeout for document processing      |
+| `DOCUMENT_EXTRACTION_MAX_PAGES`        | `100`          | Maximum pages per document           |
+| `DOCUMENT_EXTRACTION_PII_REDACTION`    | `false`        | Auto-redact PII in outputs           |
 
 ## Testing
 
@@ -224,7 +232,7 @@ describe('document-extraction', () => {
     const result = await extractOCR({
       artifact_id: docArtifact.id,
       output_format: 'structured',
-      language: 'en'
+      language: 'en',
     });
 
     expect(result.artifact.type).toBe('text');
@@ -237,7 +245,7 @@ describe('document-extraction', () => {
 
     const result = await extractTables({
       artifact_id: docArtifact.id,
-      output_format: 'markdown'
+      output_format: 'markdown',
     });
 
     expect(result.artifact.type).toBe('text');
@@ -252,8 +260,8 @@ describe('document-extraction', () => {
       schema: [
         { name: 'name', type: 'string', description: 'Person name' },
         { name: 'email', type: 'string', description: 'Email address' },
-        { name: 'age', type: 'number', description: 'Age in years' }
-      ]
+        { name: 'age', type: 'number', description: 'Age in years' },
+      ],
     });
 
     expect(result.artifact.type).toBe('text');
@@ -267,11 +275,13 @@ describe('document-extraction', () => {
     const result = await summarizeDocument({
       artifact_id: docArtifact.id,
       length: 'short',
-      style: 'bullet points'
+      style: 'bullet points',
     });
 
     expect(result.artifact.type).toBe('text');
-    expect(result.artifact.metadata.summary_word_count).toBeLessThan(result.artifact.metadata.original_word_count);
+    expect(result.artifact.metadata.summary_word_count).toBeLessThan(
+      result.artifact.metadata.original_word_count,
+    );
   });
 
   it('should handle multi-page documents', async () => {
@@ -279,7 +289,7 @@ describe('document-extraction', () => {
 
     const result = await extractOCR({
       artifact_id: docArtifact.id,
-      output_format: 'structured'
+      output_format: 'structured',
     });
 
     expect(result.artifact.metadata.page_count).toBe(5);
@@ -289,11 +299,15 @@ describe('document-extraction', () => {
     const mockGoogle = { ocr: vi.fn().mockRejectedValue(new Error('Down')) };
     const mockClaude = { ocr: vi.fn().mockResolvedValue({ artifact: {} }) };
 
-    const result = await ocrWithFallback({ artifact_id: 'test' }, {
-      primary: mockGoogle,
-      fallbacks: [mockClaude]
-    });
+    const result = await ocrWithFallback(
+      { artifact_id: 'test' },
+      {
+        primary: mockGoogle,
+        fallbacks: [mockClaude],
+      },
+    );
 
     expect(result.artifact).toBeDefined();
   });
 });
+```

@@ -134,13 +134,13 @@ Audio loudness normalization to broadcast specs using two-pass ffmpeg loudnorm p
 
 **Presets:**
 
-| Preset | Integrated LUFS | LRA | True Peak |
-|--------|----------------|-----|-----------|
-| `youtube` | -14 | 7 | -2 dBTP |
-| `spotify` | -14 | 6 | -1 dBTP |
-| `podcast` | -16 | 5 | -2 dBTP |
-| `broadcast-ebu` | -23 | 7 | -1 dBTP |
-| `broadcast-atsc` | -24 | 6 | -2 dBTP |
+| Preset           | Integrated LUFS | LRA | True Peak |
+| ---------------- | --------------- | --- | --------- |
+| `youtube`        | -14             | 7   | -2 dBTP   |
+| `spotify`        | -14             | 6   | -1 dBTP   |
+| `podcast`        | -16             | 5   | -2 dBTP   |
+| `broadcast-ebu`  | -23             | 7   | -1 dBTP   |
+| `broadcast-atsc` | -24             | 6   | -2 dBTP   |
 
 **Custom target:** Override the preset by specifying `integratedLufs`, `lra`, and `tpDb` directly.
 
@@ -152,26 +152,26 @@ Audio loudness normalization to broadcast specs using two-pass ffmpeg loudnorm p
 
 ## Action Types
 
-| Action | Behavior | Use Case |
-|--------|----------|----------|
-| `fail` | Pipeline halts immediately | Critical quality requirements |
+| Action  | Behavior                          | Use Case                              |
+| ------- | --------------------------------- | ------------------------------------- |
+| `fail`  | Pipeline halts immediately        | Critical quality requirements         |
 | `retry` | Re-executes step up to maxRetries | Transient issues, generative variance |
-| `warn` | Logs warning but continues | Non-critical checks, informational |
+| `warn`  | Logs warning but continues        | Non-critical checks, informational    |
 
 ## Tuning Guidance
 
 ### When to Use Each Gate
 
-| Scenario | Recommended Gate |
-|----------|-----------------|
-| "Does this look good?" | LLM-Judge |
-| "Is the image 1024x1024?" | Threshold or Dimension-Check |
-| "Is the file under 5MB?" | Threshold |
-| "Does the prompt match the output?" | LLM-Judge |
-| "Is the audio under 30 seconds?" | Threshold |
-| "Check against our brand guidelines" | LLM-Judge or Custom |
-| "Is this content safe for production?" | Safety |
-| "Is the audio at broadcast loudness?" | Threshold or Loudness |
+| Scenario                               | Recommended Gate             |
+| -------------------------------------- | ---------------------------- |
+| "Does this look good?"                 | LLM-Judge                    |
+| "Is the image 1024x1024?"              | Threshold or Dimension-Check |
+| "Is the file under 5MB?"               | Threshold                    |
+| "Does the prompt match the output?"    | LLM-Judge                    |
+| "Is the audio under 30 seconds?"       | Threshold                    |
+| "Check against our brand guidelines"   | LLM-Judge or Custom          |
+| "Is this content safe for production?" | Safety                       |
+| "Is the audio at broadcast loudness?"  | Threshold or Loudness        |
 
 ### Cost Considerations
 

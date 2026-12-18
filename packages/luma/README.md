@@ -27,17 +27,17 @@ pnpm add @reaatech/media-pipeline-mcp-luma
 ## Quick Start
 
 ```typescript
-import { LumaProvider } from "@reaatech/media-pipeline-mcp-luma";
+import { LumaProvider } from '@reaatech/media-pipeline-mcp-luma';
 
 const provider = new LumaProvider({
   apiKey: process.env.LUMA_API_KEY!,
 });
 
 const result = await provider.execute({
-  operation: "mesh.generate",
+  operation: 'mesh.generate',
   params: {
-    prompt: "A low-poly cartoon dragon with wings spread",
-    format: "glb",
+    prompt: 'A low-poly cartoon dragon with wings spread',
+    format: 'glb',
   },
   config: {},
 });
@@ -51,10 +51,10 @@ Requesting USDZ format:
 
 ```typescript
 const result = await provider.execute({
-  operation: "mesh.generate",
+  operation: 'mesh.generate',
   params: {
-    prompt: "A modern chair with wooden legs and fabric cushion",
-    format: "usdz",
+    prompt: 'A modern chair with wooden legs and fabric cushion',
+    format: 'usdz',
   },
   config: {},
 });
@@ -62,18 +62,18 @@ const result = await provider.execute({
 
 ## Supported Operations
 
-| Operation | API Endpoint | Description |
-|-----------|-------------|-------------|
+| Operation       | API Endpoint                    | Description                               |
+| --------------- | ------------------------------- | ----------------------------------------- |
 | `mesh.generate` | `/dream-machine/v1/generations` | Text-to-3D mesh generation via Luma Genie |
 
 ## Configuration
 
 ```typescript
 interface LumaConfig {
-  apiKey: string;           // Required — Luma API key (or set LUMA_API_KEY env var)
-  baseUrl?: string;          // Default: "https://api.lumalabs.ai"
-  pollIntervalMs?: number;   // Default: 5000
-  maxWaitMs?: number;        // Default: 900000 (15 min)
+  apiKey: string; // Required — Luma API key (or set LUMA_API_KEY env var)
+  baseUrl?: string; // Default: "https://api.lumalabs.ai"
+  pollIntervalMs?: number; // Default: 5000
+  maxWaitMs?: number; // Default: 900000 (15 min)
 }
 ```
 
@@ -83,14 +83,14 @@ interface LumaConfig {
 
 Main provider class extending `MediaProvider`.
 
-| Member | Type | Description |
-|--------|------|-------------|
-| `supportedOperations` | `string[]` | `['mesh.generate']` |
-| `supportsStreaming` | `Set<string>` | `{'mesh.generate'}` |
-| `supportsWebhooks` | `boolean` | `true` — webhook delivery supported by Luma API |
-| `healthCheck()` | `Promise<ProviderHealth>` | Checks `/dream-machine/v1/generations` endpoint |
-| `estimateCost(input)` | `Promise<CostEstimate>` | Returns `{ costUsd: 0.30 }` |
-| `execute(input)` | `Promise<ProviderOutput>` | Submits generation, polls for completion, downloads mesh |
+| Member                | Type                      | Description                                              |
+| --------------------- | ------------------------- | -------------------------------------------------------- |
+| `supportedOperations` | `string[]`                | `['mesh.generate']`                                      |
+| `supportsStreaming`   | `Set<string>`             | `{'mesh.generate'}`                                      |
+| `supportsWebhooks`    | `boolean`                 | `true` — webhook delivery supported by Luma API          |
+| `healthCheck()`       | `Promise<ProviderHealth>` | Checks `/dream-machine/v1/generations` endpoint          |
+| `estimateCost(input)` | `Promise<CostEstimate>`   | Returns `{ costUsd: 0.30 }`                              |
+| `execute(input)`      | `Promise<ProviderOutput>` | Submits generation, polls for completion, downloads mesh |
 
 ### `LumaConfig`
 
@@ -98,28 +98,28 @@ Configuration interface (see Configuration section above).
 
 ## Mesh Generation Parameters
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `prompt` | `string` | — | Text description of the 3D model to generate |
-| `format` | `string` | `"glb"` | Output format: `"glb"` or `"usdz"` |
-| `sourceArtifactId` | `string` | — | Optional reference image URL for image-to-3D |
+| Parameter          | Type     | Default | Description                                  |
+| ------------------ | -------- | ------- | -------------------------------------------- |
+| `prompt`           | `string` | —       | Text description of the 3D model to generate |
+| `format`           | `string` | `"glb"` | Output format: `"glb"` or `"usdz"`           |
+| `sourceArtifactId` | `string` | —       | Optional reference image URL for image-to-3D |
 
 ## Output Metadata
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `provider` | `string` | `"luma"` |
-| `taskId` | `string` | Luma generation ID |
-| `format` | `string` | Actual output format (glb or usdz) |
-| `requestedFormat` | `string` | Format requested by caller |
-| `hasTextures` | `boolean` | `true` — Luma Genie includes textures |
-| `hasAnimation` | `boolean` | `false` — static mesh |
-| `prompt` | `string` | Original generation prompt |
+| Field             | Type      | Description                           |
+| ----------------- | --------- | ------------------------------------- |
+| `provider`        | `string`  | `"luma"`                              |
+| `taskId`          | `string`  | Luma generation ID                    |
+| `format`          | `string`  | Actual output format (glb or usdz)    |
+| `requestedFormat` | `string`  | Format requested by caller            |
+| `hasTextures`     | `boolean` | `true` — Luma Genie includes textures |
+| `hasAnimation`    | `boolean` | `false` — static mesh                 |
+| `prompt`          | `string`  | Original generation prompt            |
 
 ## Cost Estimation
 
-| Operation | Model | Estimated Cost |
-|-----------|-------|---------------|
+| Operation       | Model | Estimated Cost     |
+| --------------- | ----- | ------------------ |
 | `mesh.generate` | Genie | $0.30 / generation |
 
 ## Related Packages

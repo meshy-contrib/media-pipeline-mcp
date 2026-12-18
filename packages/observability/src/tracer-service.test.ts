@@ -111,8 +111,7 @@ describe('TracerService', () => {
 
   it('should handle shutdown when sdk is undefined', async () => {
     const tracer2 = new TracerService(baseConfig);
-    // @ts-expect-error - accessing private for test
-    delete tracer2.sdk;
+    Reflect.deleteProperty(tracer2, 'sdk');
     await expect(tracer2.shutdown()).resolves.toBeUndefined();
   });
 });

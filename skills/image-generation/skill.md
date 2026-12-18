@@ -6,17 +6,18 @@ Text-to-image and image-to-image generation using multiple providers (Stability 
 
 ## MCP Tools
 
-| Tool | Input Schema | Output | Rate Limit |
-|------|-------------|--------|------------|
-| `image.generate` | `{ prompt: string, negative_prompt?: string, dimensions?: string, aspect_ratio?: string, style_preset?: string, seed?: number, num_outputs?: number, model?: string }` | `{ artifacts: Artifact[], cost_usd: number, duration_ms: number }` | 30 RPM |
-| `image.generate.batch` | `{ prompts: string[], negative_prompt?: string, dimensions?: string, aspect_ratio?: string, style_preset?: string, num_variations?: number }` | `{ artifacts: Artifact[], cost_usd: number, duration_ms: number }` | 10 RPM |
-| `image.image_to_image` | `{ artifact_id: string, prompt: string, negative_prompt?: string, strength?: number, dimensions?: string, seed?: number }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM |
+| Tool                   | Input Schema                                                                                                                                                           | Output                                                             | Rate Limit |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------- |
+| `image.generate`       | `{ prompt: string, negative_prompt?: string, dimensions?: string, aspect_ratio?: string, style_preset?: string, seed?: number, num_outputs?: number, model?: string }` | `{ artifacts: Artifact[], cost_usd: number, duration_ms: number }` | 30 RPM     |
+| `image.generate.batch` | `{ prompts: string[], negative_prompt?: string, dimensions?: string, aspect_ratio?: string, style_preset?: string, num_variations?: number }`                          | `{ artifacts: Artifact[], cost_usd: number, duration_ms: number }` | 10 RPM     |
+| `image.image_to_image` | `{ artifact_id: string, prompt: string, negative_prompt?: string, strength?: number, dimensions?: string, seed?: number }`                                             | `{ artifact: Artifact, cost_usd: number, duration_ms: number }`    | 30 RPM     |
 
 ## Usage Examples
 
 ### Example 1: Generate image from text
 
 **Tool call:**
+
 ```json
 {
   "prompt": "A professional product photo of a white sneaker on a clean white background, studio lighting, high quality",
@@ -27,6 +28,7 @@ Text-to-image and image-to-image generation using multiple providers (Stability 
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifacts": [
@@ -35,7 +37,13 @@ Text-to-image and image-to-image generation using multiple providers (Stability 
       "type": "image",
       "uri": "s3://bucket/artifacts/artifact-img-123.png",
       "mimeType": "image/png",
-      "metadata": { "width": 1024, "height": 1024, "model": "sd3", "seed": 42, "dimensions": "1024x1024" }
+      "metadata": {
+        "width": 1024,
+        "height": 1024,
+        "model": "sd3",
+        "seed": 42,
+        "dimensions": "1024x1024"
+      }
     }
   ],
   "cost_usd": 0.007,
@@ -46,6 +54,7 @@ Text-to-image and image-to-image generation using multiple providers (Stability 
 ### Example 2: Batch generation
 
 **Tool call:**
+
 ```json
 {
   "prompts": [
@@ -59,6 +68,7 @@ Text-to-image and image-to-image generation using multiple providers (Stability 
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifacts": [
@@ -74,6 +84,7 @@ Text-to-image and image-to-image generation using multiple providers (Stability 
 ### Example 3: Image-to-image transformation
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-original",
@@ -83,6 +94,7 @@ Text-to-image and image-to-image generation using multiple providers (Stability 
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -99,12 +111,12 @@ Text-to-image and image-to-image generation using multiple providers (Stability 
 
 ## Error Handling
 
-| Error | Cause | Recovery |
-|-------|-------|----------|
-| `PROVIDER_ERROR` | Provider API failure | Retry with backoff, use fallback provider |
-| `INVALID_PROMPT` | Prompt contains prohibited content | Return error with content policy explanation |
-| `TIMEOUT` | Generation exceeded timeout | Fail with actionable error, suggest reducing dimensions |
-| `RATE_LIMITED` | Provider rate limit hit | Exponential backoff, queue for retry |
+| Error            | Cause                              | Recovery                                                |
+| ---------------- | ---------------------------------- | ------------------------------------------------------- |
+| `PROVIDER_ERROR` | Provider API failure               | Retry with backoff, use fallback provider               |
+| `INVALID_PROMPT` | Prompt contains prohibited content | Return error with content policy explanation            |
+| `TIMEOUT`        | Generation exceeded timeout        | Fail with actionable error, suggest reducing dimensions |
+| `RATE_LIMITED`   | Provider rate limit hit            | Exponential backoff, queue for retry                    |
 
 ## Security Considerations
 
@@ -115,21 +127,21 @@ Text-to-image and image-to-image generation using multiple providers (Stability 
 
 ## Performance Characteristics
 
-| Metric | Target |
-|--------|--------|
-| SD3 generation (1024x1024) | 3-8s |
-| DALL-E 3 generation | 5-15s |
-| Flux generation (1024x1024) | 2-5s |
-| Batch generation (3 images) | 5-15s |
+| Metric                      | Target |
+| --------------------------- | ------ |
+| SD3 generation (1024x1024)  | 3-8s   |
+| DALL-E 3 generation         | 5-15s  |
+| Flux generation (1024x1024) | 2-5s   |
+| Batch generation (3 images) | 5-15s  |
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `IMAGE_GENERATION_DEFAULT_MODEL` | `sd3` | Default model for generation |
-| `IMAGE_GENERATION_TIMEOUT_MS` | `60000` | Timeout for generation |
-| `IMAGE_GENERATION_MAX_DIMENSIONS` | `2048` | Maximum width/height |
-| `IMAGE_GENERATION_DEFAULT_SEED` | `random` | Default seed (random or fixed) |
+| Variable                          | Default  | Description                    |
+| --------------------------------- | -------- | ------------------------------ |
+| `IMAGE_GENERATION_DEFAULT_MODEL`  | `sd3`    | Default model for generation   |
+| `IMAGE_GENERATION_TIMEOUT_MS`     | `60000`  | Timeout for generation         |
+| `IMAGE_GENERATION_MAX_DIMENSIONS` | `2048`   | Maximum width/height           |
+| `IMAGE_GENERATION_DEFAULT_SEED`   | `random` | Default seed (random or fixed) |
 
 ## Testing
 
@@ -139,7 +151,7 @@ describe('image-generation', () => {
     const result = await generateImage({
       prompt: 'A test image',
       width: 512,
-      height: 512
+      height: 512,
     });
 
     expect(result.artifacts).toHaveLength(1);
@@ -151,7 +163,7 @@ describe('image-generation', () => {
     const result = await generateImageBatch({
       prompts: ['Prompt 1', 'Prompt 2', 'Prompt 3'],
       width: 512,
-      height: 512
+      height: 512,
     });
 
     expect(result.artifacts).toHaveLength(3);
@@ -163,7 +175,7 @@ describe('image-generation', () => {
     const result = await imageToImage({
       source_artifact_id: sourceArtifact.id,
       prompt: 'Transform to cyberpunk style',
-      strength: 0.75
+      strength: 0.75,
     });
 
     expect(result.artifact.type).toBe('image');
@@ -174,11 +186,15 @@ describe('image-generation', () => {
     const mockStability = { generate: vi.fn().mockRejectedValue(new Error('Down')) };
     const mockReplicate = { generate: vi.fn().mockResolvedValue({ artifact: {} }) };
 
-    const result = await generateWithFallback({ prompt: 'test' }, {
-      primary: mockStability,
-      fallbacks: [mockReplicate]
-    });
+    const result = await generateWithFallback(
+      { prompt: 'test' },
+      {
+        primary: mockStability,
+        fallbacks: [mockReplicate],
+      },
+    );
 
     expect(result.artifacts).toHaveLength(1);
   });
 });
+```

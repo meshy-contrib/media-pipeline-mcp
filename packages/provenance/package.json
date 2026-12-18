@@ -1,7 +1,7 @@
 {
   "name": "@reaatech/media-pipeline-mcp-provenance",
   "version": "0.3.0",
-  "description": "C2PA content provenance signing — sidecar JSON manifests and in-file embedding via c2pa-node",
+  "description": "C2PA content provenance signing — sidecar JSON manifests and in-file embedding via @contentauth/c2pa-node",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",
   "repository": {
@@ -17,6 +17,9 @@
     "access": "public"
   },
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -39,14 +42,14 @@
     "@reaatech/media-pipeline-mcp-core": "workspace:*"
   },
   "peerDependencies": {
-    "c2pa-node": "^0.5.0",
-    "@aws-sdk/client-kms": "^3.0.0",
-    "@google-cloud/kms": "^4.0.0",
-    "@azure/keyvault-keys": "^4.0.0",
-    "@azure/identity": "^4.0.0"
+    "@aws-sdk/client-kms": "^3.1193.0",
+    "@azure/identity": "^4.14.1",
+    "@azure/keyvault-keys": "^4.11.0",
+    "@contentauth/c2pa-node": "0.12.4",
+    "@google-cloud/kms": "^6.5.1"
   },
   "peerDependenciesMeta": {
-    "c2pa-node": {
+    "@contentauth/c2pa-node": {
       "optional": true
     },
     "@aws-sdk/client-kms": {
@@ -63,9 +66,10 @@
     }
   },
   "devDependencies": {
-    "@types/node": "^25.9.2",
-    "tsup": "^8.0.0",
-    "typescript": "^5.0.0",
-    "vitest": "^3.0.0"
+    "@contentauth/c2pa-node": "0.12.4",
+    "@types/node": "^26.6.12",
+    "tsup": "^9.0.0",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
   }
 }

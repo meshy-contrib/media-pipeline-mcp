@@ -11,7 +11,15 @@ This document outlines the security controls, vulnerability reporting process, a
 - **API Key Authentication**: Configure API keys via environment variables or secrets manager
 - **JWT/OAuth2**: Support for enterprise SSO integration
 - **Role-Based Access Control (RBAC)**: Three roles (admin, operator, viewer) with granular permissions
-- **Per-tool permissions**: Fine-grained access control is enforced on MCP tool calls
+- **Per-tool permissions**: Fine-grained access control is enforced on MCP tool calls only when authentication is enabled; unauthenticated loopback requests have no identity for permission checks
+
+### Network Exposure and Request Validation
+
+- **Loopback default**: `HOST` defaults to `127.0.0.1`; unauthenticated MCP is allowed only on loopback listeners
+- **Remote authentication**: Non-loopback listeners require `AUTH_ENABLED=true` and either an operator-generated `JWT_SECRET` of at least 32 characters or a non-empty operator-supplied `API_KEYS` list
+- **Wildcard protection**: `HOST=0.0.0.0` and `HOST=::` additionally require `MCP_ALLOWED_HOSTS`
+- **Exact Host allowlist**: `MCP_ALLOWED_HOSTS` is comma-separated. The default is the configured `HOST:PORT`: `127.0.0.1:8080` with default settings, `localhost:<PORT>` for `HOST=localhost`, or `[::1]:<PORT>` for `HOST=::1`. The complete `Host` header must match exactly
+- **Browser Origin allowlist**: `MCP_ALLOWED_ORIGINS` is a comma-separated list of exact origins. Allowed hosts produce corresponding default `http://` origins; setting this variable replaces that list. CLI requests without `Origin` are allowed, while browser origins must match the allowlist
 
 ### Rate Limiting
 
@@ -47,15 +55,15 @@ This document outlines the security controls, vulnerability reporting process, a
 We take security vulnerabilities seriously. If you discover a security issue:
 
 1. **Do NOT** create a public GitHub issue
-2. Email security@reaatech.com with details
+2. Use [GitHub private vulnerability reporting](https://github.com/reaatech/media-pipeline-mcp/security/advisories/new), which is available for this repository, or email security@reaatech.com
 3. Include steps to reproduce the issue
 4. We will respond within 48 hours
 
 ### Supported Versions
 
 | Version | Supported |
-|---------|-----------|
-| 1.x.x   | ✅        |
+| ------- | --------- |
+| 0.4.x   | Yes       |
 
 ---
 
@@ -64,11 +72,13 @@ We take security vulnerabilities seriously. If you discover a security issue:
 ### For Operators
 
 1. **Never commit secrets**: Use environment variables or secrets manager
-2. **Rotate API keys regularly**: Set up automated rotation
-3. **Enable audit logging**: Configure SIEM export for compliance
-4. **Set rate limits**: Protect against abuse and cost overruns
-5. **Use TLS in production**: Never run without encryption
-6. **Monitor costs**: Set up budget alerts
+2. **Authenticate remote access**: Enable auth on every non-loopback listener and supply credentials through the deployment secret store
+3. **Restrict request targets**: Configure exact Host values and any required browser origins; wildcard binds require an explicit Host allowlist
+4. **Rotate API keys regularly**: Set up automated rotation
+5. **Enable audit logging**: Configure SIEM export for compliance
+6. **Set rate limits**: Protect against abuse and cost overruns
+7. **Use TLS in production**: Never run without encryption
+8. **Monitor costs**: Set up budget alerts
 
 ### For Developers
 
@@ -108,28 +118,19 @@ We take security vulnerabilities seriously. If you discover a security issue:
 
 ### Minimum Production Configuration
 
-```typescript
-// media-pipeline-mcp.config.ts
-export default {
-  security: {
-    requireAuth: true,
-    jwtSecret: process.env.JWT_SECRET,
-    apiKeys: new Map([
-      ['key-1', { userId: 'service-1', permissions: ['pipeline:run', 'artifact:read'] }]
-    ]),
-    rateLimit: {
-      clientRequestsPerMinute: 60,
-      clientBurstSize: 10,
-      expensiveOperationsPerMinute: 10,
-      globalRequestsPerSecond: 100
-    },
-    audit: {
-      retentionDays: 2555, // 7 years
-      splunkEndpoint: process.env.SPLUNK_ENDPOINT,
-      splunkToken: process.env.SPLUNK_TOKEN
-    }
-  }
-};
+Set credentials in the operator environment or secret manager before starting the service:
+
+```bash
+HOST=0.0.0.0
+AUTH_ENABLED=true
+JWT_SECRET=${JWT_SECRET}
+# API_KEYS=${API_KEYS}  # Alternative to JWT_SECRET
+MCP_ALLOWED_HOSTS=mcp.example.com
+MCP_ALLOWED_ORIGINS=https://app.example.com
+RATE_LIMIT_ENABLED=true
+RATE_LIMIT_RPM=60
+RATE_LIMIT_BURST=10
+EXPENSIVE_OPS_RPM=10
 ```
 
 ---

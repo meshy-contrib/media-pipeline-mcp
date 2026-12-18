@@ -10,6 +10,8 @@ MCP server that exposes 35+ media operations via the Model Context Protocol over
 
 ## Installation
 
+Node.js 22.18 or newer is required. CI tests Node.js 22.18, 24, and 26; release artifacts and Docker use Node.js 26. Repository development uses pnpm 12.29.
+
 ```bash
 npm install @reaatech/media-pipeline-mcp-server
 # or
@@ -34,25 +36,25 @@ pnpm add @reaatech/media-pipeline-mcp-server
 
 ### Phase 2 Features (F1–F21)
 
-| Feature | ID | Description |
-|---------|----|-------------|
-| Idempotency | F1 | SHA-256 body hashing with in-flight conflict detection, completed replay, and failed replay. Uses `_meta.idempotencyKey` for safe retries. |
-| Budget Caps | F4 | Pre-flight cost estimation; blocks operations exceeding daily, monthly, or per-pipeline budget limits. |
-| Pipeline Estimation | F5 | Dry-run cost and duration estimation via `media.pipeline.estimate` / `pipeline.estimate` using per-provider `estimateCost()`. |
-| Streaming Progress | F6 | MCP `$/progress` notifications with throttled progress events (step milestones, cost accrual, budget warnings). |
-| Webhooks | F7 | Outbound event subscriptions and inbound provider callbacks (Replicate, Fal, Deepgram) with HMAC signature verification. |
-| Provider Routing | F8 | Advanced routing strategies: `cheapest-acceptable`, `fastest`, `first-success` with multi-candidate decision making. |
-| Variants | F9 | Execute multiple prompt/model variants in parallel and LLM-judge the best result. |
-| Ratio Fan-out | F11 | Single prompt → multiple aspect ratio renders in one step. |
-| Context Resolution | F13 | Interpolate `{{run.}}` and `{{step.}}` variables from pipeline run context. |
-| Loudness Gate | F14 | Two-pass EBU R128 loudness measurement and normalization via ffmpeg. |
-| Batch Pipelines | F15 | Execute pipelines from CSV, JSONL, or inline data sources with `{{row.field}}` interpolation, concurrency control, and per-row budget limits. |
-| Safety Gate | F16 | Default-on safety moderation gate on all moderable operations. |
-| Provenance (C2PA) | F17 | C2PA manifest signing with model ingredient assertions and upstream artifact references. |
-| Multi-Tenant | F18 | Per-tenant key vault resolution, budget caps, provider allow-lists, and artifact prefix isolation via `TenantScopedArtifactStore`. |
-| MCP Resources | F19 | Artifacts exposed as MCP resources with `resources/list_changed` notifications for subscribe-based refresh. |
-| STT Streaming | F20 | Real-time WebSocket STT via Deepgram with interim results, speaker diarization, and URL/inline sources. |
-| 3D Mesh Generation | F21 | Text-to-3D and image-to-3D mesh generation (GLB, FBX, OBJ, USDZ, PLY) via Meshy/Luma providers. |
+| Feature             | ID  | Description                                                                                                                                   |
+| ------------------- | --- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Idempotency         | F1  | SHA-256 body hashing with in-flight conflict detection, completed replay, and failed replay. Uses `_meta.idempotencyKey` for safe retries.    |
+| Budget Caps         | F4  | Pre-flight cost estimation; blocks operations exceeding daily, monthly, or per-pipeline budget limits.                                        |
+| Pipeline Estimation | F5  | Dry-run cost and duration estimation via `media.pipeline.estimate` / `pipeline.estimate` using per-provider `estimateCost()`.                 |
+| Streaming Progress  | F6  | MCP `$/progress` notifications with throttled progress events (step milestones, cost accrual, budget warnings).                               |
+| Webhooks            | F7  | Outbound event subscriptions and inbound provider callbacks (Replicate, Fal, Deepgram) with HMAC signature verification.                      |
+| Provider Routing    | F8  | Advanced routing strategies: `cheapest-acceptable`, `fastest`, `first-success` with multi-candidate decision making.                          |
+| Variants            | F9  | Execute multiple prompt/model variants in parallel and LLM-judge the best result.                                                             |
+| Ratio Fan-out       | F11 | Single prompt → multiple aspect ratio renders in one step.                                                                                    |
+| Context Resolution  | F13 | Interpolate `{{run.}}` and `{{step.}}` variables from pipeline run context.                                                                   |
+| Loudness Gate       | F14 | Two-pass EBU R128 loudness measurement and normalization via ffmpeg.                                                                          |
+| Batch Pipelines     | F15 | Execute pipelines from CSV, JSONL, or inline data sources with `{{row.field}}` interpolation, concurrency control, and per-row budget limits. |
+| Safety Gate         | F16 | Default-on safety moderation gate on all moderable operations.                                                                                |
+| Provenance (C2PA)   | F17 | C2PA manifest signing with model ingredient assertions and upstream artifact references.                                                      |
+| Multi-Tenant        | F18 | Per-tenant key vault resolution, budget caps, provider allow-lists, and artifact prefix isolation via `TenantScopedArtifactStore`.            |
+| MCP Resources       | F19 | Artifacts exposed as MCP resources with `resources/list_changed` notifications for subscribe-based refresh.                                   |
+| STT Streaming       | F20 | Real-time WebSocket STT via Deepgram with interim results, speaker diarization, and URL/inline sources.                                       |
+| 3D Mesh Generation  | F21 | Text-to-3D and image-to-3D mesh generation (GLB, FBX, OBJ, USDZ, PLY) via Meshy/Luma providers.                                               |
 
 ## Quick Start
 
@@ -65,7 +67,7 @@ export STABILITY_API_KEY=sk-...
 export DEEPGRAM_API_KEY=...
 npx @reaatech/media-pipeline-mcp-server start
 
-# Server listening on http://0.0.0.0:8080
+# Server listening on http://127.0.0.1:8080
 ```
 
 ### With Feature Flags
@@ -82,14 +84,14 @@ npx @reaatech/media-pipeline-mcp-server start
 ### Programmatic
 
 ```typescript
-import { MCPServer, loadConfig } from "@reaatech/media-pipeline-mcp-server";
+import { MCPServer, loadConfig } from '@reaatech/media-pipeline-mcp-server';
 
 const config = loadConfig();
 const server = new MCPServer(config);
 await server.start();
 
 // Graceful shutdown
-process.on("SIGTERM", async () => {
+process.on('SIGTERM', async () => {
   await server.stop();
   process.exit(0);
 });
@@ -118,23 +120,25 @@ class MCPServer {
 
 Top-level configuration object. Validated at runtime with Zod.
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `port` | `number` | `8080` | HTTP listen port |
-| `host` | `string` | `"0.0.0.0"` | Listen address |
-| `logLevel` | `"error" \| "warn" \| "info" \| "debug"` | `"info"` | Log verbosity |
-| `storage` | `StorageConfig` | `{ type: "local" }` | Storage backend (local, s3, gcs) |
-| `providers` | `ProviderConfig[]` | auto-detected | Provider configurations |
-| `auth` | `AuthConfig` | — | Authentication config |
-| `rateLimit` | `RateLimitConfig` | — | Rate limiting config |
-| `budget` | `BudgetConfig` | — | Cost budget limits |
-| `features` | `FeaturesConfig` | — | Feature flags (see below) |
-| `webhookBaseUrl` | `string` | — | Base URL for outbound webhook callbacks |
-| `pipelineStateStore` | `PipelineStateStore` | — | Persistent pipeline state store |
-| `costLedger` | `CostLedger` | — | Persistent cost ledger |
-| `eventBus` | `EventBus<PipelineEvent>` | — | Event bus for streaming/webhooks |
-| `provenanceConfig` | `ProvenanceConfig` | — | C2PA provenance signing config |
-| `multiTenant` | `MultiTenantConfig` | — | Multi-tenant key vault + resolver |
+| Property             | Type                                     | Default                  | Description                                          |
+| -------------------- | ---------------------------------------- | ------------------------ | ---------------------------------------------------- |
+| `port`               | `number`                                 | `8080`                   | HTTP listen port                                     |
+| `host`               | `string`                                 | `"127.0.0.1"`            | Listen address; non-loopback requires authentication |
+| `allowedHosts`       | `string[]`                               | configured host and port | Exact normalized HTTP Host allowlist                 |
+| `allowedOrigins`     | `string[]`                               | allowed hosts over HTTP  | Exact normalized Origin allowlist                    |
+| `logLevel`           | `"error" \| "warn" \| "info" \| "debug"` | `"info"`                 | Log verbosity                                        |
+| `storage`            | `StorageConfig`                          | `{ type: "local" }`      | Storage backend (local, s3, gcs)                     |
+| `providers`          | `ProviderConfig[]`                       | auto-detected            | Provider configurations                              |
+| `auth`               | `AuthConfig`                             | —                        | Authentication config                                |
+| `rateLimit`          | `RateLimitConfig`                        | —                        | Rate limiting config                                 |
+| `budget`             | `BudgetConfig`                           | —                        | Cost budget limits                                   |
+| `features`           | `FeaturesConfig`                         | —                        | Feature flags (see below)                            |
+| `webhookBaseUrl`     | `string`                                 | —                        | Base URL for outbound webhook callbacks              |
+| `pipelineStateStore` | `PipelineStateStore`                     | —                        | Persistent pipeline state store                      |
+| `costLedger`         | `CostLedger`                             | —                        | Persistent cost ledger                               |
+| `eventBus`           | `EventBus<PipelineEvent>`                | —                        | Event bus for streaming/webhooks                     |
+| `provenanceConfig`   | `ProvenanceConfig`                       | —                        | C2PA provenance signing config                       |
+| `multiTenant`        | `MultiTenantConfig`                      | —                        | Multi-tenant key vault + resolver                    |
 
 ### `loadConfig(env?)`
 
@@ -156,25 +160,25 @@ function validateConfig(config: unknown): ServerConfig;
 
 Feature flags control which Phase 2 capabilities are active. All default to `false` except `idempotency`, `budgetCaps`, `dryRun`, `runContext`, and `safetyGate`.
 
-| Flag | Default | Description |
-|------|---------|-------------|
-| `idempotency` | `true` | F1: Idempotent retries with body hash |
-| `contentCache` | `false` | Content-based result caching |
-| `resumablePipelines` | `false` | Resume gated pipelines |
-| `budgetCaps` | `true` | F4: Budget pre-flight checks |
-| `dryRun` | `true` | F5: Pipeline cost estimation |
-| `streaming` | `false` | F6: MCP progress notifications |
-| `webhooks` | `false` | F7: Outbound/inbound webhooks |
-| `routing` | `false` | F8: Advanced provider routing |
-| `variants` | `false` | F9: Variant fan-out + judging |
-| `subtitles` | `false` | Subtitle pipeline support |
-| `runContext` | `true` | F13: `{{run.}}` interpolation |
-| `batch` | `false` | F15: Batch pipeline execution |
-| `safetyGate` | `true` | F16: Default safety moderation |
-| `provenance` | `false` | F17: C2PA provenance signing |
-| `mcpResources` | `false` | F19: Artifact MCP resources |
-| `multiTenant` | `false` | F18: Multi-tenant isolation |
-| `sttStream` | `false` | F20: Real-time STT streaming |
+| Flag                 | Default | Description                           |
+| -------------------- | ------- | ------------------------------------- |
+| `idempotency`        | `true`  | F1: Idempotent retries with body hash |
+| `contentCache`       | `false` | Content-based result caching          |
+| `resumablePipelines` | `false` | Resume gated pipelines                |
+| `budgetCaps`         | `true`  | F4: Budget pre-flight checks          |
+| `dryRun`             | `true`  | F5: Pipeline cost estimation          |
+| `streaming`          | `false` | F6: MCP progress notifications        |
+| `webhooks`           | `false` | F7: Outbound/inbound webhooks         |
+| `routing`            | `false` | F8: Advanced provider routing         |
+| `variants`           | `false` | F9: Variant fan-out + judging         |
+| `subtitles`          | `false` | Subtitle pipeline support             |
+| `runContext`         | `true`  | F13: `{{run.}}` interpolation         |
+| `batch`              | `false` | F15: Batch pipeline execution         |
+| `safetyGate`         | `true`  | F16: Default safety moderation        |
+| `provenance`         | `false` | F17: C2PA provenance signing          |
+| `mcpResources`       | `false` | F19: Artifact MCP resources           |
+| `multiTenant`        | `false` | F18: Multi-tenant isolation           |
+| `sttStream`          | `false` | F20: Real-time STT streaming          |
 
 ### `CostTracker`
 
@@ -198,20 +202,20 @@ class CostTracker {
 
 #### `BudgetConfig`
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `dailyLimit` | `number` | Daily cost limit in USD |
-| `monthlyLimit` | `number` | Monthly cost limit in USD |
-| `perPipelineLimit` | `number` | Per-pipeline limit in USD |
-| `alertThreshold` | `number` | Fraction of limit to trigger alert (0–1, default: 0.9) |
+| Property           | Type     | Description                                            |
+| ------------------ | -------- | ------------------------------------------------------ |
+| `dailyLimit`       | `number` | Daily cost limit in USD                                |
+| `monthlyLimit`     | `number` | Monthly cost limit in USD                              |
+| `perPipelineLimit` | `number` | Per-pipeline limit in USD                              |
+| `alertThreshold`   | `number` | Fraction of limit to trigger alert (0–1, default: 0.9) |
 
 #### Budget Alert Levels
 
-| Level | Meaning |
-|-------|---------|
-| `ok` | Below 75% of alert threshold |
-| `warning` | At or above 75% of alert threshold |
-| `critical` | At or above the alert threshold |
+| Level      | Meaning                                        |
+| ---------- | ---------------------------------------------- |
+| `ok`       | Below 75% of alert threshold                   |
+| `warning`  | At or above 75% of alert threshold             |
+| `critical` | At or above the alert threshold                |
 | `exceeded` | At or above the limit — new operations blocked |
 
 ### `ProviderRegistry`
@@ -242,16 +246,16 @@ function createProviders(configs: ProviderConfig[], keyVault?: KeyVault): Promis
 
 #### Auto-Detected Provider Env Vars
 
-| Env Var | Provider Class | Operations |
-|---------|---------------|------------|
-| `STABILITY_API_KEY` | `StabilityProvider` | image.generate, image.inpaint |
-| `OPENAI_API_KEY` | `OpenAIProvider` | image.generate, audio.tts, audio.stt, image.describe |
-| `REPLICATE_API_KEY` | `ReplicateProvider` | image.generate, image.upscale, image.remove_background, video.generate |
-| `FAL_API_KEY` | `FalProvider` | image.generate, image.upscale, image.remove_background |
-| `ELEVENLABS_API_KEY` | `ElevenLabsProvider` | audio.tts |
-| `DEEPGRAM_API_KEY` | `DeepgramProvider` | audio.stt, audio.diarize |
-| `ANTHROPIC_API_KEY` | `AnthropicProvider` | image.describe, document.ocr, document.extract_tables, document.extract_fields, document.summarize |
-| `GOOGLE_PROJECT_ID` | `GoogleProvider` | document.ocr, document.extract_tables, document.extract_fields, image.describe |
+| Env Var              | Provider Class       | Operations                                                                                         |
+| -------------------- | -------------------- | -------------------------------------------------------------------------------------------------- |
+| `STABILITY_API_KEY`  | `StabilityProvider`  | image.generate, image.inpaint                                                                      |
+| `OPENAI_API_KEY`     | `OpenAIProvider`     | image.generate, audio.tts, audio.stt, image.describe                                               |
+| `REPLICATE_API_KEY`  | `ReplicateProvider`  | image.generate, image.upscale, image.remove_background, video.generate                             |
+| `FAL_API_KEY`        | `FalProvider`        | image.generate, image.upscale, image.remove_background                                             |
+| `ELEVENLABS_API_KEY` | `ElevenLabsProvider` | audio.tts                                                                                          |
+| `DEEPGRAM_API_KEY`   | `DeepgramProvider`   | audio.stt, audio.diarize                                                                           |
+| `ANTHROPIC_API_KEY`  | `AnthropicProvider`  | image.describe, document.ocr, document.extract_tables, document.extract_fields, document.summarize |
+| `GOOGLE_PROJECT_ID`  | `GoogleProvider`     | document.ocr, document.extract_tables, document.extract_fields, image.describe                     |
 
 ### `IdempotencyMiddleware`
 
@@ -262,7 +266,9 @@ class IdempotencyMiddleware {
   constructor(options: IdempotencyMiddlewareOptions);
   extractIdempotencyKey(args: Record<string, unknown>): string | undefined;
   extractProgressToken(args: Record<string, unknown>): string | undefined;
-  wrap<TArgs, TResult>(handler: (args: TArgs, runId: string) => Promise<TResult>): (args: TArgs) => Promise<TResult>;
+  wrap<TArgs, TResult>(
+    handler: (args: TArgs, runId: string) => Promise<TResult>,
+  ): (args: TArgs) => Promise<TResult>;
 }
 ```
 
@@ -285,7 +291,11 @@ Bridges pipeline events to MCP `$/progress` notifications. Supports configurable
 ```typescript
 class StreamingBridge {
   constructor(eventBus: EventBus<PipelineEvent>, throttleMs?: number);
-  subscribe(runId: string, progressToken: string, onProgress?: (n: ProgressNotification) => void): void;
+  subscribe(
+    runId: string,
+    progressToken: string,
+    onProgress?: (n: ProgressNotification) => void,
+  ): void;
   unsubscribe(progressToken: string): void;
   unsubscribeAll(): void;
 }
@@ -302,9 +312,12 @@ class ToolRegistry {
   getAllTools(): ToolDefinition[];
   getToolsByCategory(category: string): ToolDefinition[];
   getSupportedOperations(): string[];
-  toMCPTools(): Tool[];  // MCP SDK-compatible tool list
+  toMCPTools(): Tool[]; // MCP SDK-compatible tool list
   isOperationSupported(operation: string): boolean;
-  validateInput(toolName: string, input: Record<string, unknown>): { valid: boolean; errors: string[] };
+  validateInput(
+    toolName: string,
+    input: Record<string, unknown>,
+  ): { valid: boolean; errors: string[] };
 }
 ```
 
@@ -320,86 +333,90 @@ interface PipelineEstimator {
 function handlePipelineEstimate(
   estimator: PipelineEstimator,
   args: { pipeline: PipelineDefinition },
-): Promise<{ content: { type: string; text: string }[]; estimate: PipelineEstimate; success: boolean }>;
+): Promise<{
+  content: { type: string; text: string }[];
+  estimate: PipelineEstimate;
+  success: boolean;
+}>;
 ```
 
 ## MCP Tools
 
 ### Image Operations
 
-| Tool | Description | Required Params |
-|------|-------------|-----------------|
-| `image.generate` | Generate an image from a text prompt | `prompt` |
-| `image.generate.batch` | Generate multiple images from prompt variations | `prompts` |
-| `image.upscale` | Upscale an image to higher resolution (2x/4x/8x) | `artifact_id`, `scale` |
-| `image.remove_background` | Remove background from an image (png/webp) | `artifact_id` |
-| `image.inpaint` | Inpaint or edit parts of an image | `artifact_id`, `prompt` |
-| `image.describe` | Generate a text description of an image | `artifact_id` |
-| `image.resize` | Resize an image to new dimensions (cover/contain/fill) | `artifact_id`, `dimensions` |
-| `image.crop` | Crop an image to a specific region | `artifact_id`, `x`, `y`, `width`, `height` |
-| `image.composite` | Composite overlay one image onto another | `base_artifact_id`, `overlay_artifact_id` |
-| `image.image_to_image` | Transform an image based on a text prompt | `artifact_id`, `prompt` |
-| `mesh.generate` | Generate a 3D mesh from text or image (F21) | — |
+| Tool                      | Description                                            | Required Params                            |
+| ------------------------- | ------------------------------------------------------ | ------------------------------------------ |
+| `image.generate`          | Generate an image from a text prompt                   | `prompt`                                   |
+| `image.generate.batch`    | Generate multiple images from prompt variations        | `prompts`                                  |
+| `image.upscale`           | Upscale an image to higher resolution (2x/4x/8x)       | `artifact_id`, `scale`                     |
+| `image.remove_background` | Remove background from an image (png/webp)             | `artifact_id`                              |
+| `image.inpaint`           | Inpaint or edit parts of an image                      | `artifact_id`, `prompt`                    |
+| `image.describe`          | Generate a text description of an image                | `artifact_id`                              |
+| `image.resize`            | Resize an image to new dimensions (cover/contain/fill) | `artifact_id`, `dimensions`                |
+| `image.crop`              | Crop an image to a specific region                     | `artifact_id`, `x`, `y`, `width`, `height` |
+| `image.composite`         | Composite overlay one image onto another               | `base_artifact_id`, `overlay_artifact_id`  |
+| `image.image_to_image`    | Transform an image based on a text prompt              | `artifact_id`, `prompt`                    |
+| `mesh.generate`           | Generate a 3D mesh from text or image (F21)            | —                                          |
 
 ### Audio Operations
 
-| Tool | Description | Required Params |
-|------|-------------|-----------------|
-| `audio.tts` | Convert text to speech | `text` |
-| `audio.stt` | Transcribe audio to text | `artifact_id` |
-| `audio.diarize` | Identify speakers in audio | `artifact_id` |
-| `audio.isolate` | Isolate specific audio stems (vocals/instruments/drums/bass) | `artifact_id`, `target` |
-| `audio.music` | Generate music from a text prompt | `prompt` |
-| `audio.sound_effect` | Generate a sound effect from a text prompt | `prompt` |
-| `audio.transcribeStream` | Real-time STT streaming via WebSocket (F20) | `source` |
+| Tool                     | Description                                                  | Required Params         |
+| ------------------------ | ------------------------------------------------------------ | ----------------------- |
+| `audio.tts`              | Convert text to speech                                       | `text`                  |
+| `audio.stt`              | Transcribe audio to text                                     | `artifact_id`           |
+| `audio.diarize`          | Identify speakers in audio                                   | `artifact_id`           |
+| `audio.isolate`          | Isolate specific audio stems (vocals/instruments/drums/bass) | `artifact_id`, `target` |
+| `audio.music`            | Generate music from a text prompt                            | `prompt`                |
+| `audio.sound_effect`     | Generate a sound effect from a text prompt                   | `prompt`                |
+| `audio.transcribeStream` | Real-time STT streaming via WebSocket (F20)                  | `source`                |
 
 ### Video Operations
 
-| Tool | Description | Required Params |
-|------|-------------|-----------------|
-| `video.generate` | Generate a video from a text prompt | `prompt` |
-| `video.image_to_video` | Animate an image into a video | `artifact_id` |
-| `video.extract_frames` | Extract frames from a video at intervals or timestamps | `artifact_id` |
-| `video.extract_audio` | Extract audio track from a video (mp3/wav/aac) | `artifact_id` |
-| `video.subtitle` | Generate subtitles via STT with optional burn-in | `artifactId` |
+| Tool                   | Description                                            | Required Params |
+| ---------------------- | ------------------------------------------------------ | --------------- |
+| `video.generate`       | Generate a video from a text prompt                    | `prompt`        |
+| `video.image_to_video` | Animate an image into a video                          | `artifact_id`   |
+| `video.extract_frames` | Extract frames from a video at intervals or timestamps | `artifact_id`   |
+| `video.extract_audio`  | Extract audio track from a video (mp3/wav/aac)         | `artifact_id`   |
+| `video.subtitle`       | Generate subtitles via STT with optional burn-in       | `artifactId`    |
 
 ### Document Operations
 
-| Tool | Description | Required Params |
-|------|-------------|-----------------|
-| `document.ocr` | Extract text from document images (plain_text/structured_json/markdown) | `artifact_id` |
-| `document.extract_tables` | Extract tables from documents (markdown/json) | `artifact_id` |
-| `document.extract_fields` | Extract structured fields from documents with a schema | `artifact_id`, `field_schema` |
-| `document.summarize` | Summarize document content (short/medium/long/detailed) | `artifact_id` |
+| Tool                      | Description                                                             | Required Params               |
+| ------------------------- | ----------------------------------------------------------------------- | ----------------------------- |
+| `document.ocr`            | Extract text from document images (plain_text/structured_json/markdown) | `artifact_id`                 |
+| `document.extract_tables` | Extract tables from documents (markdown/json)                           | `artifact_id`                 |
+| `document.extract_fields` | Extract structured fields from documents with a schema                  | `artifact_id`, `field_schema` |
+| `document.summarize`      | Summarize document content (short/medium/long/detailed)                 | `artifact_id`                 |
 
 ### Pipeline Operations
 
-| Tool | Spec Alias | Description | Required Params |
-|------|-----------|-------------|-----------------|
-| `media.pipeline.run` | `pipeline.execute` | Execute a pipeline definition | `pipeline` |
-| `media.pipeline.status` | `pipeline.status` | Check pipeline run status | `pipeline_id` |
-| `media.pipeline.resume` | `pipeline.resume` | Resume a gated or failed pipeline by run ID | `runId` |
-| `media.pipeline.cancel` | `pipeline.cancel` | Cancel a running pipeline | `pipeline_id` |
-| `media.pipeline.estimate` | `pipeline.estimate` | Dry-run cost and duration estimate | `pipeline` |
-| `media.pipeline.subscribe` | `pipeline.subscribe` | Subscribe to pipeline events via webhook | `pipeline_id`, `url`, `events` |
-| `media.pipeline.define` | — | Validate and preview a pipeline without executing | `pipeline` |
-| `media.pipeline.templates` | `pipeline.templates` | List pre-built pipeline templates | — |
-| `media.pipeline.batch` | `pipeline.batch` | Execute batch pipelines from CSV/JSONL/inline data | `pipeline`, `source` |
-| `media.pipeline.batch.status` | `pipeline.batch.status` | Check batch execution status | `batchId` |
-| `media.pipeline.batch.retry` | `pipeline.batch.retry` | Retry failed rows in a batch | `batchId` |
-| `media.pipeline.batch.cancel` | `pipeline.batch.cancel` | Cancel a running batch execution | `batchId` |
+| Tool                          | Spec Alias              | Description                                        | Required Params                |
+| ----------------------------- | ----------------------- | -------------------------------------------------- | ------------------------------ |
+| `media.pipeline.run`          | `pipeline.execute`      | Execute a pipeline definition                      | `pipeline`                     |
+| `media.pipeline.status`       | `pipeline.status`       | Check pipeline run status                          | `pipeline_id`                  |
+| `media.pipeline.resume`       | `pipeline.resume`       | Resume a gated or failed pipeline by run ID        | `runId`                        |
+| `media.pipeline.cancel`       | `pipeline.cancel`       | Cancel a running pipeline                          | `pipeline_id`                  |
+| `media.pipeline.estimate`     | `pipeline.estimate`     | Dry-run cost and duration estimate                 | `pipeline`                     |
+| `media.pipeline.subscribe`    | `pipeline.subscribe`    | Subscribe to pipeline events via webhook           | `pipeline_id`, `url`, `events` |
+| `media.pipeline.define`       | —                       | Validate and preview a pipeline without executing  | `pipeline`                     |
+| `media.pipeline.templates`    | `pipeline.templates`    | List pre-built pipeline templates                  | —                              |
+| `media.pipeline.batch`        | `pipeline.batch`        | Execute batch pipelines from CSV/JSONL/inline data | `pipeline`, `source`           |
+| `media.pipeline.batch.status` | `pipeline.batch.status` | Check batch execution status                       | `batchId`                      |
+| `media.pipeline.batch.retry`  | `pipeline.batch.retry`  | Retry failed rows in a batch                       | `batchId`                      |
+| `media.pipeline.batch.cancel` | `pipeline.batch.cancel` | Cancel a running batch execution                   | `batchId`                      |
 
 ### Other Tools
 
-| Tool | Description | Required Params |
-|------|-------------|-----------------|
-| `media.artifact.get` | Retrieve artifact metadata by ID | `artifact_id` |
-| `media.artifact.list` | List artifacts with optional prefix filter and limit | — |
-| `media.artifact.delete` | Delete an artifact by ID | `artifact_id` |
-| `media.providers.list` | List configured providers and health status | — |
-| `media.providers.health` | Check health of a specific provider | `provider_id` |
-| `quality_gate.evaluate` | Evaluate an artifact against a quality gate | `artifact_id`, `gate` |
-| `media.costs.summary` | Get running cost totals by operation and provider | — |
+| Tool                     | Description                                          | Required Params       |
+| ------------------------ | ---------------------------------------------------- | --------------------- |
+| `media.artifact.get`     | Retrieve artifact metadata by ID                     | `artifact_id`         |
+| `media.artifact.list`    | List artifacts with optional prefix filter and limit | —                     |
+| `media.artifact.delete`  | Delete an artifact by ID                             | `artifact_id`         |
+| `media.providers.list`   | List configured providers and health status          | —                     |
+| `media.providers.health` | Check health of a specific provider                  | `provider_id`         |
+| `quality_gate.evaluate`  | Evaluate an artifact against a quality gate          | `artifact_id`, `gate` |
+| `media.costs.summary`    | Get running cost totals by operation and provider    | —                     |
 
 ## Usage Patterns
 
@@ -455,13 +472,33 @@ Response:
   "id": "req-1",
   "result": {
     "success": true,
-    "content": [{ "type": "text", "text": "Pipeline 'product-photo' completed with status: completed\nDuration: 12.3s\nCost: $0.0280\nArtifacts: 3" }],
+    "content": [
+      {
+        "type": "text",
+        "text": "Pipeline 'product-photo' completed with status: completed\nDuration: 12.3s\nCost: $0.0280\nArtifacts: 3"
+      }
+    ],
     "pipeline_id": "product-photo",
     "status": "completed",
     "artifacts": [
-      { "id": "image-generate-1716300000000", "type": "image", "uri": "s3://bucket/...", "sourceStep": "generate" },
-      { "id": "image-upscale-1716300010000", "type": "image", "uri": "s3://bucket/...", "sourceStep": "upscale" },
-      { "id": "image-remove_background-1716300020000", "type": "image", "uri": "s3://bucket/...", "sourceStep": "remove_bg" }
+      {
+        "id": "image-generate-1716300000000",
+        "type": "image",
+        "uri": "s3://bucket/...",
+        "sourceStep": "generate"
+      },
+      {
+        "id": "image-upscale-1716300010000",
+        "type": "image",
+        "uri": "s3://bucket/...",
+        "sourceStep": "upscale"
+      },
+      {
+        "id": "image-remove_background-1716300020000",
+        "type": "image",
+        "uri": "s3://bucket/...",
+        "sourceStep": "remove_bg"
+      }
     ],
     "cost_usd": 0.028,
     "duration_ms": 12300
@@ -483,7 +520,9 @@ Response:
       },
       "pipeline": {
         "id": "product-photo",
-        "steps": [ /* ... */ ]
+        "steps": [
+          /* ... */
+        ]
       }
     }
   }
@@ -491,6 +530,7 @@ Response:
 ```
 
 Idempotency behaviors:
+
 - **First call** → executes the pipeline, stores result
 - **Duplicate call (same body)** → returns stored result instantly, no re-execution
 - **Concurrent call** → throws `IdempotencyConflictError('in-flight')`
@@ -576,6 +616,7 @@ Returns a `PipelineEstimate` with per-step cost ranges, total min/max cost, esti
 ```
 
 Batch operations:
+
 - `media.pipeline.batch.status` — check batch progress (completed/failed/in-flight counts)
 - `media.pipeline.batch.retry` — retry failed or specific rows
 - `media.pipeline.batch.cancel` — cancel a running batch
@@ -590,8 +631,7 @@ Batch operations:
     "arguments": {
       "runId": "run-1716300000000-abc123",
       "webhookUrl": "https://my-app.com/webhooks/media-pipeline",
-      "events": ["run-completed", "run-failed", "step-completed"],
-      "secret": "my-hmac-secret"
+      "events": ["run-completed", "run-failed", "step-completed"]
     }
   }
 }
@@ -654,16 +694,15 @@ Events dispatched: `run-created`, `run-started`, `run-completed`, `run-failed`, 
 
 ```typescript
 // Programmatic subscription
-import { SubscriptionManager, WebhookDeliveryService } from "@reaatech/media-pipeline-mcp-server";
+import { SubscriptionManager, WebhookDeliveryService } from '@reaatech/media-pipeline-mcp-server';
 
 const manager = new SubscriptionManager();
 const delivery = new WebhookDeliveryService();
 
 const sub = manager.subscribe({
-  pipelineId: "run-123",
-  url: "https://my-app.com/hooks",
-  events: ["run-completed", "run-failed"],
-  secret: "hmac-key-32+chars",
+  pipelineId: 'run-123',
+  url: 'https://my-app.com/hooks',
+  events: ['run-completed', 'run-failed'],
 });
 ```
 
@@ -671,13 +710,13 @@ const sub = manager.subscribe({
 
 Inbound webhooks receive provider callbacks on `POST /webhooks/:provider/:runId`. Supported providers:
 
-| Provider | Env Var for Secret | Purpose |
-|----------|-------------------|---------|
+| Provider    | Env Var for Secret         | Purpose                           |
+| ----------- | -------------------------- | --------------------------------- |
 | `replicate` | `REPLICATE_WEBHOOK_SECRET` | Async model prediction completion |
-| `fal` | `FAL_WEBHOOK_SECRET` | Async fal model completion |
-| `deepgram` | `DEEPGRAM_WEBHOOK_SECRET` | Batch transcription results |
+| `fal`       | `FAL_WEBHOOK_SECRET`       | Async fal model completion        |
+| `deepgram`  | `DEEPGRAM_WEBHOOK_SECRET`  | Batch transcription results       |
 
-Webhook signatures are verified via provider-specific HMAC before the handler auto-resumes the associated pipeline.
+Webhook signatures are verified via provider-specific HMAC before the handler auto-resumes the associated pipeline. Unsigned callbacks are allowed only for loopback development. A non-loopback deployment with `FEATURE_WEBHOOKS=true` requires at least one provider secret at startup; requests for a provider without a configured secret fail with 503.
 
 ## Multi-Tenant Configuration
 
@@ -689,13 +728,14 @@ const config: ServerConfig = {
   multiTenant: {
     enabled: true,
     keyVault: new AwsKeyVault(/* ... */),
-    resolver: { kind: "header", headerName: "x-tenant-id" },
+    resolver: { kind: 'header', headerName: 'x-tenant-id' },
     defaultBudgetCaps: { dailyLimit: 50, monthlyLimit: 1000 },
   },
 };
 ```
 
 The resolved `TenantContext` flows through `AsyncLocalStorage` to:
+
 - **Provider factory** — per-tenant API keys from the key vault
 - **Storage** — `TenantScopedArtifactStore` prefixes all artifacts to `tenants/{tenantId}/`
 - **Cost ledger** — per-tenant cost aggregation
@@ -703,6 +743,7 @@ The resolved `TenantContext` flows through `AsyncLocalStorage` to:
 - **MCP Resources** — cross-tenant reads return `ArtifactAccessDeniedError` (403)
 
 Tenant resolution strategies:
+
 - `header` — reads `x-tenant-id` from HTTP headers
 - `static` — fixed tenant ID from config
 - Custom — supply your own resolution function
@@ -711,98 +752,100 @@ Tenant resolution strategies:
 
 ### Server Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `PORT` | `8080` | HTTP listen port |
-| `HOST` | `0.0.0.0` | Listen address |
-| `LOG_LEVEL` | `info` | Log level (`error`, `warn`, `info`, `debug`) |
+| Variable              | Default                  | Description                                                         |
+| --------------------- | ------------------------ | ------------------------------------------------------------------- |
+| `PORT`                | `8080`                   | HTTP listen port                                                    |
+| `HOST`                | `127.0.0.1`              | Listen address; non-loopback requires authentication                |
+| `MCP_ALLOWED_HOSTS`   | configured host and port | Comma-separated exact Host allowlist; required for wildcard binding |
+| `MCP_ALLOWED_ORIGINS` | allowed hosts over HTTP  | Comma-separated exact Origin allowlist                              |
+| `LOG_LEVEL`           | `info`                   | Log level (`error`, `warn`, `info`, `debug`)                        |
 
 ### Storage
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `STORAGE_TYPE` | `local` | Storage backend (`local`, `s3`, `gcs`) |
-| `STORAGE_PATH` | `./artifacts` | Local storage directory |
-| `STORAGE_TTL` | — | TTL in seconds for local storage |
-| `STORAGE_SERVE_HTTP` | `false` | Serve artifacts via HTTP |
-| `S3_BUCKET` | `media-artifacts` | S3 bucket name |
-| `S3_REGION` | `us-east-1` | S3 region |
-| `S3_PREFIX` | `artifacts/` | S3 key prefix |
-| `GCS_BUCKET` | `media-artifacts` | GCS bucket name |
-| `GCS_PREFIX` | `artifacts/` | GCS key prefix |
+| Variable             | Default           | Description                            |
+| -------------------- | ----------------- | -------------------------------------- |
+| `STORAGE_TYPE`       | `local`           | Storage backend (`local`, `s3`, `gcs`) |
+| `STORAGE_PATH`       | `./artifacts`     | Local storage directory                |
+| `STORAGE_TTL`        | —                 | TTL in seconds for local storage       |
+| `STORAGE_SERVE_HTTP` | `false`           | Serve artifacts via HTTP               |
+| `S3_BUCKET`          | `media-artifacts` | S3 bucket name                         |
+| `S3_REGION`          | `us-east-1`       | S3 region                              |
+| `S3_PREFIX`          | `artifacts/`      | S3 key prefix                          |
+| `GCS_BUCKET`         | `media-artifacts` | GCS bucket name                        |
+| `GCS_PREFIX`         | `artifacts/`      | GCS key prefix                         |
 
 ### Provider API Keys
 
-| Variable | Provider |
-|----------|----------|
-| `OPENAI_API_KEY` | OpenAI (image, audio, vision) |
-| `STABILITY_API_KEY` | Stability AI (image generation, inpainting) |
-| `REPLICATE_API_KEY` | Replicate (image/video generation, upscaling) |
-| `FAL_API_KEY` | Fal (image/video generation) |
-| `ELEVENLABS_API_KEY` | ElevenLabs (TTS) |
-| `DEEPGRAM_API_KEY` | Deepgram (STT, diarization) |
-| `ANTHROPIC_API_KEY` | Anthropic (vision, document extraction) |
-| `GOOGLE_PROJECT_ID` | Google Cloud project for Document AI / Vertex AI |
-| `GOOGLE_LOCATION` | Google Cloud location (default: `us-central1`) |
-| `GOOGLE_DOCUMENT_AI_PROCESSOR_ID` | Document AI processor ID |
-| `GOOGLE_GEMINI_MODEL` | Gemini model override for image description |
-| `GOOGLE_KEY_FILE` | Google service account JSON path |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Standard Google credentials env var |
+| Variable                          | Provider                                         |
+| --------------------------------- | ------------------------------------------------ |
+| `OPENAI_API_KEY`                  | OpenAI (image, audio, vision)                    |
+| `STABILITY_API_KEY`               | Stability AI (image generation, inpainting)      |
+| `REPLICATE_API_KEY`               | Replicate (image/video generation, upscaling)    |
+| `FAL_API_KEY`                     | Fal (image/video generation)                     |
+| `ELEVENLABS_API_KEY`              | ElevenLabs (TTS)                                 |
+| `DEEPGRAM_API_KEY`                | Deepgram (STT, diarization)                      |
+| `ANTHROPIC_API_KEY`               | Anthropic (vision, document extraction)          |
+| `GOOGLE_PROJECT_ID`               | Google Cloud project for Document AI / Vertex AI |
+| `GOOGLE_LOCATION`                 | Google Cloud location (default: `us-central1`)   |
+| `GOOGLE_DOCUMENT_AI_PROCESSOR_ID` | Document AI processor ID                         |
+| `GOOGLE_GEMINI_MODEL`             | Gemini model override for image description      |
+| `GOOGLE_KEY_FILE`                 | Google service account JSON path                 |
+| `GOOGLE_APPLICATION_CREDENTIALS`  | Standard Google credentials env var              |
 
 ### Authentication & Security
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `AUTH_ENABLED` | `false` | Enable JWT/API key authentication |
-| `JWT_SECRET` | — | JWT signing secret (min 32 characters) |
-| `API_KEYS` | — | Comma-separated API keys |
+| Variable       | Default | Description                            |
+| -------------- | ------- | -------------------------------------- |
+| `AUTH_ENABLED` | `false` | Enable JWT/API key authentication      |
+| `JWT_SECRET`   | —       | JWT signing secret (min 32 characters) |
+| `API_KEYS`     | —       | Comma-separated API keys               |
 
 ### Rate Limiting
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `RATE_LIMIT_ENABLED` | `true` | Enable rate limiting |
-| `RATE_LIMIT_RPM` | `60` | Requests per minute per client |
-| `RATE_LIMIT_BURST` | `10` | Burst size per client |
-| `EXPENSIVE_OPS_RPM` | `10` | Rate limit for expensive operations (image/video gen, TTS) |
+| Variable             | Default | Description                                                |
+| -------------------- | ------- | ---------------------------------------------------------- |
+| `RATE_LIMIT_ENABLED` | `true`  | Enable rate limiting                                       |
+| `RATE_LIMIT_RPM`     | `60`    | Requests per minute per client                             |
+| `RATE_LIMIT_BURST`   | `10`    | Burst size per client                                      |
+| `EXPENSIVE_OPS_RPM`  | `10`    | Rate limit for expensive operations (image/video gen, TTS) |
 
 ### Budget & Cost Controls
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `BUDGET_DAILY_LIMIT` | — | Daily budget limit in USD |
-| `BUDGET_MONTHLY_LIMIT` | — | Monthly budget limit in USD |
-| `BUDGET_PER_PIPELINE_LIMIT` | — | Per-pipeline budget limit in USD |
-| `BUDGET_ALERT_THRESHOLD` | `0.9` | Alert threshold as fraction of limit (0–1) |
+| Variable                    | Default | Description                                |
+| --------------------------- | ------- | ------------------------------------------ |
+| `BUDGET_DAILY_LIMIT`        | —       | Daily budget limit in USD                  |
+| `BUDGET_MONTHLY_LIMIT`      | —       | Monthly budget limit in USD                |
+| `BUDGET_PER_PIPELINE_LIMIT` | —       | Per-pipeline budget limit in USD           |
+| `BUDGET_ALERT_THRESHOLD`    | `0.9`   | Alert threshold as fraction of limit (0–1) |
 
 ### Feature Flags
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `FEATURE_IDEMPOTENCY` | `true` | Idempotent retries (F1) |
-| `FEATURE_CONTENT_CACHE` | `false` | Content-based caching |
-| `FEATURE_RESUMABLE_PIPELINES` | `false` | Resumable pipelines |
-| `FEATURE_BUDGET_CAPS` | `true` | Budget pre-flight checks (F4) |
-| `FEATURE_DRY_RUN` | `true` | Cost estimation (F5) |
-| `FEATURE_STREAMING` | `false` | Progress notifications (F6) |
-| `FEATURE_WEBHOOKS` | `false` | Inbound/outbound webhooks (F7) |
-| `FEATURE_ROUTING` | `false` | Advanced provider routing (F8) |
-| `FEATURE_VARIANTS` | `false` | Variant fan-out (F9) |
-| `FEATURE_SUBTITLES` | `false` | Subtitle pipeline |
-| `FEATURE_RUN_CONTEXT` | `true` | Run context interpolation (F13) |
-| `FEATURE_BATCH` | `false` | Batch pipelines (F15) |
-| `FEATURE_SAFETY_GATE` | `true` | Safety moderation gate (F16) |
-| `FEATURE_PROVENANCE` | `false` | C2PA provenance (F17) |
-| `FEATURE_MULTI_TENANT` | `false` | Multi-tenant isolation (F18) |
-| `FEATURE_MCP_RESOURCES` | `false` | Artifact MCP resources (F19) |
-| `FEATURE_STT_STREAM` | `false` | Real-time STT (F20) |
+| Variable                      | Default | Description                     |
+| ----------------------------- | ------- | ------------------------------- |
+| `FEATURE_IDEMPOTENCY`         | `true`  | Idempotent retries (F1)         |
+| `FEATURE_CONTENT_CACHE`       | `false` | Content-based caching           |
+| `FEATURE_RESUMABLE_PIPELINES` | `false` | Resumable pipelines             |
+| `FEATURE_BUDGET_CAPS`         | `true`  | Budget pre-flight checks (F4)   |
+| `FEATURE_DRY_RUN`             | `true`  | Cost estimation (F5)            |
+| `FEATURE_STREAMING`           | `false` | Progress notifications (F6)     |
+| `FEATURE_WEBHOOKS`            | `false` | Inbound/outbound webhooks (F7)  |
+| `FEATURE_ROUTING`             | `false` | Advanced provider routing (F8)  |
+| `FEATURE_VARIANTS`            | `false` | Variant fan-out (F9)            |
+| `FEATURE_SUBTITLES`           | `false` | Subtitle pipeline               |
+| `FEATURE_RUN_CONTEXT`         | `true`  | Run context interpolation (F13) |
+| `FEATURE_BATCH`               | `false` | Batch pipelines (F15)           |
+| `FEATURE_SAFETY_GATE`         | `true`  | Safety moderation gate (F16)    |
+| `FEATURE_PROVENANCE`          | `false` | C2PA provenance (F17)           |
+| `FEATURE_MULTI_TENANT`        | `false` | Multi-tenant isolation (F18)    |
+| `FEATURE_MCP_RESOURCES`       | `false` | Artifact MCP resources (F19)    |
+| `FEATURE_STT_STREAM`          | `false` | Real-time STT (F20)             |
 
 ### Observability
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | — | OpenTelemetry collector endpoint |
-| `WEBHOOK_BASE_URL` | — | Base URL for outbound webhook callbacks |
+| Variable                      | Default | Description                             |
+| ----------------------------- | ------- | --------------------------------------- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | —       | OpenTelemetry collector endpoint        |
+| `WEBHOOK_BASE_URL`            | —       | Base URL for outbound webhook callbacks |
 
 ## Related Packages
 

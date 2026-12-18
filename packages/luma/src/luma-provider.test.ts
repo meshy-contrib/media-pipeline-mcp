@@ -1,5 +1,5 @@
 import type { ProviderInput } from '@reaatech/media-pipeline-mcp-provider-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { LumaProvider } from './luma-provider.js';
 
 /**
@@ -12,13 +12,10 @@ import { LumaProvider } from './luma-provider.js';
  */
 
 describe('LumaProvider', () => {
-  let fetchSpy!: ReturnType<typeof vi.spyOn>;
+  let fetchSpy: MockInstance<typeof fetch>;
 
   beforeEach(() => {
-    fetchSpy = vi.spyOn(
-      global as unknown as { fetch: typeof fetch },
-      'fetch',
-    ) as unknown as ReturnType<typeof vi.spyOn>;
+    fetchSpy = vi.spyOn(globalThis, 'fetch');
   });
 
   afterEach(() => {
@@ -39,9 +36,7 @@ describe('LumaProvider', () => {
 
   describe('healthCheck', () => {
     it('should return healthy=true when apiKey is configured and probe succeeds', async () => {
-      fetchSpy.mockResolvedValueOnce(
-        new Response(JSON.stringify({ data: [] }), { status: 200 }) as Response,
-      );
+      fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }));
       const provider = new LumaProvider({ apiKey: 'test-key' });
       const health = await provider.healthCheck();
       expect(health.healthy).toBe(true);
@@ -76,7 +71,7 @@ describe('LumaProvider', () => {
         .mockResolvedValueOnce(
           new Response(JSON.stringify({ id: 'gen-1', state: 'queued' }), {
             status: 200,
-          }) as Response,
+          }),
         )
         .mockResolvedValueOnce(
           new Response(
@@ -86,10 +81,10 @@ describe('LumaProvider', () => {
               assets: { mesh: { glb: 'https://luma.example/mesh-1.glb' } },
             }),
             { status: 200 },
-          ) as Response,
+          ),
         )
         .mockResolvedValueOnce(
-          new Response(Buffer.from([0x67, 0x6c, 0x54, 0x46]), { status: 200 }) as Response,
+          new Response(Buffer.from([0x67, 0x6c, 0x54, 0x46]), { status: 200 }),
         );
 
       const provider = new LumaProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
@@ -108,9 +103,7 @@ describe('LumaProvider', () => {
 
   describe('config handling', () => {
     it('should accept apiKey and baseUrl from config', async () => {
-      fetchSpy.mockResolvedValueOnce(
-        new Response(JSON.stringify({ data: [] }), { status: 200 }) as Response,
-      );
+      fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }));
       const provider = new LumaProvider({
         apiKey: 'custom-key',
         baseUrl: 'https://custom.luma.ai',
@@ -128,7 +121,7 @@ describe('LumaProvider', () => {
   describe('error handling', () => {
     it('should throw when Luma API returns non-ok on create', async () => {
       fetchSpy.mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: 'rate limited' }), { status: 429 }) as Response,
+        new Response(JSON.stringify({ error: 'rate limited' }), { status: 429 }),
       );
       const provider = new LumaProvider({ apiKey: 'test-key' });
       await expect(
@@ -145,9 +138,9 @@ describe('LumaProvider', () => {
         .mockResolvedValueOnce(
           new Response(JSON.stringify({ id: 'gen-1', state: 'queued' }), {
             status: 200,
-          }) as Response,
+          }),
         )
-        .mockResolvedValueOnce(new Response(null, { status: 500 }) as Response);
+        .mockResolvedValueOnce(new Response(null, { status: 500 }));
       const provider = new LumaProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
       await expect(
         provider.execute({
@@ -163,7 +156,7 @@ describe('LumaProvider', () => {
         .mockResolvedValueOnce(
           new Response(JSON.stringify({ id: 'gen-1', state: 'queued' }), {
             status: 200,
-          }) as Response,
+          }),
         )
         .mockResolvedValueOnce(
           new Response(
@@ -173,7 +166,7 @@ describe('LumaProvider', () => {
               failure_reason: 'content rejected',
             }),
             { status: 200 },
-          ) as Response,
+          ),
         );
       const provider = new LumaProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
       await expect(
@@ -190,7 +183,7 @@ describe('LumaProvider', () => {
         .mockResolvedValueOnce(
           new Response(JSON.stringify({ id: 'gen-1', state: 'queued' }), {
             status: 200,
-          }) as Response,
+          }),
         )
         .mockResolvedValueOnce(
           new Response(
@@ -200,7 +193,7 @@ describe('LumaProvider', () => {
               assets: { mesh: null },
             }),
             { status: 200 },
-          ) as Response,
+          ),
         );
       const provider = new LumaProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
       await expect(
@@ -217,7 +210,7 @@ describe('LumaProvider', () => {
         .mockResolvedValueOnce(
           new Response(JSON.stringify({ id: 'gen-1', state: 'queued' }), {
             status: 200,
-          }) as Response,
+          }),
         )
         .mockResolvedValueOnce(
           new Response(
@@ -227,9 +220,9 @@ describe('LumaProvider', () => {
               assets: { mesh: { glb: 'https://example.com/model.glb' } },
             }),
             { status: 200 },
-          ) as Response,
+          ),
         )
-        .mockResolvedValueOnce(new Response(null, { status: 404 }) as Response);
+        .mockResolvedValueOnce(new Response(null, { status: 404 }));
       const provider = new LumaProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
       await expect(
         provider.execute({

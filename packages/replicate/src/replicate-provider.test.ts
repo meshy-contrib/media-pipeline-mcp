@@ -1,7 +1,21 @@
+import type Replicate from 'replicate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReplicateProvider } from './replicate-provider.js';
 
-const mockRun = vi.fn();
+type RunIdentifier = Parameters<Replicate['run']>[0];
+type RunOptions = Parameters<Replicate['run']>[1];
+
+const mockRun = vi.fn<(identifier: RunIdentifier, options: RunOptions) => Promise<unknown>>();
+
+class TestReplicateProvider extends ReplicateProvider {
+  setFetch(fetch: Replicate['fetch']): void {
+    this.client.fetch = fetch;
+  }
+
+  public override isNonRetryableError(error: Error) {
+    return super.isNonRetryableError(error);
+  }
+}
 
 vi.mock('replicate', () => {
   return {
@@ -13,14 +27,14 @@ vi.mock('replicate', () => {
 });
 
 describe('ReplicateProvider', () => {
-  let provider: ReplicateProvider;
+  let provider: TestReplicateProvider;
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockRun.mockReset();
-    provider = new ReplicateProvider({
+    provider = new TestReplicateProvider({
       apiKey: 'test-api-key',
-      models: { upscale: 'test-model-hash' },
+      models: { upscale: 'test/model' },
     });
   });
 
@@ -93,6 +107,14 @@ describe('ReplicateProvider', () => {
       expect(result.data).toBeDefined();
       expect(result.mimeType).toBeDefined();
       expect(result.costUsd).toBeGreaterThan(0);
+      expect(mockRun).toHaveBeenCalledWith('test/model', {
+        input: {
+          image: `data:application/octet-stream;base64,${Buffer.from('test-image').toString('base64')}`,
+          scale: 4,
+          face_enhance: false,
+          upscale: 4,
+        },
+      });
     });
 
     it('should execute image.remove_background', async () => {
@@ -164,11 +186,11 @@ describe('ReplicateProvider', () => {
 
     it('should handle string URL output by fetching it', async () => {
       mockRun.mockResolvedValue('https://storage.example.com/output.png');
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        headers: new Map([['content-type', 'image/png']]),
-        arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
-      } as unknown as Response);
+      global.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(new Uint8Array([1, 2, 3]), {
+          headers: { 'content-type': 'image/png' },
+        }),
+      );
 
       const result = await provider.execute({
         operation: 'image.upscale',
@@ -220,7 +242,7 @@ describe('ReplicateProvider', () => {
     it('should throw for unsupported operation', async () => {
       await expect(
         provider.execute({
-          operation: 'unknown.operation' as unknown as string,
+          operation: 'unknown.operation',
           config: {},
           params: {},
         }),
@@ -248,12 +270,11 @@ describe('ReplicateProvider', () => {
     });
 
     it('should return unhealthy when API fails', async () => {
-      const mockClient = (
-        provider as unknown as { client: { fetch: (...args: unknown[]) => Promise<unknown> } }
-      ).client;
-      mockClient.fetch = vi
-        .fn()
-        .mockResolvedValue({ ok: false, status: 401, statusText: 'Unauthorized' });
+      provider.setFetch(
+        vi
+          .fn<Replicate['fetch']>()
+          .mockResolvedValue(new Response(null, { status: 401, statusText: 'Unauthorized' })),
+      );
 
       const health = await provider.healthCheck();
       expect(health.healthy).toBe(false);
@@ -261,10 +282,7 @@ describe('ReplicateProvider', () => {
     });
 
     it('should return unhealthy on network error', async () => {
-      const mockClient = (
-        provider as unknown as { client: { fetch: (...args: unknown[]) => Promise<unknown> } }
-      ).client;
-      mockClient.fetch = vi.fn().mockRejectedValue(new Error('Network error'));
+      provider.setFetch(vi.fn<Replicate['fetch']>().mockRejectedValue(new Error('Network error')));
 
       const health = await provider.healthCheck();
       expect(health.healthy).toBe(false);
@@ -290,43 +308,23 @@ describe('ReplicateProvider', () => {
 
   describe('isNonRetryableError', () => {
     it('should detect authentication failure', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('authentication failed'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('authentication failed'))).toBe(true);
     });
 
     it('should detect invalid api key', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('invalid api key'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('invalid api key'))).toBe(true);
     });
 
     it('should detect permission denied', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('permission denied'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('permission denied'))).toBe(true);
     });
 
     it('should detect model not found', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('model not found'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('model not found'))).toBe(true);
     });
 
     it('should allow retry for transient errors', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('timeout'),
-        ),
-      ).toBe(false);
+      expect(provider.isNonRetryableError(new Error('timeout'))).toBe(false);
     });
   });
 });

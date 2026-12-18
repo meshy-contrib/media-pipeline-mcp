@@ -1,4 +1,4 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { IncomingMessage } from 'node:http';
 import { verifyWebhookSignature } from './signatures.js';
 
 /**
@@ -21,16 +21,23 @@ export interface InboundWebhookHandlerOptions {
   findByProviderJobId?: (provider: string, jobId: string) => Promise<{ runId: string } | null>;
   /** Called once signature+lookup succeed. Should invoke pipeline.resume. */
   resumePipelineFn: (runId: string) => Promise<void>;
-  /** Per-provider HMAC secrets; absence means signature verification is skipped (dev only). */
+  /** Per-provider HMAC secrets used for inbound signature verification. */
   webhookSecrets?: Record<string, string>;
+  /** Allow unsigned requests only in explicitly local development configurations. */
+  allowUnsigned?: boolean;
+}
+
+export interface InboundWebhookResponse {
+  writeHead(statusCode: number, headers: Record<string, string>): void;
+  end(body: string): void;
 }
 
 export function createInboundWebhookHandler(options: InboundWebhookHandlerOptions) {
-  const { findRun, findByProviderJobId, resumePipelineFn, webhookSecrets } = options;
+  const { findRun, findByProviderJobId, resumePipelineFn, webhookSecrets, allowUnsigned } = options;
 
   return async (
     req: IncomingMessage,
-    res: ServerResponse,
+    res: InboundWebhookResponse,
     pathSegments: string[],
   ): Promise<void> => {
     // pathSegments[0] === 'webhooks', [1] === provider, [2] === runId
@@ -42,13 +49,23 @@ export function createInboundWebhookHandler(options: InboundWebhookHandlerOption
       return;
     }
 
+    const secret = webhookSecrets?.[provider];
+    if (!secret && allowUnsigned !== true) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: `Webhook signature verification is not configured for provider: ${provider}`,
+        }),
+      );
+      return;
+    }
+
     const chunks: Buffer[] = [];
     for await (const chunk of req) {
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     }
     const rawBody = Buffer.concat(chunks).toString('utf8');
 
-    const secret = webhookSecrets?.[provider];
     if (secret) {
       const headers: Record<string, string> = {};
       for (const [key, value] of Object.entries(req.headers)) {

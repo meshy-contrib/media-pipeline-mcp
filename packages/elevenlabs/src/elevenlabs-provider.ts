@@ -187,7 +187,7 @@ export class ElevenLabsProvider extends MediaProvider {
     }
   }
 
-  private resolveVoice(voiceName?: string): string {
+  protected resolveVoice(voiceName?: string): string {
     if (!voiceName) {
       return this.defaultVoices.default;
     }
@@ -211,7 +211,7 @@ export class ElevenLabsProvider extends MediaProvider {
     return this.defaultVoices.default;
   }
 
-  private getMimeType(format: string): string {
+  protected getMimeType(format: string): string {
     const mimeTypes: Record<string, string> = {
       mp3: 'audio/mpeg',
       wav: 'audio/wav',
@@ -222,7 +222,7 @@ export class ElevenLabsProvider extends MediaProvider {
     return mimeTypes[format] || 'audio/mpeg';
   }
 
-  private estimateDuration(text: string): number {
+  protected estimateDuration(text: string): number {
     // Average speaking rate: ~150 words per minute, ~5 chars per word
     // So ~750 characters per minute = ~12.5 characters per second
     const charsPerSecond = 12.5;

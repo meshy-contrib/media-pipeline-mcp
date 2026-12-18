@@ -12,7 +12,11 @@ import type { PipelineEvent, PipelineRun, PipelineStateStore, RunFilter } from '
  */
 export interface RedisClientLike {
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, ...args: unknown[]): Promise<unknown>;
+  set(
+    key: string,
+    value: string,
+    ...args: [] | ['EX', number] | ['NX', 'EX', number]
+  ): Promise<'OK' | 1 | null>;
   del(...keys: string[]): Promise<number>;
   rpush(key: string, ...values: string[]): Promise<number>;
   lrange(key: string, start: number, stop: number): Promise<string[]>;
@@ -26,7 +30,7 @@ export interface RedisClientLike {
   ): Promise<string[]>;
   expire(key: string, seconds: number): Promise<number>;
   ping(): Promise<string>;
-  quit?(): Promise<unknown>;
+  quit?(): Promise<'OK'>;
 }
 
 export interface RedisPipelineStateStoreConfig {

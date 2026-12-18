@@ -6,17 +6,18 @@ Text-to-speech (TTS), music generation, and sound effects creation using multipl
 
 ## MCP Tools
 
-| Tool | Input Schema | Output | Rate Limit |
-|------|-------------|--------|------------|
-| `audio.tts` | `{ text: string, voice?: string, speed?: number, output_format?: 'mp3' \| 'wav' \| 'opus' }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM |
-| `audio.music` | `{ prompt: string, duration?: number, instrumental?: boolean, style?: string, tempo?: number, format?: 'mp3' \| 'wav' \| 'ogg' }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM |
-| `audio.sound_effect` | `{ prompt: string, duration?: number, format?: 'mp3' \| 'wav' \| 'ogg' }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM |
+| Tool                 | Input Schema                                                                                                                      | Output                                                          | Rate Limit |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------- |
+| `audio.tts`          | `{ text: string, voice?: string, speed?: number, output_format?: 'mp3' \| 'wav' \| 'opus' }`                                      | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM     |
+| `audio.music`        | `{ prompt: string, duration?: number, instrumental?: boolean, style?: string, tempo?: number, format?: 'mp3' \| 'wav' \| 'ogg' }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM     |
+| `audio.sound_effect` | `{ prompt: string, duration?: number, format?: 'mp3' \| 'wav' \| 'ogg' }`                                                         | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM     |
 
 ## Usage Examples
 
 ### Example 1: Text-to-speech
 
 **Tool call:**
+
 ```json
 {
   "text": "Welcome to our platform. We're excited to have you here.",
@@ -27,6 +28,7 @@ Text-to-speech (TTS), music generation, and sound effects creation using multipl
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -50,6 +52,7 @@ Text-to-speech (TTS), music generation, and sound effects creation using multipl
 ### Example 2: Music generation
 
 **Tool call:**
+
 ```json
 {
   "prompt": "Upbeat electronic dance music with a catchy synth melody",
@@ -60,6 +63,7 @@ Text-to-speech (TTS), music generation, and sound effects creation using multipl
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -83,6 +87,7 @@ Text-to-speech (TTS), music generation, and sound effects creation using multipl
 ### Example 3: Sound effect generation
 
 **Tool call:**
+
 ```json
 {
   "prompt": "A futuristic UI click sound, short and crisp",
@@ -91,6 +96,7 @@ Text-to-speech (TTS), music generation, and sound effects creation using multipl
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -111,12 +117,12 @@ Text-to-speech (TTS), music generation, and sound effects creation using multipl
 
 ## Error Handling
 
-| Error | Cause | Recovery |
-|-------|-------|----------|
-| `PROVIDER_ERROR` | Provider API failure | Retry with backoff, use fallback |
-| `INVALID_TEXT` | Text too long or contains prohibited content | Return error with limits |
-| `VOICE_NOT_FOUND` | Requested voice not available | List available voices |
-| `TIMEOUT` | Generation exceeded timeout | Fail with actionable error |
+| Error             | Cause                                        | Recovery                         |
+| ----------------- | -------------------------------------------- | -------------------------------- |
+| `PROVIDER_ERROR`  | Provider API failure                         | Retry with backoff, use fallback |
+| `INVALID_TEXT`    | Text too long or contains prohibited content | Return error with limits         |
+| `VOICE_NOT_FOUND` | Requested voice not available                | List available voices            |
+| `TIMEOUT`         | Generation exceeded timeout                  | Fail with actionable error       |
 
 ## Security Considerations
 
@@ -127,22 +133,22 @@ Text-to-speech (TTS), music generation, and sound effects creation using multipl
 
 ## Performance Characteristics
 
-| Metric | Target |
-|--------|--------|
-| TTS (short text, < 100 chars) | 1-3s |
-| TTS (long text, < 1000 chars) | 3-8s |
-| Music generation (30s) | 10-20s |
-| Sound effect (1s) | 5-10s |
+| Metric                        | Target |
+| ----------------------------- | ------ |
+| TTS (short text, < 100 chars) | 1-3s   |
+| TTS (long text, < 1000 chars) | 3-8s   |
+| Music generation (30s)        | 10-20s |
+| Sound effect (1s)             | 5-10s  |
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `AUDIO_GENERATION_DEFAULT_VOICE` | `Rachel` | Default TTS voice |
-| `AUDIO_GENERATION_DEFAULT_PROVIDER` | `elevenlabs` | Default provider |
-| `AUDIO_GENERATION_TIMEOUT_MS` | `60000` | Timeout for generation |
-| `AUDIO_GENERATION_MAX_TEXT_LENGTH` | `5000` | Maximum text length for TTS |
-| `AUDIO_GENERATION_DEFAULT_FORMAT` | `mp3` | Default audio format |
+| Variable                            | Default      | Description                 |
+| ----------------------------------- | ------------ | --------------------------- |
+| `AUDIO_GENERATION_DEFAULT_VOICE`    | `Rachel`     | Default TTS voice           |
+| `AUDIO_GENERATION_DEFAULT_PROVIDER` | `elevenlabs` | Default provider            |
+| `AUDIO_GENERATION_TIMEOUT_MS`       | `60000`      | Timeout for generation      |
+| `AUDIO_GENERATION_MAX_TEXT_LENGTH`  | `5000`       | Maximum text length for TTS |
+| `AUDIO_GENERATION_DEFAULT_FORMAT`   | `mp3`        | Default audio format        |
 
 ## Testing
 
@@ -151,7 +157,7 @@ describe('audio-generation', () => {
   it('should generate speech from text', async () => {
     const result = await generateTTS({
       text: 'Hello world',
-      voice: 'Rachel'
+      voice: 'Rachel',
     });
 
     expect(result.artifact.type).toBe('audio');
@@ -163,7 +169,7 @@ describe('audio-generation', () => {
     const result = await generateMusic({
       prompt: 'Upbeat electronic music',
       duration_seconds: 10,
-      genre: 'electronic'
+      genre: 'electronic',
     });
 
     expect(result.artifact.type).toBe('audio');
@@ -173,7 +179,7 @@ describe('audio-generation', () => {
   it('should generate sound effect', async () => {
     const result = await generateSoundEffect({
       prompt: 'Futuristic click sound',
-      duration_seconds: 1
+      duration_seconds: 1,
     });
 
     expect(result.artifact.type).toBe('audio');
@@ -183,7 +189,7 @@ describe('audio-generation', () => {
     const longText = 'A'.repeat(4000);
     const result = await generateTTS({
       text: longText,
-      voice: 'Rachel'
+      voice: 'Rachel',
     });
 
     expect(result.artifact.type).toBe('audio');
@@ -194,11 +200,15 @@ describe('audio-generation', () => {
     const mockElevenLabs = { tts: vi.fn().mockRejectedValue(new Error('Down')) };
     const mockOpenAI = { tts: vi.fn().mockResolvedValue({ artifact: {} }) };
 
-    const result = await ttsWithFallback({ text: 'test' }, {
-      primary: mockElevenLabs,
-      fallbacks: [mockOpenAI]
-    });
+    const result = await ttsWithFallback(
+      { text: 'test' },
+      {
+        primary: mockElevenLabs,
+        fallbacks: [mockOpenAI],
+      },
+    );
 
     expect(result.artifact).toBeDefined();
   });
 });
+```

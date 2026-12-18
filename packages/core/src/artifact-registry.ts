@@ -1,4 +1,4 @@
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import type { Artifact } from './types/index.js';
 
 export interface ArtifactRegistryInterface {
@@ -15,7 +15,7 @@ export class ArtifactRegistry implements ArtifactRegistryInterface {
   private artifacts: Map<string, Artifact> = new Map();
 
   register(artifact: Omit<Artifact, 'id'>): Artifact {
-    return this.registerWithId(uuidv4(), artifact);
+    return this.registerWithId(randomUUID(), artifact);
   }
 
   registerWithId(id: string, artifact: Omit<Artifact, 'id'>): Artifact {

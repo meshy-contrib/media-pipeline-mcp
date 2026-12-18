@@ -14,6 +14,9 @@
     "url": "https://github.com/reaatech/media-pipeline-mcp/issues"
   },
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -41,36 +44,36 @@
     "start": "node dist/cli.js"
   },
   "dependencies": {
-    "@reaatech/media-pipeline-mcp-core": "workspace:*",
-    "@reaatech/media-pipeline-mcp-security": "workspace:*",
-    "@reaatech/media-pipeline-mcp-storage": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@reaatech/media-pipeline-mcp-anthropic": "workspace:*",
+    "@reaatech/media-pipeline-mcp-audio-gen": "workspace:*",
+    "@reaatech/media-pipeline-mcp-comfyui": "workspace:*",
+    "@reaatech/media-pipeline-mcp-core": "workspace:*",
+    "@reaatech/media-pipeline-mcp-cost": "workspace:*",
     "@reaatech/media-pipeline-mcp-deepgram": "workspace:*",
     "@reaatech/media-pipeline-mcp-elevenlabs": "workspace:*",
     "@reaatech/media-pipeline-mcp-fal": "workspace:*",
     "@reaatech/media-pipeline-mcp-google": "workspace:*",
-    "@reaatech/media-pipeline-mcp-openai": "workspace:*",
-    "@reaatech/media-pipeline-mcp-replicate": "workspace:*",
-    "@reaatech/media-pipeline-mcp-stability": "workspace:*",
-    "@reaatech/media-pipeline-mcp-pipeline": "workspace:*",
-    "@reaatech/media-pipeline-mcp-video-gen": "workspace:*",
-    "@reaatech/media-pipeline-mcp-provider-core": "workspace:*",
-    "@reaatech/media-pipeline-mcp-provenance": "workspace:*",
     "@reaatech/media-pipeline-mcp-keyvault": "workspace:*",
     "@reaatech/media-pipeline-mcp-luma": "workspace:*",
     "@reaatech/media-pipeline-mcp-meshy": "workspace:*",
-    "@reaatech/media-pipeline-mcp-persistence": "workspace:*",
-    "@reaatech/media-pipeline-mcp-cost": "workspace:*",
     "@reaatech/media-pipeline-mcp-ollama": "workspace:*",
-    "@reaatech/media-pipeline-mcp-comfyui": "workspace:*",
-    "@reaatech/media-pipeline-mcp-audio-gen": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.0.4",
-    "zod": "^3.22.4"
+    "@reaatech/media-pipeline-mcp-openai": "workspace:*",
+    "@reaatech/media-pipeline-mcp-persistence": "workspace:*",
+    "@reaatech/media-pipeline-mcp-pipeline": "workspace:*",
+    "@reaatech/media-pipeline-mcp-provenance": "workspace:*",
+    "@reaatech/media-pipeline-mcp-provider-core": "workspace:*",
+    "@reaatech/media-pipeline-mcp-replicate": "workspace:*",
+    "@reaatech/media-pipeline-mcp-security": "workspace:*",
+    "@reaatech/media-pipeline-mcp-stability": "workspace:*",
+    "@reaatech/media-pipeline-mcp-storage": "workspace:*",
+    "@reaatech/media-pipeline-mcp-video-gen": "workspace:*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^25.9.2",
-    "tsup": "^8.4.0",
-    "typescript": "^5.8.3",
-    "vitest": "^4.1.8"
+    "@types/node": "^26.6.12",
+    "tsup": "^9.0.0",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
   }
 }

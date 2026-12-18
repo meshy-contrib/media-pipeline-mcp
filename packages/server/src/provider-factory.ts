@@ -11,6 +11,7 @@ import { LumaProvider } from '@reaatech/media-pipeline-mcp-luma';
 import { MeshyProvider } from '@reaatech/media-pipeline-mcp-meshy';
 import { OllamaProvider } from '@reaatech/media-pipeline-mcp-ollama';
 import { OpenAIProvider } from '@reaatech/media-pipeline-mcp-openai';
+import type { MediaProviderLike } from '@reaatech/media-pipeline-mcp-provider-core';
 import { ReplicateProvider } from '@reaatech/media-pipeline-mcp-replicate';
 import { StabilityProvider } from '@reaatech/media-pipeline-mcp-stability';
 import { ProviderAdapter } from './provider-adapter.js';
@@ -21,57 +22,38 @@ export interface ProviderConfig {
   config?: Record<string, unknown>;
 }
 
-type MediaProviderConstructor = new (
-  config: Record<string, unknown>,
-) => {
-  name: string;
-  supportedOperations: string[];
-  execute(
-    operation: string,
-    params: Record<string, unknown>,
-    config: Record<string, unknown>,
-  ): Promise<{
-    data: Buffer | ReadableStream;
-    mimeType: string;
-    metadata: Record<string, unknown>;
-    costUsd?: number;
-    durationMs?: number;
-  }>;
-  healthCheck(): Promise<{ healthy: boolean; latency?: number; error?: string }>;
+type FactoryMediaProvider = Omit<MediaProviderLike, 'estimateCost' | 'healthCheck'> & {
+  estimateCost?: MediaProviderLike['estimateCost'];
+  healthCheck?: MediaProviderLike['healthCheck'];
 };
 
+type MediaProviderConstructor = new (config: never) => FactoryMediaProvider;
+
+function providerFactory<C extends MediaProviderConstructor>(ctor: C) {
+  return (config: Record<string, unknown>): FactoryMediaProvider =>
+    new ctor(config as ConstructorParameters<C>[0]);
+}
+
 interface ProviderInfo {
-  ctor: MediaProviderConstructor;
+  create: (config: Record<string, unknown>) => FactoryMediaProvider;
   configKey?: string;
 }
 
 const providerRegistry: Record<string, ProviderInfo> = {
-  stability: {
-    ctor: StabilityProvider as unknown as MediaProviderConstructor,
-    configKey: 'apiKey',
-  },
-  openai: { ctor: OpenAIProvider as unknown as MediaProviderConstructor, configKey: 'apiKey' },
-  replicate: {
-    ctor: ReplicateProvider as unknown as MediaProviderConstructor,
-    configKey: 'apiKey',
-  },
-  fal: { ctor: FalProvider as unknown as MediaProviderConstructor, configKey: 'apiKey' },
-  elevenlabs: {
-    ctor: ElevenLabsProvider as unknown as MediaProviderConstructor,
-    configKey: 'apiKey',
-  },
-  deepgram: { ctor: DeepgramProvider as unknown as MediaProviderConstructor, configKey: 'apiKey' },
-  anthropic: {
-    ctor: AnthropicProvider as unknown as MediaProviderConstructor,
-    configKey: 'apiKey',
-  },
-  google: { ctor: GoogleProvider as unknown as MediaProviderConstructor },
-  meshy: { ctor: MeshyProvider as unknown as MediaProviderConstructor, configKey: 'apiKey' },
-  luma: { ctor: LumaProvider as unknown as MediaProviderConstructor, configKey: 'apiKey' },
+  stability: { create: providerFactory(StabilityProvider), configKey: 'apiKey' },
+  openai: { create: providerFactory(OpenAIProvider), configKey: 'apiKey' },
+  replicate: { create: providerFactory(ReplicateProvider), configKey: 'apiKey' },
+  fal: { create: providerFactory(FalProvider), configKey: 'apiKey' },
+  elevenlabs: { create: providerFactory(ElevenLabsProvider), configKey: 'apiKey' },
+  deepgram: { create: providerFactory(DeepgramProvider), configKey: 'apiKey' },
+  anthropic: { create: providerFactory(AnthropicProvider), configKey: 'apiKey' },
+  google: { create: providerFactory(GoogleProvider) },
+  meshy: { create: providerFactory(MeshyProvider), configKey: 'apiKey' },
+  luma: { create: providerFactory(LumaProvider), configKey: 'apiKey' },
   // F10 local models — no API key required. `configKey` is omitted so the factory
   // skips the env-var/keyVault lookup and passes the inline config (baseUrl, etc.) directly.
-  ollama: { ctor: OllamaProvider as unknown as MediaProviderConstructor },
-  comfyui: { ctor: ComfyUIProvider as unknown as MediaProviderConstructor },
+  ollama: { create: providerFactory(OllamaProvider) },
+  comfyui: { create: providerFactory(ComfyUIProvider) },
 };
 
 export async function createProvider(
@@ -121,26 +103,21 @@ export async function createProvider(
   }
 
   try {
-    const mediaProvider = new providerInfo.ctor(resolvedConfig);
-    // MediaProvider subclasses expose estimateCost; mock providers and minimal stubs may not.
-    // Optional chain: only thread it through if present so the adapter's fallback path applies.
-    const mediaAny = mediaProvider as unknown as {
-      estimateCost?: (input: {
-        operation: string;
-        params: Record<string, unknown>;
-        config: Record<string, unknown>;
-      }) => Promise<{ costUsd: number; estimatedDurationMs?: number; currency?: string }>;
-    };
+    const mediaProvider = providerInfo.create(resolvedConfig);
+    const estimateCost = mediaProvider.estimateCost?.bind(mediaProvider);
     return new ProviderAdapter({
       name: mediaProvider.name,
       supportedOperations: mediaProvider.supportedOperations,
-      execute: (operation, params, config) => mediaProvider.execute(operation, params, config),
-      healthCheck: () => mediaProvider.healthCheck(),
-      estimateCost: mediaAny.estimateCost
+      execute: (operation, params, config) => mediaProvider.execute({ operation, params, config }),
+      healthCheck: async () => {
+        if (!mediaProvider.healthCheck) {
+          throw new Error(`Health check unavailable for ${mediaProvider.name}`);
+        }
+        return mediaProvider.healthCheck();
+      },
+      estimateCost: estimateCost
         ? async (input) => {
-            const fn = mediaAny.estimateCost;
-            if (!fn) throw new Error('estimateCost unavailable');
-            const est = await fn(input);
+            const est = await estimateCost(input);
             return { costUsd: est.costUsd, estimatedDurationMs: est.estimatedDurationMs };
           }
         : undefined,

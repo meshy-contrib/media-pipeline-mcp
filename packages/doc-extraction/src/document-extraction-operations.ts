@@ -1,8 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import type { Artifact, ArtifactRegistry } from '@reaatech/media-pipeline-mcp-core';
 import type { MediaProvider, ProviderInput } from '@reaatech/media-pipeline-mcp-provider-core';
 import type { ArtifactMeta, ArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
-import { v4 as uuidv4 } from 'uuid';
 
 export interface OCRConfig {
   artifactId: string;
@@ -54,7 +54,7 @@ export class DocumentExtractionOperations {
   /**
    * Get a provider by name, or the first one that supports the operation
    */
-  private getProvider(operation: string, preferred?: string): MediaProvider | undefined {
+  protected getProvider(operation: string, preferred?: string): MediaProvider | undefined {
     if (preferred && this.providers.has(preferred)) {
       const provider = this.providers.get(preferred);
       if (provider?.supportedOperations.includes(operation)) {
@@ -118,7 +118,7 @@ export class DocumentExtractionOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -187,7 +187,7 @@ export class DocumentExtractionOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
     const tableOutput = (result.data as Buffer).toString('utf-8');
 
     // Parse table data for metadata
@@ -298,7 +298,7 @@ export class DocumentExtractionOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
     const extractedJson = (result.data as Buffer).toString('utf-8');
 
     // Try to parse and validate the extracted fields
@@ -395,7 +395,7 @@ export class DocumentExtractionOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
     const summaryText = (result.data as Buffer).toString('utf-8');
 
     const meta: ArtifactMeta = {

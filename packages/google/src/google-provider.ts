@@ -1,52 +1,35 @@
 import { createHash } from 'node:crypto';
-import { PredictionServiceClient } from '@google-cloud/aiplatform';
-import { DocumentProcessorServiceClient } from '@google-cloud/documentai';
+import { type protos as aiplatformProtos, PredictionServiceClient } from '@google-cloud/aiplatform';
+import {
+  DocumentProcessorServiceClient,
+  type protos as documentAiProtos,
+} from '@google-cloud/documentai';
 import { MediaProvider } from '@reaatech/media-pipeline-mcp-provider-core';
 
-// Minimal structural type for Document AI responses — the SDK's full type tree is large
-// and we only touch a tiny subset (pages > blocks > paragraphs > words > symbols, plus tables and formFields).
-interface DocumentAITextAnchor {
-  textAnchor?: { text?: string };
-}
-interface DocumentAICell {
-  layout?: DocumentAITextAnchor;
-}
-interface DocumentAIRow {
-  cells: DocumentAICell[];
-}
-interface DocumentAITable {
-  headerRows?: DocumentAIRow[];
-  bodyRows?: DocumentAIRow[];
-}
-interface DocumentAIFormField {
-  fieldName?: DocumentAITextAnchor;
-  fieldValue?: DocumentAITextAnchor;
-}
-interface DocumentAISymbol {
-  text?: string;
-}
-interface DocumentAIWord {
-  symbols?: DocumentAISymbol[];
-}
-interface DocumentAIParagraph {
-  words?: DocumentAIWord[];
-}
-interface DocumentAIBlock {
-  paragraphs?: DocumentAIParagraph[];
-}
-interface DocumentAIPage {
-  blocks?: DocumentAIBlock[];
-  tables?: DocumentAITable[];
-  formFields?: DocumentAIFormField[];
-}
-interface DocumentAIDocument {
-  text?: string;
-  textConfidence?: number;
-  pages?: DocumentAIPage[];
-}
+export type DocumentAIDocument = documentAiProtos.google.cloud.documentai.v1.IDocument;
+type GeminiValue = aiplatformProtos.google.protobuf.IValue;
+type GeminiPredictRequest = aiplatformProtos.google.cloud.aiplatform.v1.IPredictRequest;
+
 interface DocumentAITableData {
   headers: string[];
   rows: string[][];
+}
+
+type DocumentAILayout = documentAiProtos.google.cloud.documentai.v1.Document.Page.ILayout;
+
+function textForLayout(
+  document: DocumentAIDocument,
+  layout: DocumentAILayout | null | undefined,
+): string {
+  const anchor = layout?.textAnchor;
+  if (anchor?.content != null) return anchor.content;
+  return (anchor?.textSegments ?? [])
+    .map((segment) => {
+      const start = Number(segment.startIndex ?? 0);
+      const end = Number(segment.endIndex ?? document.text?.length ?? 0);
+      return document.text?.slice(start, end) ?? '';
+    })
+    .join('');
 }
 
 import type {
@@ -174,9 +157,7 @@ export class GoogleProvider extends MediaProvider {
       if (this.config.documentAiProcessorId) {
         const client = this.getDocumentClient();
         const name = `projects/${this.config.projectId}/locations/${this.config.location || this.defaultLocation}/processors/${this.config.documentAiProcessorId}`;
-        await (
-          client as unknown as { getProcessor: (req: { name: string }) => Promise<unknown> }
-        ).getProcessor({ name });
+        await client.getProcessor({ name });
       }
 
       return {
@@ -235,7 +216,7 @@ export class GoogleProvider extends MediaProvider {
     const client = this.getDocumentClient();
     const processorName = `projects/${this.config.projectId}/locations/${this.config.location || this.defaultLocation}/processors/${this.config.documentAiProcessorId || 'ocr-processor'}`;
 
-    const response = await client.processDocument({
+    const [response] = await client.processDocument({
       name: processorName,
       rawDocument: {
         content: imageData.toString('base64'),
@@ -243,11 +224,7 @@ export class GoogleProvider extends MediaProvider {
       },
     });
 
-    const document = (
-      (response as unknown as [{ document: DocumentAIDocument }])[0] ?? {
-        document: {},
-      }
-    ).document;
+    const document = response.document ?? {};
     let text: string;
 
     if (outputFormat === 'structured_json') {
@@ -275,7 +252,7 @@ export class GoogleProvider extends MediaProvider {
         operation: input.operation,
         outputFormat,
         pageCount: document.pages?.length || 1,
-        confidence: document.textConfidence || 0,
+        confidence: 0,
       },
     };
   }
@@ -289,7 +266,7 @@ export class GoogleProvider extends MediaProvider {
     const client = this.getDocumentClient();
     const processorName = `projects/${this.config.projectId}/locations/${this.config.location || this.defaultLocation}/processors/${this.config.documentAiProcessorId || 'form-parser'}`;
 
-    const response = await client.processDocument({
+    const [response] = await client.processDocument({
       name: processorName,
       rawDocument: {
         content: imageData.toString('base64'),
@@ -297,11 +274,7 @@ export class GoogleProvider extends MediaProvider {
       },
     });
 
-    const document = (
-      (response as unknown as [{ document: DocumentAIDocument }])[0] ?? {
-        document: {},
-      }
-    ).document;
+    const document = response.document ?? {};
     const tables = this.extractTablesFromDocument(document);
 
     let output: string;
@@ -336,7 +309,7 @@ export class GoogleProvider extends MediaProvider {
     const client = this.getDocumentClient();
     const processorName = `projects/${this.config.projectId}/locations/${this.config.location || this.defaultLocation}/processors/${this.config.documentAiProcessorId || 'entity-extractor'}`;
 
-    const response = await client.processDocument({
+    const [response] = await client.processDocument({
       name: processorName,
       rawDocument: {
         content: imageData.toString('base64'),
@@ -344,11 +317,7 @@ export class GoogleProvider extends MediaProvider {
       },
     });
 
-    const document = (
-      (response as unknown as [{ document: DocumentAIDocument }])[0] ?? {
-        document: {},
-      }
-    ).document;
+    const document = response.document ?? {};
     const extractedFields = this.extractFieldsFromDocument(document, fieldSchema);
 
     const data = Buffer.from(JSON.stringify(extractedFields, null, 2));
@@ -378,23 +347,18 @@ export class GoogleProvider extends MediaProvider {
 
     const prompt = this.getDescribePrompt(detailLevel);
 
-    const response = await (
-      client.predict as unknown as (req: {
-        endpoint: string;
-        instances: Array<{ content: string; mimeType: string; prompt: string }>;
-      }) => Promise<{ predictions?: Array<{ content?: string }> }>
-    )({
-      endpoint: model,
-      instances: [
-        {
-          content: imageData.toString('base64'),
-          mimeType,
-          prompt,
+    const instance: GeminiValue = {
+      structValue: {
+        fields: {
+          content: { stringValue: imageData.toString('base64') },
+          mimeType: { stringValue: mimeType },
+          prompt: { stringValue: prompt },
         },
-      ],
-    });
-
-    const description = response.predictions?.[0]?.content || '';
+      },
+    };
+    const request: GeminiPredictRequest = { endpoint: model, instances: [instance] };
+    const [response] = await client.predict(request);
+    const description = response.predictions?.[0]?.structValue?.fields?.content?.stringValue || '';
     const costUsd = await this.lookupCost(input);
 
     return {
@@ -410,27 +374,15 @@ export class GoogleProvider extends MediaProvider {
     };
   }
 
-  private formatAsMarkdown(document: DocumentAIDocument): string {
+  protected formatAsMarkdown(document: DocumentAIDocument): string {
     // Simple markdown formatting of document text
-    let markdown = '';
-    for (const page of document.pages || []) {
-      for (const block of page.blocks || []) {
-        for (const paragraph of block.paragraphs || []) {
-          for (const word of paragraph.words || []) {
-            for (const symbol of word.symbols || []) {
-              markdown += symbol.text ?? '';
-            }
-            markdown += ' ';
-          }
-          markdown += '\n';
-        }
-        markdown += '\n';
-      }
-    }
-    return markdown.trim();
+    const paragraphs = (document.pages ?? []).flatMap((page) =>
+      (page.paragraphs ?? []).map((paragraph) => textForLayout(document, paragraph.layout)),
+    );
+    return paragraphs.join('\n').trim();
   }
 
-  private extractTablesFromDocument(document: DocumentAIDocument): DocumentAITableData[] {
+  protected extractTablesFromDocument(document: DocumentAIDocument): DocumentAITableData[] {
     const tables: DocumentAITableData[] = [];
     for (const page of document.pages || []) {
       for (const table of page.tables || []) {
@@ -441,14 +393,14 @@ export class GoogleProvider extends MediaProvider {
 
         // Extract header row
         if (table.headerRows?.[0]) {
-          tableData.headers = table.headerRows[0].cells.map(
-            (cell) => cell.layout?.textAnchor?.text || '',
+          tableData.headers = (table.headerRows[0].cells ?? []).map((cell) =>
+            textForLayout(document, cell.layout),
           );
         }
 
         // Extract data rows
         for (const row of table.bodyRows || []) {
-          const rowData = row.cells.map((cell) => cell.layout?.textAnchor?.text || '');
+          const rowData = (row.cells ?? []).map((cell) => textForLayout(document, cell.layout));
           tableData.rows.push(rowData);
         }
 
@@ -458,7 +410,7 @@ export class GoogleProvider extends MediaProvider {
     return tables;
   }
 
-  private tableToMarkdown(table: DocumentAITableData): string {
+  protected tableToMarkdown(table: DocumentAITableData): string {
     let md = `| ${table.headers.join(' | ')} |\n`;
     md += `| ${table.headers.map(() => '---').join(' | ')} |\n`;
 
@@ -469,7 +421,7 @@ export class GoogleProvider extends MediaProvider {
     return md;
   }
 
-  private extractFieldsFromDocument(
+  protected extractFieldsFromDocument(
     document: DocumentAIDocument,
     schema: Record<string, string>,
   ): Record<string, unknown> {
@@ -477,8 +429,8 @@ export class GoogleProvider extends MediaProvider {
 
     for (const page of document.pages || []) {
       for (const field of page.formFields || []) {
-        const fieldName = field.fieldName?.textAnchor?.text || '';
-        const fieldValue = field.fieldValue?.textAnchor?.text || '';
+        const fieldName = textForLayout(document, field.fieldName);
+        const fieldValue = textForLayout(document, field.fieldValue);
 
         if (schema[fieldName]) {
           const type = schema[fieldName];
@@ -497,7 +449,7 @@ export class GoogleProvider extends MediaProvider {
     return extracted;
   }
 
-  private convertType(value: string, type: string): string | number | boolean {
+  protected convertType(value: string, type: string): string | number | boolean {
     switch (type) {
       case 'number':
         return Number.parseFloat(value) || 0;
@@ -510,7 +462,7 @@ export class GoogleProvider extends MediaProvider {
     }
   }
 
-  private getDescribePrompt(detailLevel: string): string {
+  protected getDescribePrompt(detailLevel: string): string {
     const prompts: Record<string, string> = {
       brief: 'Describe this image briefly in 1-2 sentences.',
       detailed:

@@ -261,10 +261,7 @@ describe('LocalStorage', () => {
         basePath: testDir,
         ttl: 50,
       });
-      const ttlInternal = ttlStorage as unknown as {
-        cleanup(): Promise<void>;
-        destroy(): void;
-      };
+
       await ttlStorage.put('expire-me', Buffer.from('data'), {
         type: 'image' as const,
         mimeType: 'text/plain',
@@ -274,26 +271,24 @@ describe('LocalStorage', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 60));
 
-      await ttlInternal.cleanup();
+      await ttlStorage['cleanup']();
 
       await expect(ttlStorage.get('expire-me')).rejects.toThrow();
-      ttlInternal.destroy();
+      ttlStorage.destroy();
     }, 10000);
 
     it('should not fail cleanup when no TTL is set', async () => {
-      const ttlStorage = new LocalStorage({ basePath: testDir }) as unknown as {
-        cleanup(): Promise<void>;
-      };
-      await ttlStorage.cleanup();
+      const ttlStorage = new LocalStorage({ basePath: testDir });
+      await ttlStorage['cleanup']();
     });
 
     it('should handle cleanup errors gracefully', async () => {
       const ttlStorage = new LocalStorage({
         basePath: testDir,
         ttl: 100,
-      }) as unknown as { cleanup(): Promise<void>; destroy(): void };
+      });
       vi.spyOn(fs, 'readdir').mockRejectedValue(new Error('Disk error'));
-      await ttlStorage.cleanup();
+      await ttlStorage['cleanup']();
       vi.restoreAllMocks();
       ttlStorage.destroy();
     });

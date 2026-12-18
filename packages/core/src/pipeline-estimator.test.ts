@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PipelineEstimator } from './pipeline-estimator.js';
-import type { PipelineDefinition, PipelineStep } from './types/index.js';
+import type { PipelineDefinition } from './types/index.js';
 
 describe('PipelineEstimator', () => {
   it('should estimate a pipeline with estimateOperation callback', async () => {
@@ -93,7 +93,7 @@ describe('PipelineEstimator', () => {
         },
       ],
     };
-    (pipeline.steps[0] as PipelineStep).route = {
+    pipeline.steps[0].route = {
       candidates: [
         { provider: 'provider-a', model: 'm' },
         { provider: 'provider-b', model: 'm' },
@@ -220,7 +220,7 @@ describe('PipelineEstimator', () => {
       id: 'router',
       steps: [{ id: 's1', operation: 'generate', inputs: {}, config: {} }],
     };
-    (pipeline.steps[0] as PipelineStep).route = {
+    pipeline.steps[0].route = {
       candidates: [
         { provider: 'a', model: 'm' },
         { provider: 'b', model: 'm' },
@@ -242,7 +242,7 @@ describe('PipelineEstimator', () => {
       id: 'single-router',
       steps: [{ id: 's1', operation: 'generate', inputs: {}, config: {} }],
     };
-    (pipeline.steps[0] as PipelineStep).route = {
+    pipeline.steps[0].route = {
       candidates: [{ provider: 'a', model: 'm' }],
       strategy: 'first-success',
     };

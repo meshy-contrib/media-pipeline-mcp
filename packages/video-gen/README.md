@@ -47,43 +47,46 @@ choco install ffmpeg
 ## Quick Start
 
 ```typescript
-import { createVideoGenOperations } from "@reaatech/media-pipeline-mcp-video-gen";
-import { ReplicateProvider } from "@reaatech/media-pipeline-mcp-replicate";
+import { createVideoGenOperations } from '@reaatech/media-pipeline-mcp-video-gen';
+import { ReplicateProvider } from '@reaatech/media-pipeline-mcp-replicate';
 
 const ops = createVideoGenOperations(artifactRegistry, storage);
 
 // Register a provider for video generation
-ops.registerProvider("replicate", new ReplicateProvider({
-  apiKey: process.env.REPLICATE_API_KEY!,
-}));
+ops.registerProvider(
+  'replicate',
+  new ReplicateProvider({
+    apiKey: process.env.REPLICATE_API_KEY!,
+  }),
+);
 
 // Local operations (ffmpeg-based, no provider needed)
 
 // Extract frames every 2 seconds
 const frames = await ops.extractFrames({
-  artifactId: "video-123",
-  interval: 60,     // Extract every 60th frame (~1 per second at 60fps)
+  artifactId: 'video-123',
+  interval: 60, // Extract every 60th frame (~1 per second at 60fps)
 });
 
 // Extract audio track
 const audio = await ops.extractAudio({
-  artifactId: "video-123",
+  artifactId: 'video-123',
 });
 
 // Provider-delegated operations
 
 // Generate video from text prompt
 const video = await ops.generate({
-  prompt: "A drone flythrough of a canyon at golden hour",
+  prompt: 'A drone flythrough of a canyon at golden hour',
   duration: 5,
-  aspectRatio: "16:9",
-  style: "cinematic",
+  aspectRatio: '16:9',
+  style: 'cinematic',
 });
 
 // Animate an image into a video
 const animated = await ops.imageToVideo({
-  artifactId: "img-123",
-  motionPrompt: "Gentle camera pan and zoom",
+  artifactId: 'img-123',
+  motionPrompt: 'Gentle camera pan and zoom',
   duration: 5,
 });
 ```
@@ -124,11 +127,11 @@ class VideoGenOperations {
 
 ```typescript
 interface VideoGenerateConfig {
-  prompt: string;                          // Text description of the video
-  duration?: number;                       // Duration in seconds (default: 5)
-  aspectRatio?: "16:9" | "9:16" | "1:1" | "4:3";  // Aspect ratio (default: "16:9")
-  style?: string;                          // Style descriptor (e.g., "cinematic")
-  provider?: string;                       // Force specific provider
+  prompt: string; // Text description of the video
+  duration?: number; // Duration in seconds (default: 5)
+  aspectRatio?: '16:9' | '9:16' | '1:1' | '4:3'; // Aspect ratio (default: "16:9")
+  style?: string; // Style descriptor (e.g., "cinematic")
+  provider?: string; // Force specific provider
 }
 ```
 
@@ -136,10 +139,10 @@ interface VideoGenerateConfig {
 
 ```typescript
 interface ImageToVideoConfig {
-  artifactId: string;                      // ID of the source image
-  motionPrompt?: string;                   // Description of motion to apply
-  duration?: number;                       // Duration in seconds (default: 5)
-  provider?: string;                       // Force specific provider
+  artifactId: string; // ID of the source image
+  motionPrompt?: string; // Description of motion to apply
+  duration?: number; // Duration in seconds (default: 5)
+  provider?: string; // Force specific provider
 }
 ```
 
@@ -147,9 +150,9 @@ interface ImageToVideoConfig {
 
 ```typescript
 interface ExtractFramesConfig {
-  artifactId: string;                      // ID of the video
-  interval?: number;                       // Extract every Nth frame (default: fps, i.e., 1 per sec)
-  timestamps?: number[];                   // Specific timestamps in seconds to extract at
+  artifactId: string; // ID of the video
+  interval?: number; // Extract every Nth frame (default: fps, i.e., 1 per sec)
+  timestamps?: number[]; // Specific timestamps in seconds to extract at
 }
 ```
 
@@ -157,7 +160,7 @@ interface ExtractFramesConfig {
 
 ```typescript
 interface ExtractAudioConfig {
-  artifactId: string;                      // ID of the video
+  artifactId: string; // ID of the video
 }
 ```
 
@@ -168,12 +171,32 @@ Low-level ffmpeg wrapper providing direct access to ffmpeg capabilities. All met
 ```typescript
 class FfmpegWrapper {
   static isAvailable(): Promise<boolean>;
-  static exec(args: string[], options?: { timeout?: number }): Promise<{ stdout: string; stderr: string }>;
+  static exec(
+    args: string[],
+    options?: { timeout?: number },
+  ): Promise<{ stdout: string; stderr: string }>;
   static extractAudio(inputPath: string, outputPath: string, format?: string): Promise<void>;
-  static burnSubtitles(inputPath: string, subtitlePath: string, outputPath: string, options?: BurnInOptions): Promise<void>;
+  static burnSubtitles(
+    inputPath: string,
+    subtitlePath: string,
+    outputPath: string,
+    options?: BurnInOptions,
+  ): Promise<void>;
   static measureLoudness(inputPath: string): Promise<LoudnessMeasurement>;
-  static normalizeLoudness(inputPath: string, target: LoudnessTarget, measured: LoudnessMeasurement, outputPath: string): Promise<void>;
-  static cropVideo(inputPath: string, outputPath: string, width: number, height: number, x?: number, y?: number): Promise<void>;
+  static normalizeLoudness(
+    inputPath: string,
+    target: LoudnessTarget,
+    measured: LoudnessMeasurement,
+    outputPath: string,
+  ): Promise<void>;
+  static cropVideo(
+    inputPath: string,
+    outputPath: string,
+    width: number,
+    height: number,
+    x?: number,
+    y?: number,
+  ): Promise<void>;
 }
 ```
 
@@ -181,13 +204,13 @@ class FfmpegWrapper {
 
 ```typescript
 interface BurnInOptions {
-  font?: string;                           // Font name (default: "Arial")
-  fontSize?: number;                       // Font size in px (default: 24)
-  fontColor?: string;                      // Font color hex (default: "FFFFFF")
-  outline?: { color: string; widthPx: number };  // Text outline
-  position?: "top" | "middle" | "bottom";  // Screen position (default: "bottom")
-  marginPx?: number;                       // Margin from edge in px (default: 10)
-  background?: { color: string; opacity: number };  // Subtitle background box
+  font?: string; // Font name (default: "Arial")
+  fontSize?: number; // Font size in px (default: 24)
+  fontColor?: string; // Font color hex (default: "FFFFFF")
+  outline?: { color: string; widthPx: number }; // Text outline
+  position?: 'top' | 'middle' | 'bottom'; // Screen position (default: "bottom")
+  marginPx?: number; // Margin from edge in px (default: 10)
+  background?: { color: string; opacity: number }; // Subtitle background box
 }
 ```
 
@@ -195,9 +218,9 @@ interface BurnInOptions {
 
 ```typescript
 interface LoudnessMeasurement {
-  iLufs: number;                           // Integrated loudness in LUFS
-  lra: number;                             // Loudness range
-  tpDb: number;                            // True peak in dB
+  iLufs: number; // Integrated loudness in LUFS
+  lra: number; // Loudness range
+  tpDb: number; // True peak in dB
 }
 ```
 
@@ -205,9 +228,9 @@ interface LoudnessMeasurement {
 
 ```typescript
 interface LoudnessTarget {
-  iLufs: number;                           // Target integrated loudness (LUFS)
-  lra: number;                             // Target loudness range
-  tpDb: number;                            // Target true peak (dB)
+  iLufs: number; // Target integrated loudness (LUFS)
+  lra: number; // Target loudness range
+  tpDb: number; // Target true peak (dB)
 }
 ```
 
@@ -227,14 +250,14 @@ class SubtitlePipeline {
 
 ```typescript
 interface SubtitleConfig {
-  artifactId: string;                      // ID of the video artifact
-  language?: string;                       // Language code (default: "en")
-  format?: "srt" | "vtt" | "ass";          // Subtitle format (default: "srt")
-  sttProvider?: string;                    // STT provider override
-  sttModel?: string;                       // STT model override
-  burnIn?: BurnInOptions;                  // Burn subtitles into video
-  diarize?: boolean;                       // Enable speaker diarization (default: false)
-  translateTo?: string;                    // Target language for translation
+  artifactId: string; // ID of the video artifact
+  language?: string; // Language code (default: "en")
+  format?: 'srt' | 'vtt' | 'ass'; // Subtitle format (default: "srt")
+  sttProvider?: string; // STT provider override
+  sttModel?: string; // STT model override
+  burnIn?: BurnInOptions; // Burn subtitles into video
+  diarize?: boolean; // Enable speaker diarization (default: false)
+  translateTo?: string; // Target language for translation
 }
 ```
 
@@ -242,11 +265,11 @@ interface SubtitleConfig {
 
 ```typescript
 interface SubtitleOutput {
-  subtitleArtifactId: string;              // Artifact ID of the generated subtitle text
-  burnedArtifactId?: string;               // Artifact ID of the video with burned-in subtitles
-  language: string;                        // Language used
-  segments: SubtitleSegment[];             // All parsed subtitle segments
-  totalCostUsd: number;                    // Total cost of the operation
+  subtitleArtifactId: string; // Artifact ID of the generated subtitle text
+  burnedArtifactId?: string; // Artifact ID of the video with burned-in subtitles
+  language: string; // Language used
+  segments: SubtitleSegment[]; // All parsed subtitle segments
+  totalCostUsd: number; // Total cost of the operation
 }
 ```
 
@@ -254,12 +277,12 @@ interface SubtitleOutput {
 
 ```typescript
 interface SubtitleSegment {
-  index: number;                           // Subtitle index (1-based)
-  startMs: number;                         // Start time in milliseconds
-  endMs: number;                           // End time in milliseconds
-  text: string;                            // Subtitle text (may be multi-line)
-  speaker?: string;                        // Identified speaker (if diarized)
-  confidence?: number;                     // Segment confidence score
+  index: number; // Subtitle index (1-based)
+  startMs: number; // Start time in milliseconds
+  endMs: number; // End time in milliseconds
+  text: string; // Subtitle text (may be multi-line)
+  speaker?: string; // Identified speaker (if diarized)
+  confidence?: number; // Segment confidence score
 }
 ```
 
@@ -279,19 +302,19 @@ function createSubtitlePipeline(
 ```typescript
 // Extract frames at ~1 frame per second (defaults to interval = fps)
 const frames = await ops.extractFrames({
-  artifactId: "video-123",
+  artifactId: 'video-123',
 });
 
 // Extract every 5 seconds (at 30fps: interval = 150)
 const every5s = await ops.extractFrames({
-  artifactId: "video-123",
+  artifactId: 'video-123',
   interval: 150,
 });
 
-console.log(frames.length);  // number of frames extracted
+console.log(frames.length); // number of frames extracted
 for (const frame of frames) {
-  console.log(frame.metadata.timestamp);   // seconds
-  console.log(frame.metadata.frameIndex);  // 0-based
+  console.log(frame.metadata.timestamp); // seconds
+  console.log(frame.metadata.frameIndex); // 0-based
   console.log(frame.metadata.width, frame.metadata.height);
 }
 ```
@@ -300,7 +323,7 @@ for (const frame of frames) {
 
 ```typescript
 const frames = await ops.extractFrames({
-  artifactId: "video-123",
+  artifactId: 'video-123',
   timestamps: [3.5, 12.0, 27.8, 45.2],
 });
 
@@ -311,35 +334,35 @@ const frames = await ops.extractFrames({
 
 ```typescript
 const audio = await ops.extractAudio({
-  artifactId: "video-123",
+  artifactId: 'video-123',
 });
 
-console.log(audio.mimeType);            // "audio/aac"
+console.log(audio.mimeType); // "audio/aac"
 console.log(audio.metadata.sampleRate); // 48000
-console.log(audio.metadata.channels);   // 2
-console.log(audio.metadata.codec);      // "aac"
-console.log(audio.metadata.duration);   // seconds from source video
+console.log(audio.metadata.channels); // 2
+console.log(audio.metadata.codec); // "aac"
+console.log(audio.metadata.duration); // seconds from source video
 ```
 
 ### Subtitle Generation Pipeline
 
 ```typescript
-import { createSubtitlePipeline } from "@reaatech/media-pipeline-mcp-video-gen";
+import { createSubtitlePipeline } from '@reaatech/media-pipeline-mcp-video-gen';
 
 const pipeline = createSubtitlePipeline(providerMap, storage);
 
 // Generate SRT subtitles
 const result = await pipeline.generate({
-  artifactId: "video-123",
-  language: "en",
-  format: "srt",
+  artifactId: 'video-123',
+  language: 'en',
+  format: 'srt',
   diarize: true,
 });
 
-console.log(result.subtitleArtifactId);   // artifact ID for subtitle text
-console.log(result.segments.length);      // number of subtitle segments
+console.log(result.subtitleArtifactId); // artifact ID for subtitle text
+console.log(result.segments.length); // number of subtitle segments
 for (const seg of result.segments.slice(0, 3)) {
-  console.log(`[${seg.startMs}ms → ${seg.endMs}ms] ${seg.speaker ?? "Narrator"}: ${seg.text}`);
+  console.log(`[${seg.startMs}ms → ${seg.endMs}ms] ${seg.speaker ?? 'Narrator'}: ${seg.text}`);
 }
 ```
 
@@ -347,100 +370,106 @@ for (const seg of result.segments.slice(0, 3)) {
 
 ```typescript
 const result = await pipeline.generate({
-  artifactId: "video-123",
-  format: "ass",
-  language: "en",
+  artifactId: 'video-123',
+  format: 'ass',
+  language: 'en',
   burnIn: {
-    font: "Helvetica",
+    font: 'Helvetica',
     fontSize: 28,
-    fontColor: "#FFFFFF",
-    outline: { color: "#000000", widthPx: 3 },
-    position: "bottom",
+    fontColor: '#FFFFFF',
+    outline: { color: '#000000', widthPx: 3 },
+    position: 'bottom',
     marginPx: 20,
-    background: { color: "#000000", opacity: 0.4 },
+    background: { color: '#000000', opacity: 0.4 },
   },
 });
 
-console.log(result.burnedArtifactId);  // artifact ID for video with burned subtitles
+console.log(result.burnedArtifactId); // artifact ID for video with burned subtitles
 ```
 
 ### Subtitle Translation
 
 ```typescript
 const result = await pipeline.generate({
-  artifactId: "video-123",
-  language: "en",
-  format: "srt",
-  translateTo: "es",  // Translate to Spanish
+  artifactId: 'video-123',
+  language: 'en',
+  format: 'srt',
+  translateTo: 'es', // Translate to Spanish
 });
 
-console.log(result.language);  // "es"
+console.log(result.language); // "es"
 // Segments contain the translated text
 ```
 
 ### Provider Delegation for Video Generation
 
 ```typescript
-import { ReplicateProvider } from "@reaatech/media-pipeline-mcp-replicate";
-import { FalProvider } from "@reaatech/media-pipeline-mcp-fal";
+import { ReplicateProvider } from '@reaatech/media-pipeline-mcp-replicate';
+import { FalProvider } from '@reaatech/media-pipeline-mcp-fal';
 
 const ops = createVideoGenOperations(artifactRegistry, storage);
-ops.registerProvider("replicate", new ReplicateProvider({ apiKey: process.env.REPLICATE_API_KEY! }));
-ops.registerProvider("fal", new FalProvider({ apiKey: process.env.FAL_API_KEY! }));
+ops.registerProvider(
+  'replicate',
+  new ReplicateProvider({ apiKey: process.env.REPLICATE_API_KEY! }),
+);
+ops.registerProvider('fal', new FalProvider({ apiKey: process.env.FAL_API_KEY! }));
 
 // Text-to-video — routes to first provider supporting "video.generate"
 const video = await ops.generate({
-  prompt: "Timelapse of a flower blooming in a sunlit garden",
+  prompt: 'Timelapse of a flower blooming in a sunlit garden',
   duration: 10,
-  aspectRatio: "16:9",
-  style: "cinematic",
+  aspectRatio: '16:9',
+  style: 'cinematic',
 });
 
-console.log(video.metadata.provider);     // provider name
-console.log(video.metadata.costUsd);      // cost in USD
-console.log(video.metadata.duration);     // seconds
-console.log(video.metadata.fps);          // 30
-console.log(video.metadata.codec);        // "h264"
+console.log(video.metadata.provider); // provider name
+console.log(video.metadata.costUsd); // cost in USD
+console.log(video.metadata.duration); // seconds
+console.log(video.metadata.fps); // 30
+console.log(video.metadata.codec); // "h264"
 
 // Image-to-video
 const animated = await ops.imageToVideo({
-  artifactId: "img-123",
-  motionPrompt: "Gentle camera drift left to right",
+  artifactId: 'img-123',
+  motionPrompt: 'Gentle camera drift left to right',
   duration: 8,
-  provider: "fal",  // force specific provider
+  provider: 'fal', // force specific provider
 });
 ```
 
 ### Direct ffmpeg Usage
 
 ```typescript
-import { FfmpegWrapper } from "@reaatech/media-pipeline-mcp-video-gen";
+import { FfmpegWrapper } from '@reaatech/media-pipeline-mcp-video-gen';
 
 // Check availability
 const available = await FfmpegWrapper.isAvailable();
-if (!available) throw new Error("ffmpeg is required");
+if (!available) throw new Error('ffmpeg is required');
 
 // Execute arbitrary ffmpeg commands
 await FfmpegWrapper.exec([
-  "-i", "/tmp/input.mp4",
-  "-vf", "scale=1280:720",
-  "-y", "/tmp/output.mp4",
+  '-i',
+  '/tmp/input.mp4',
+  '-vf',
+  'scale=1280:720',
+  '-y',
+  '/tmp/output.mp4',
 ]);
 
 // Extract audio in specific format
-await FfmpegWrapper.extractAudio("/tmp/input.mp4", "/tmp/audio.aac", "aac");
-await FfmpegWrapper.extractAudio("/tmp/input.mp4", "/tmp/audio.mp3", "mp3");
+await FfmpegWrapper.extractAudio('/tmp/input.mp4', '/tmp/audio.aac', 'aac');
+await FfmpegWrapper.extractAudio('/tmp/input.mp4', '/tmp/audio.mp3', 'mp3');
 
 // Measure loudness (EBU R128)
-const loudness = await FfmpegWrapper.measureLoudness("/tmp/audio.wav");
+const loudness = await FfmpegWrapper.measureLoudness('/tmp/audio.wav');
 console.log(loudness.iLufs, loudness.lra, loudness.tpDb);
 
 // Normalize to broadcast standard
 const target: LoudnessTarget = { iLufs: -23, lra: 7, tpDb: -2 };
-await FfmpegWrapper.normalizeLoudness("/tmp/input.wav", target, loudness, "/tmp/normalized.wav");
+await FfmpegWrapper.normalizeLoudness('/tmp/input.wav', target, loudness, '/tmp/normalized.wav');
 
 // Crop a video
-await FfmpegWrapper.cropVideo("/tmp/input.mp4", "/tmp/cropped.mp4", 1280, 720, 100, 50);
+await FfmpegWrapper.cropVideo('/tmp/input.mp4', '/tmp/cropped.mp4', 1280, 720, 100, 50);
 ```
 
 ## Related Packages

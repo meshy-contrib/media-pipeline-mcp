@@ -6,17 +6,18 @@ Speech-to-text (STT), transcription with timestamps, and speaker diarization usi
 
 ## MCP Tools
 
-| Tool | Input Schema | Output | Rate Limit |
-|------|-------------|--------|------------|
-| `audio.stt` | `{ artifact_id: string, language?: string, diarize?: boolean }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM |
-| `audio.diarize` | `{ artifact_id: string, num_speakers?: number }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM |
-| `audio.isolate` | `{ artifact_id: string, target: 'vocals' \| 'instruments' \| 'drums' \| 'bass' }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM |
+| Tool            | Input Schema                                                                      | Output                                                          | Rate Limit |
+| --------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------- |
+| `audio.stt`     | `{ artifact_id: string, language?: string, diarize?: boolean }`                   | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM     |
+| `audio.diarize` | `{ artifact_id: string, num_speakers?: number }`                                  | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM     |
+| `audio.isolate` | `{ artifact_id: string, target: 'vocals' \| 'instruments' \| 'drums' \| 'bass' }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 10 RPM     |
 
 ## Usage Examples
 
 ### Example 1: Speech-to-text transcription
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-audio-123",
@@ -26,6 +27,7 @@ Speech-to-text (STT), transcription with timestamps, and speaker diarization usi
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -62,6 +64,7 @@ Speech-to-text (STT), transcription with timestamps, and speaker diarization usi
 ### Example 2: Speaker diarization
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-interview",
@@ -71,6 +74,7 @@ Speech-to-text (STT), transcription with timestamps, and speaker diarization usi
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -106,6 +110,7 @@ Speech-to-text (STT), transcription with timestamps, and speaker diarization usi
 ### Example 3: Audio isolation (stem separation)
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-song",
@@ -114,6 +119,7 @@ Speech-to-text (STT), transcription with timestamps, and speaker diarization usi
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -136,13 +142,13 @@ Speech-to-text (STT), transcription with timestamps, and speaker diarization usi
 
 ## Error Handling
 
-| Error | Cause | Recovery |
-|-------|-------|----------|
-| `PROVIDER_ERROR` | Provider API failure | Retry with backoff, use fallback |
-| `AUDIO_UNREADABLE` | Audio format not supported or corrupted | Return error with supported formats |
-| `LANGUAGE_NOT_SUPPORTED` | Requested language not available | List supported languages |
-| `TIMEOUT` | Transcription exceeded timeout | Fail with actionable error |
-| `AUDIO_TOO_LONG` | Audio exceeds maximum duration | Suggest splitting audio |
+| Error                    | Cause                                   | Recovery                            |
+| ------------------------ | --------------------------------------- | ----------------------------------- |
+| `PROVIDER_ERROR`         | Provider API failure                    | Retry with backoff, use fallback    |
+| `AUDIO_UNREADABLE`       | Audio format not supported or corrupted | Return error with supported formats |
+| `LANGUAGE_NOT_SUPPORTED` | Requested language not available        | List supported languages            |
+| `TIMEOUT`                | Transcription exceeded timeout          | Fail with actionable error          |
+| `AUDIO_TOO_LONG`         | Audio exceeds maximum duration          | Suggest splitting audio             |
 
 ## Security Considerations
 
@@ -153,22 +159,22 @@ Speech-to-text (STT), transcription with timestamps, and speaker diarization usi
 
 ## Performance Characteristics
 
-| Metric | Target |
-|--------|--------|
-| STT (1 minute audio) | 3-8s |
-| STT (10 minute audio) | 20-60s |
-| Diarization (10 minute audio) | 30-90s |
+| Metric                          | Target |
+| ------------------------------- | ------ |
+| STT (1 minute audio)            | 3-8s   |
+| STT (10 minute audio)           | 20-60s |
+| Diarization (10 minute audio)   | 30-90s |
 | Audio isolation (3 minute song) | 15-30s |
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `AUDIO_TRANSCRIPTION_DEFAULT_PROVIDER` | `deepgram` | Default STT provider |
-| `AUDIO_TRANSCRIPTION_DEFAULT_LANGUAGE` | `en` | Default language |
-| `AUDIO_TRANSCRIPTION_TIMEOUT_MS` | `120000` | Timeout for transcription |
-| `AUDIO_TRANSCRIPTION_MAX_DURATION_S` | `3600` | Maximum audio duration (1 hour) |
-| `AUDIO_TRANSCRIPTION_INCLUDE_TIMESTAMPS` | `true` | Include timestamps by default |
+| Variable                                 | Default    | Description                     |
+| ---------------------------------------- | ---------- | ------------------------------- |
+| `AUDIO_TRANSCRIPTION_DEFAULT_PROVIDER`   | `deepgram` | Default STT provider            |
+| `AUDIO_TRANSCRIPTION_DEFAULT_LANGUAGE`   | `en`       | Default language                |
+| `AUDIO_TRANSCRIPTION_TIMEOUT_MS`         | `120000`   | Timeout for transcription       |
+| `AUDIO_TRANSCRIPTION_MAX_DURATION_S`     | `3600`     | Maximum audio duration (1 hour) |
+| `AUDIO_TRANSCRIPTION_INCLUDE_TIMESTAMPS` | `true`     | Include timestamps by default   |
 
 ## Testing
 
@@ -180,7 +186,7 @@ describe('audio-transcription', () => {
     const result = await transcribeAudio({
       artifact_id: audioArtifact.id,
       language: 'en',
-      include_timestamps: true
+      include_timestamps: true,
     });
 
     expect(result.artifact.type).toBe('text');
@@ -194,7 +200,7 @@ describe('audio-transcription', () => {
 
     const result = await diarizeAudio({
       artifact_id: audioArtifact.id,
-      num_speakers: 2
+      num_speakers: 2,
     });
 
     expect(result.artifact.type).toBe('text');
@@ -207,7 +213,7 @@ describe('audio-transcription', () => {
 
     const result = await isolateAudio({
       artifact_id: audioArtifact.id,
-      target: 'vocals'
+      target: 'vocals',
     });
 
     expect(result.artifact.type).toBe('audio');
@@ -219,7 +225,7 @@ describe('audio-transcription', () => {
 
     const result = await transcribeAudio({
       artifact_id: audioArtifact.id,
-      language: 'es'
+      language: 'es',
     });
 
     expect(result.artifact.type).toBe('text');
@@ -229,11 +235,15 @@ describe('audio-transcription', () => {
     const mockDeepgram = { stt: vi.fn().mockRejectedValue(new Error('Down')) };
     const mockWhisper = { stt: vi.fn().mockResolvedValue({ artifact: {} }) };
 
-    const result = await sttWithFallback({ artifact_id: 'test' }, {
-      primary: mockDeepgram,
-      fallbacks: [mockWhisper]
-    });
+    const result = await sttWithFallback(
+      { artifact_id: 'test' },
+      {
+        primary: mockDeepgram,
+        fallbacks: [mockWhisper],
+      },
+    );
 
     expect(result.artifact).toBeDefined();
   });
 });
+```

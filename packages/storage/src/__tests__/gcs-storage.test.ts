@@ -141,6 +141,7 @@ describe('GCSStorage', () => {
       const uri = await storage.put(id, readable, meta);
 
       expect(uri).toBe('gs://test-bucket/test-prefix/string-stream');
+      expect(mockFile.save).toHaveBeenCalledWith(Buffer.from('hello world'), expect.anything());
     });
 
     it('should handle buffer chunks in streamToBuffer', async () => {

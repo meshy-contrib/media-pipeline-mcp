@@ -29,18 +29,18 @@ pnpm add @reaatech/media-pipeline-mcp-comfyui
 ## Quick Start
 
 ```typescript
-import { ComfyUIProvider } from "@reaatech/media-pipeline-mcp-comfyui";
+import { ComfyUIProvider } from '@reaatech/media-pipeline-mcp-comfyui';
 
 const provider = new ComfyUIProvider({
-  baseUrl: "http://localhost:8188",
+  baseUrl: 'http://localhost:8188',
   downloadOutputs: true,
 });
 
 const result = await provider.execute({
-  operation: "image.generate",
+  operation: 'image.generate',
   params: {
-    prompt: "A majestic dragon flying over a castle at sunset",
-    negative_prompt: "blurry, low quality, distorted",
+    prompt: 'A majestic dragon flying over a castle at sunset',
+    negative_prompt: 'blurry, low quality, distorted',
     seed: 42,
     steps: 30,
     cfg: 7,
@@ -59,12 +59,12 @@ Using a specific workflow:
 
 ```typescript
 const result = await provider.execute({
-  operation: "image.generate",
+  operation: 'image.generate',
   params: {
-    prompt: "A futuristic city skyline, neon lights, cyberpunk",
+    prompt: 'A futuristic city skyline, neon lights, cyberpunk',
     seed: 100,
     steps: 20,
-    model: "workflow:flux-text2img",
+    model: 'workflow:flux-text2img',
   },
   config: {},
 });
@@ -74,17 +74,17 @@ Loading custom workflows from a directory:
 
 ```typescript
 const provider = new ComfyUIProvider({
-  baseUrl: "http://localhost:8188",
-  workflowsDir: "./my-workflows",
+  baseUrl: 'http://localhost:8188',
+  workflowsDir: './my-workflows',
 });
 
 // Workflows are loaded lazily on first execution
 const result = await provider.execute({
-  operation: "image.generate",
+  operation: 'image.generate',
   params: {
-    model: "workflow:custom/my-ip-adapter",
-    prompt: "A portrait in the style of Van Gogh",
-    image: "https://example.com/reference.png",
+    model: 'workflow:custom/my-ip-adapter',
+    prompt: 'A portrait in the style of Van Gogh',
+    image: 'https://example.com/reference.png',
   },
   config: {},
 });
@@ -92,30 +92,30 @@ const result = await provider.execute({
 
 ## Supported Operations
 
-| Operation | Built-in Workflow | Description |
-|-----------|------------------|-------------|
-| `image.generate` | `sdxl-text2img` (default), `flux-text2img` | Text-to-image generation |
-| `image.edit` | `sdxl-img2img` | Image-to-image transformation |
-| `video.generate` | `svd-img2vid` | Image-to-video (Stable Video Diffusion) |
+| Operation        | Built-in Workflow                          | Description                             |
+| ---------------- | ------------------------------------------ | --------------------------------------- |
+| `image.generate` | `sdxl-text2img` (default), `flux-text2img` | Text-to-image generation                |
+| `image.edit`     | `sdxl-img2img`                             | Image-to-image transformation           |
+| `video.generate` | `svd-img2vid`                              | Image-to-video (Stable Video Diffusion) |
 
 ## Built-in Workflows
 
-| Name | Type | Description |
-|------|------|-------------|
-| `sdxl-text2img` | Text-to-Image | SDXL generation with full parameter control |
-| `sdxl-img2img` | Image-to-Image | SDXL image-to-image with denoise control |
-| `flux-text2img` | Text-to-Image | Flux.1-dev text-to-image generation |
-| `svd-img2vid` | Image-to-Video | Stable Video Diffusion with motion control |
+| Name            | Type           | Description                                 |
+| --------------- | -------------- | ------------------------------------------- |
+| `sdxl-text2img` | Text-to-Image  | SDXL generation with full parameter control |
+| `sdxl-img2img`  | Image-to-Image | SDXL image-to-image with denoise control    |
+| `flux-text2img` | Text-to-Image  | Flux.1-dev text-to-image generation         |
+| `svd-img2vid`   | Image-to-Video | Stable Video Diffusion with motion control  |
 
 ## Configuration
 
 ```typescript
 interface ComfyUIConfig {
-  baseUrl?: string;          // Default: "http://localhost:8188"
-  workflowsDir?: string;     // Directory of custom JSON workflow files
+  baseUrl?: string; // Default: "http://localhost:8188"
+  workflowsDir?: string; // Directory of custom JSON workflow files
   downloadOutputs?: boolean; // Default: true
-  pollIntervalMs?: number;   // Default: 1000
-  retentionMs?: number;      // Default: 600000 (10 min)
+  pollIntervalMs?: number; // Default: 1000
+  retentionMs?: number; // Default: 600000 (10 min)
 }
 ```
 
@@ -125,18 +125,18 @@ interface ComfyUIConfig {
 
 Main provider class extending `MediaProvider`.
 
-| Member | Type | Description |
-|--------|------|-------------|
-| `supportedOperations` | `string[]` | `['image.generate', 'image.edit', 'video.generate']` |
-| `supportsStreaming` | `Set<string>` | Operations that surface per-node progress |
-| `supportsWebhooks` | `boolean` | `false` — ComfyUI has no outbound webhook callbacks |
-| `healthCheck()` | `Promise<ProviderHealth>` | Checks `/system_stats` endpoint |
-| `estimateCost()` | `Promise<CostEstimate>` | Always returns `{ costUsd: 0 }` |
-| `execute(input)` | `Promise<ProviderOutput>` | Runs a workflow and returns the output data buffer |
-| `registerWorkflow(name, workflow)` | `void` | Register a custom workflow at runtime |
-| `getWorkflow(name)` | `ComfyUIWorkflow \| undefined` | Retrieve a workflow by name |
-| `listWorkflows()` | `string[]` | List all registered workflow names |
-| `loadWorkflowsFromDir()` | `Promise<void>` | Load JSON workflows from `workflowsDir` |
+| Member                             | Type                           | Description                                          |
+| ---------------------------------- | ------------------------------ | ---------------------------------------------------- |
+| `supportedOperations`              | `string[]`                     | `['image.generate', 'image.edit', 'video.generate']` |
+| `supportsStreaming`                | `Set<string>`                  | Operations that surface per-node progress            |
+| `supportsWebhooks`                 | `boolean`                      | `false` — ComfyUI has no outbound webhook callbacks  |
+| `healthCheck()`                    | `Promise<ProviderHealth>`      | Checks `/system_stats` endpoint                      |
+| `estimateCost()`                   | `Promise<CostEstimate>`        | Always returns `{ costUsd: 0 }`                      |
+| `execute(input)`                   | `Promise<ProviderOutput>`      | Runs a workflow and returns the output data buffer   |
+| `registerWorkflow(name, workflow)` | `void`                         | Register a custom workflow at runtime                |
+| `getWorkflow(name)`                | `ComfyUIWorkflow \| undefined` | Retrieve a workflow by name                          |
+| `listWorkflows()`                  | `string[]`                     | List all registered workflow names                   |
+| `loadWorkflowsFromDir()`           | `Promise<void>`                | Load JSON workflows from `workflowsDir`              |
 
 ### `createComfyUIProvider(config?)`
 
@@ -151,9 +151,9 @@ Configuration interface (see Configuration section above).
 ```typescript
 interface ComfyUIWorkflow {
   name: string;
-  apiFormat: object;                           // Raw ComfyUI API JSON
-  inputs: Record<string, ComfyParamSpec>;      // Typed input parameters
-  outputs: Record<string, "image" | "video" | "mask" | "latent">;
+  apiFormat: object; // Raw ComfyUI API JSON
+  inputs: Record<string, ComfyParamSpec>; // Typed input parameters
+  outputs: Record<string, 'image' | 'video' | 'mask' | 'latent'>;
 }
 ```
 
@@ -161,8 +161,8 @@ interface ComfyUIWorkflow {
 
 ```typescript
 interface ComfyParamSpec {
-  path: string;                                 // Dot-separated JSON path (e.g. "6.inputs.text")
-  type: "string" | "number" | "boolean" | "enum";
+  path: string; // Dot-separated JSON path (e.g. "6.inputs.text")
+  type: 'string' | 'number' | 'boolean' | 'enum';
   enum?: string[];
   default?: unknown;
   required?: boolean;
@@ -173,61 +173,61 @@ interface ComfyParamSpec {
 
 ### SDXL Text-to-Image (`sdxl-text2img`)
 
-| Parameter | Type | Default | Required | Description |
-|-----------|------|---------|----------|-------------|
-| `prompt` | `string` | — | Yes | Positive text prompt |
-| `negative_prompt` | `string` | `""` | No | Negative prompt |
-| `seed` | `number` | `-1` | No | Random seed (-1 = random) |
-| `steps` | `number` | `20` | No | Sampling steps |
-| `cfg` | `number` | `7` | No | CFG scale |
-| `width` | `number` | `1024` | No | Image width |
-| `height` | `number` | `1024` | No | Image height |
+| Parameter         | Type     | Default | Required | Description               |
+| ----------------- | -------- | ------- | -------- | ------------------------- |
+| `prompt`          | `string` | —       | Yes      | Positive text prompt      |
+| `negative_prompt` | `string` | `""`    | No       | Negative prompt           |
+| `seed`            | `number` | `-1`    | No       | Random seed (-1 = random) |
+| `steps`           | `number` | `20`    | No       | Sampling steps            |
+| `cfg`             | `number` | `7`     | No       | CFG scale                 |
+| `width`           | `number` | `1024`  | No       | Image width               |
+| `height`          | `number` | `1024`  | No       | Image height              |
 
 ### SDXL Image-to-Image (`sdxl-img2img`)
 
-| Parameter | Type | Default | Required | Description |
-|-----------|------|---------|----------|-------------|
-| `prompt` | `string` | — | Yes | Positive text prompt |
-| `negative_prompt` | `string` | `""` | No | Negative prompt |
-| `seed` | `number` | `-1` | No | Random seed |
-| `steps` | `number` | `20` | No | Sampling steps |
-| `cfg` | `number` | `7` | No | CFG scale |
-| `denoise` | `number` | `0.75` | No | Denoising strength |
-| `image` | `string` | — | Yes | Input image URL or artifact ID |
+| Parameter         | Type     | Default | Required | Description                    |
+| ----------------- | -------- | ------- | -------- | ------------------------------ |
+| `prompt`          | `string` | —       | Yes      | Positive text prompt           |
+| `negative_prompt` | `string` | `""`    | No       | Negative prompt                |
+| `seed`            | `number` | `-1`    | No       | Random seed                    |
+| `steps`           | `number` | `20`    | No       | Sampling steps                 |
+| `cfg`             | `number` | `7`     | No       | CFG scale                      |
+| `denoise`         | `number` | `0.75`  | No       | Denoising strength             |
+| `image`           | `string` | —       | Yes      | Input image URL or artifact ID |
 
 ### Flux Text-to-Image (`flux-text2img`)
 
-| Parameter | Type | Default | Required | Description |
-|-----------|------|---------|----------|-------------|
-| `prompt` | `string` | — | Yes | Positive text prompt |
-| `negative_prompt` | `string` | `""` | No | Negative prompt |
-| `seed` | `number` | `-1` | No | Random seed |
-| `steps` | `number` | `20` | No | Sampling steps |
-| `cfg` | `number` | `1` | No | CFG scale |
-| `width` | `number` | `1024` | No | Image width |
-| `height` | `number` | `1024` | No | Image height |
+| Parameter         | Type     | Default | Required | Description          |
+| ----------------- | -------- | ------- | -------- | -------------------- |
+| `prompt`          | `string` | —       | Yes      | Positive text prompt |
+| `negative_prompt` | `string` | `""`    | No       | Negative prompt      |
+| `seed`            | `number` | `-1`    | No       | Random seed          |
+| `steps`           | `number` | `20`    | No       | Sampling steps       |
+| `cfg`             | `number` | `1`     | No       | CFG scale            |
+| `width`           | `number` | `1024`  | No       | Image width          |
+| `height`          | `number` | `1024`  | No       | Image height         |
 
 ### Stable Video Diffusion (`svd-img2vid`)
 
-| Parameter | Type | Default | Required | Description |
-|-----------|------|---------|----------|-------------|
-| `image` | `string` | — | Yes | Input image URL or artifact ID |
-| `seed` | `number` | `-1` | No | Random seed |
-| `steps` | `number` | `20` | No | Sampling steps |
-| `cfg` | `number` | `2.5` | No | CFG scale |
-| `width` | `number` | `1024` | No | Output width |
-| `height` | `number` | `576` | No | Output height |
-| `video_frames` | `number` | `14` | No | Number of video frames |
-| `motion_bucket_id` | `number` | `127` | No | Motion intensity |
-| `fps` | `number` | `6` | No | Frames per second |
+| Parameter          | Type     | Default | Required | Description                    |
+| ------------------ | -------- | ------- | -------- | ------------------------------ |
+| `image`            | `string` | —       | Yes      | Input image URL or artifact ID |
+| `seed`             | `number` | `-1`    | No       | Random seed                    |
+| `steps`            | `number` | `20`    | No       | Sampling steps                 |
+| `cfg`              | `number` | `2.5`   | No       | CFG scale                      |
+| `width`            | `number` | `1024`  | No       | Output width                   |
+| `height`           | `number` | `576`   | No       | Output height                  |
+| `video_frames`     | `number` | `14`    | No       | Number of video frames         |
+| `motion_bucket_id` | `number` | `127`   | No       | Motion intensity               |
+| `fps`              | `number` | `6`     | No       | Frames per second              |
 
 ## Cost Estimation
 
-| Operation | Estimated Cost |
-|-----------|---------------|
-| `image.generate` | $0.00 (local) |
-| `image.edit` | $0.00 (local) |
-| `video.generate` | $0.00 (local) |
+| Operation        | Estimated Cost |
+| ---------------- | -------------- |
+| `image.generate` | $0.00 (local)  |
+| `image.edit`     | $0.00 (local)  |
+| `video.generate` | $0.00 (local)  |
 
 ## Related Packages
 

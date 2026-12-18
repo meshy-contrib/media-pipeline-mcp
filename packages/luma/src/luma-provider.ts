@@ -28,6 +28,12 @@ export interface LumaConfig {
   maxWaitMs?: number;
 }
 
+interface LumaGenerationRequest {
+  type: 'mesh';
+  prompt: string;
+  image_url?: string;
+}
+
 interface LumaGenerationResponse {
   id: string;
   state: 'queued' | 'dreaming' | 'completed' | 'failed';
@@ -70,12 +76,12 @@ export class LumaProvider extends MediaProvider {
   private pollIntervalMs: number;
   private maxWaitMs: number;
 
-  constructor(config?: Record<string, unknown>) {
+  constructor(config?: Partial<LumaConfig>) {
     super();
-    this.apiKey = (config?.apiKey as string) ?? process.env.LUMA_API_KEY ?? '';
-    this.baseUrl = (config?.baseUrl as string) ?? 'https://api.lumalabs.ai';
-    this.pollIntervalMs = (config?.pollIntervalMs as number) ?? 5_000;
-    this.maxWaitMs = (config?.maxWaitMs as number) ?? 15 * 60 * 1000;
+    this.apiKey = config?.apiKey ?? process.env.LUMA_API_KEY ?? '';
+    this.baseUrl = config?.baseUrl ?? 'https://api.lumalabs.ai';
+    this.pollIntervalMs = config?.pollIntervalMs ?? 5_000;
+    this.maxWaitMs = config?.maxWaitMs ?? 15 * 60 * 1000;
   }
 
   async execute(input: ProviderInput): Promise<ProviderOutput> {
@@ -87,7 +93,7 @@ export class LumaProvider extends MediaProvider {
     const sourceArtifactId = input.params.sourceArtifactId as string | undefined;
     const requestedFormat = (input.params.format as string | undefined) ?? 'glb';
 
-    const body: Record<string, unknown> = {
+    const body: LumaGenerationRequest = {
       type: 'mesh',
       prompt: prompt ?? '',
     };

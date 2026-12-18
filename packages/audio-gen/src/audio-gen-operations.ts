@@ -1,7 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import type { Artifact, ArtifactRegistry } from '@reaatech/media-pipeline-mcp-core';
 import type { MediaProvider, ProviderInput } from '@reaatech/media-pipeline-mcp-provider-core';
 import type { ArtifactMeta, ArtifactStore } from '@reaatech/media-pipeline-mcp-storage';
-import { v4 as uuidv4 } from 'uuid';
 
 export interface TTSConfig {
   text: string;
@@ -68,7 +68,7 @@ export class AudioGenOperations {
   /**
    * Get a provider by name, or the first one that supports the operation
    */
-  private getProvider(operation: string, preferred?: string): MediaProvider | undefined {
+  protected getProvider(operation: string, preferred?: string): MediaProvider | undefined {
     if (preferred && this.providers.has(preferred)) {
       const provider = this.providers.get(preferred);
       if (provider?.supportedOperations.includes(operation)) {
@@ -104,7 +104,7 @@ export class AudioGenOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
     const duration = Math.ceil(config.text.length / 15); // Rough estimate
 
     const meta: ArtifactMeta = {
@@ -170,7 +170,7 @@ export class AudioGenOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const transcriptData = JSON.parse((result.data as Buffer).toString('utf-8'));
 
@@ -241,7 +241,7 @@ export class AudioGenOperations {
       };
 
       const result = await sttProvider.execute(input);
-      const newId = `artifact-${uuidv4()}`;
+      const newId = `artifact-${randomUUID()}`;
 
       const transcriptData = JSON.parse((result.data as Buffer).toString('utf-8'));
 
@@ -296,7 +296,7 @@ export class AudioGenOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -360,7 +360,7 @@ export class AudioGenOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
 
     const meta: ArtifactMeta = {
       id: newId,
@@ -415,7 +415,7 @@ export class AudioGenOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
     const duration = config.duration || 30;
 
     const meta: ArtifactMeta = {
@@ -471,7 +471,7 @@ export class AudioGenOperations {
     };
 
     const result = await provider.execute(input);
-    const newId = `artifact-${uuidv4()}`;
+    const newId = `artifact-${randomUUID()}`;
     const duration = config.duration || 5;
 
     const meta: ArtifactMeta = {

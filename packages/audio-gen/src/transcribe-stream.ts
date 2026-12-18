@@ -116,6 +116,34 @@ interface GoogleStreamingResponse {
   }>;
 }
 
+interface DeepgramSocket {
+  send(data: Buffer | string): void;
+  close(): void;
+  readyState: number;
+}
+
+interface GoogleRecognizeStream {
+  write(data: { audioContent: Buffer }): boolean;
+  end(): void;
+  on(event: string, callback: (data: unknown) => void): void;
+}
+
+interface GoogleSpeechClient {
+  streamingRecognize(config: Record<string, unknown>): GoogleRecognizeStream;
+}
+
+interface GoogleSpeechModule {
+  SpeechClient: new (opts?: Record<string, unknown>) => GoogleSpeechClient;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isGoogleSpeechModule(value: unknown): value is GoogleSpeechModule {
+  return isRecord(value) && typeof value.SpeechClient === 'function';
+}
+
 /**
  * Live transcription stream. Usage:
  *   const ts = new TranscribeStream({ apiKey });
@@ -125,14 +153,14 @@ interface GoogleStreamingResponse {
  *   await ts.close();
  */
 export class TranscribeStream extends EventEmitter {
-  private ws?: { send(data: Buffer): void; close(): void; readyState: number };
-  private googleStream?: NodeJS.WritableStream & { end(): void };
+  protected ws?: DeepgramSocket;
+  private googleStream?: GoogleRecognizeStream;
   private googleProvider = false;
   private opts: TranscribeStreamOptions;
   private byteCount = 0;
-  private finalTranscriptBuf: string[] = [];
-  private startedAt = 0;
-  private endedResolver?: () => void;
+  protected finalTranscriptBuf: string[] = [];
+  protected startedAt = 0;
+  protected endedResolver?: () => void;
 
   constructor(opts: TranscribeStreamOptions) {
     super();
@@ -166,7 +194,7 @@ export class TranscribeStream extends EventEmitter {
     await this.startDeepgram(req);
   }
 
-  private async startDeepgram(req: TranscribeStreamRequest): Promise<void> {
+  protected async startDeepgram(req: TranscribeStreamRequest): Promise<void> {
     // Dynamic import so `ws` stays an optional peer dep.
     let WebSocket: typeof import('ws').WebSocket;
     try {
@@ -199,7 +227,7 @@ export class TranscribeStream extends EventEmitter {
 
     const url = `${baseUrl}/v1/listen?${params.toString()}`;
     const ws = new WebSocket(url, { headers: { Authorization: `Token ${this.opts.apiKey}` } });
-    this.ws = ws as unknown as { send(data: Buffer): void; close(): void; readyState: number };
+    this.ws = ws;
     this.startedAt = Date.now();
 
     await new Promise<void>((resolve, reject) => {
@@ -209,12 +237,7 @@ export class TranscribeStream extends EventEmitter {
 
     ws.on('message', (data: Buffer | string) => {
       const text = typeof data === 'string' ? data : data.toString('utf8');
-      try {
-        const msg = JSON.parse(text) as DeepgramMessage;
-        this.handleDeepgramMessage(msg);
-      } catch {
-        // Non-JSON frame (e.g. metadata pong) — ignore.
-      }
+      this.handleDeepgramJson(text);
     });
 
     ws.on('close', () => {
@@ -255,9 +278,13 @@ export class TranscribeStream extends EventEmitter {
     // TypeScript from resolving the module at compile time, so the audio-gen
     // package builds without `@google-cloud/speech` installed.
     const moduleName: string = '@google-cloud/speech';
-    let speech: { SpeechClient: new (opts?: unknown) => unknown };
+    let ClientCtor: GoogleSpeechModule['SpeechClient'];
     try {
-      speech = (await import(moduleName)) as { SpeechClient: new (opts?: unknown) => unknown };
+      const speech: unknown = await import(moduleName);
+      if (!isGoogleSpeechModule(speech)) {
+        throw new Error('Invalid @google-cloud/speech module');
+      }
+      ClientCtor = speech.SpeechClient;
     } catch {
       throw new Error(
         "TranscribeStream with provider='google' requires the '@google-cloud/speech' peer dependency. " +
@@ -267,13 +294,7 @@ export class TranscribeStream extends EventEmitter {
 
     // ADC (Application Default Credentials) via GOOGLE_APPLICATION_CREDENTIALS or
     // an inline keyFilename / credentials object passed via opts.googleClientOptions.
-    const ClientCtor = speech.SpeechClient;
-    const client = new ClientCtor(this.opts.googleClientOptions ?? {}) as {
-      streamingRecognize: (cfg: unknown) => NodeJS.WritableStream & {
-        on(event: string, cb: (data: unknown) => void): unknown;
-        end(): void;
-      };
-    };
+    const client = new ClientCtor(this.opts.googleClientOptions ?? {});
 
     const language = req.language ?? 'en-US';
     const model = req.model; // optional: e.g. 'latest_long', 'phone_call', 'video'
@@ -308,7 +329,7 @@ export class TranscribeStream extends EventEmitter {
     this.startedAt = Date.now();
 
     recognizeStream.on('data', (raw: unknown) => {
-      this.handleGoogleResponse(raw as GoogleStreamingResponse);
+      if (isGoogleStreamingResponse(raw)) this.handleGoogleResponse(raw);
     });
     recognizeStream.on('error', (err: unknown) => {
       this.emit('event', {
@@ -342,9 +363,7 @@ export class TranscribeStream extends EventEmitter {
     if (this.googleProvider && this.googleStream) {
       this.byteCount += chunk.length;
       // Google streamingRecognize accepts { audioContent: Buffer } messages.
-      (this.googleStream as unknown as { write(data: unknown): boolean }).write({
-        audioContent: chunk,
-      });
+      this.googleStream.write({ audioContent: chunk });
       return;
     }
     if (!this.ws || this.ws.readyState !== 1 /* OPEN */) return;
@@ -430,6 +449,15 @@ export class TranscribeStream extends EventEmitter {
     }
   }
 
+  protected handleDeepgramJson(text: string): void {
+    try {
+      const msg: unknown = JSON.parse(text);
+      if (isDeepgramMessage(msg)) this.handleDeepgramMessage(msg);
+    } catch {
+      // Non-JSON frame (e.g. metadata pong) — ignore.
+    }
+  }
+
   private handleDeepgramMessage(msg: DeepgramMessage): void {
     if (msg.type === 'Metadata') {
       this.emit('event', {
@@ -494,4 +522,86 @@ interface DeepgramMessage {
       words?: DeepgramWord[];
     }>;
   };
+}
+
+function isOptionalPrimitive(value: unknown, type: 'string' | 'number' | 'boolean'): boolean {
+  return value === undefined || typeof value === type;
+}
+
+function isGoogleTime(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const secondsValid =
+    isOptionalPrimitive(value.seconds, 'number') || isOptionalPrimitive(value.seconds, 'string');
+  return secondsValid && isOptionalPrimitive(value.nanos, 'number');
+}
+
+function isGoogleWord(value: unknown): value is GoogleWord {
+  if (!isRecord(value)) return false;
+  const startTime = value.startTime;
+  const endTime = value.endTime;
+  return (
+    isOptionalPrimitive(value.word, 'string') &&
+    isOptionalPrimitive(value.speakerTag, 'number') &&
+    (startTime === undefined || isGoogleTime(startTime)) &&
+    (endTime === undefined || isGoogleTime(endTime))
+  );
+}
+
+function isGoogleStreamingResponse(value: unknown): value is GoogleStreamingResponse {
+  if (!isRecord(value)) return false;
+  if (value.results !== undefined && !Array.isArray(value.results)) return false;
+  return (value.results ?? []).every((result) => {
+    if (!isRecord(result) || !isOptionalPrimitive(result.isFinal, 'boolean')) return false;
+    if (result.alternatives !== undefined && !Array.isArray(result.alternatives)) return false;
+    return (result.alternatives ?? []).every((alternative) => {
+      if (!isRecord(alternative)) return false;
+      if (alternative.words !== undefined && !Array.isArray(alternative.words)) return false;
+      return (
+        isOptionalPrimitive(alternative.transcript, 'string') &&
+        isOptionalPrimitive(alternative.confidence, 'number') &&
+        (alternative.words ?? []).every(isGoogleWord)
+      );
+    });
+  });
+}
+
+function isDeepgramWord(value: unknown): value is DeepgramWord {
+  return (
+    isRecord(value) &&
+    typeof value.word === 'string' &&
+    isOptionalPrimitive(value.start, 'number') &&
+    isOptionalPrimitive(value.end, 'number') &&
+    isOptionalPrimitive(value.confidence, 'number') &&
+    isOptionalPrimitive(value.speaker, 'number')
+  );
+}
+
+function isDeepgramMessage(value: unknown): value is DeepgramMessage {
+  if (!isRecord(value)) return false;
+  if (!['Metadata', 'Results', 'UtteranceEnd', 'SpeechStarted'].includes(String(value.type))) {
+    return false;
+  }
+  if (
+    !isOptionalPrimitive(value.is_final, 'boolean') ||
+    !isOptionalPrimitive(value.start, 'number') ||
+    !isOptionalPrimitive(value.duration, 'number') ||
+    !isOptionalPrimitive(value.detected_language, 'string') ||
+    !isOptionalPrimitive(value.sample_rate, 'number')
+  ) {
+    return false;
+  }
+  if (value.channel === undefined) return true;
+  if (!isRecord(value.channel)) return false;
+  const alternatives = value.channel.alternatives;
+  if (alternatives === undefined) return true;
+  if (!Array.isArray(alternatives)) return false;
+  return alternatives.every((alternative) => {
+    if (!isRecord(alternative)) return false;
+    if (alternative.words !== undefined && !Array.isArray(alternative.words)) return false;
+    return (
+      isOptionalPrimitive(alternative.transcript, 'string') &&
+      isOptionalPrimitive(alternative.confidence, 'number') &&
+      (alternative.words ?? []).every(isDeepgramWord)
+    );
+  });
 }

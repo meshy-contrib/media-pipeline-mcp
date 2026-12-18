@@ -30,18 +30,18 @@ pnpm add @reaatech/media-pipeline-mcp-observability
 ## Quick Start
 
 ```typescript
-import { createObservabilityService } from "@reaatech/media-pipeline-mcp-observability";
+import { createObservabilityService } from '@reaatech/media-pipeline-mcp-observability';
 
 const obs = createObservabilityService({
-  serviceName: "media-pipeline-mcp",
-  serviceVersion: "0.3.0",
-  otlpEndpoint: "http://localhost:4318",
-  logLevel: "info",
+  serviceName: 'media-pipeline-mcp',
+  serviceVersion: '0.3.0',
+  otlpEndpoint: 'http://localhost:4318',
+  logLevel: 'info',
 });
 
 // Start a traced span for an operation
-const span = obs.tracer.startOperationSpan("image.generate", "stability", "artifact-123");
-obs.tracer.setSpanAttributes(span, { "media.cost_usd": 0.007, "media.duration_ms": 1500 });
+const span = obs.tracer.startOperationSpan('image.generate', 'stability', 'artifact-123');
+obs.tracer.setSpanAttributes(span, { 'media.cost_usd': 0.007, 'media.duration_ms': 1500 });
 
 try {
   await generateImage();
@@ -52,33 +52,33 @@ try {
 }
 
 // Record metrics
-obs.metrics.recordOperationDuration("image.generate", "stability", 2345);
-obs.metrics.recordOperationCost("image.generate", "stability", 0.007);
-obs.metrics.recordQualityGatePassRate("dimension-check", 0.95);
+obs.metrics.recordOperationDuration('image.generate', 'stability', 2345);
+obs.metrics.recordOperationCost('image.generate', 'stability', 0.007);
+obs.metrics.recordQualityGatePassRate('dimension-check', 0.95);
 
 // Structured log
-obs.logger.info("Image generated successfully", {
-  operation: "image.generate",
-  provider: "stability",
-  artifactId: "artifact-123",
+obs.logger.info('Image generated successfully', {
+  operation: 'image.generate',
+  provider: 'stability',
+  artifactId: 'artifact-123',
   costUsd: 0.007,
   durationMs: 2345,
 });
 
 // Track costs
 obs.costs.recordCost({
-  pipelineId: "pipeline-123",
-  operation: "image.generate",
-  provider: "stability",
+  pipelineId: 'pipeline-123',
+  operation: 'image.generate',
+  provider: 'stability',
   costUsd: 0.007,
 });
 
 const summary = obs.costs.getSummary();
-console.log(summary.totalCostUsd);     // 0.007
-console.log(summary.byProvider);       // Map { "stability" => 0.007 }
+console.log(summary.totalCostUsd); // 0.007
+console.log(summary.byProvider); // Map { "stability" => 0.007 }
 
 // On shutdown
-process.on("SIGTERM", async () => {
+process.on('SIGTERM', async () => {
   await obs.shutdown();
   process.exit(0);
 });
@@ -106,12 +106,12 @@ function createObservabilityService(config: ObservabilityConfig): ObservabilityS
 
 #### `ObservabilityConfig`
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `serviceName` | `string` | **required** | OpenTelemetry service name |
-| `serviceVersion` | `string` | **required** | Service version for resource attributes |
-| `otlpEndpoint` | `string` | — | OTLP collector HTTP endpoint (traces → `/v1/traces`, metrics → `/v1/metrics`) |
-| `logLevel` | `"debug" \| "info" \| "warn" \| "error"` | `"info"` | Minimum log level |
+| Property         | Type                                     | Default      | Description                                                                   |
+| ---------------- | ---------------------------------------- | ------------ | ----------------------------------------------------------------------------- |
+| `serviceName`    | `string`                                 | **required** | OpenTelemetry service name                                                    |
+| `serviceVersion` | `string`                                 | **required** | Service version for resource attributes                                       |
+| `otlpEndpoint`   | `string`                                 | —            | OTLP collector HTTP endpoint (traces → `/v1/traces`, metrics → `/v1/metrics`) |
+| `logLevel`       | `"debug" \| "info" \| "warn" \| "error"` | `"info"`     | Minimum log level                                                             |
 
 ### `TracerService`
 
@@ -131,23 +131,23 @@ class TracerService {
 
 #### Spans Created
 
-| Span Name | Context | Attributes |
-|-----------|---------|------------|
-| `media.pipeline` | Pipeline execution lifecycle | `media.pipeline_id` |
-| `media.pipeline.step` | Individual step execution | `media.operation`, `media.provider`, `media.pipeline_id`, `media.step_id`, `media.artifact_id`, `media.cost_usd`, `media.duration_ms` |
-| `media.{operation}` | Operation (e.g. `media.image.generate`) | Same as step, operation-specific |
+| Span Name             | Context                                 | Attributes                                                                                                                            |
+| --------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `media.pipeline`      | Pipeline execution lifecycle            | `media.pipeline_id`                                                                                                                   |
+| `media.pipeline.step` | Individual step execution               | `media.operation`, `media.provider`, `media.pipeline_id`, `media.step_id`, `media.artifact_id`, `media.cost_usd`, `media.duration_ms` |
+| `media.{operation}`   | Operation (e.g. `media.image.generate`) | Same as step, operation-specific                                                                                                      |
 
 #### Standard Span Attributes
 
-| Attribute | Type | Description |
-|-----------|------|-------------|
-| `media.operation` | `string` | Operation name (e.g. `image.generate`) |
-| `media.provider` | `string` | Provider (e.g. `stability`, `openai`) |
-| `media.pipeline_id` | `string` | Pipeline identifier |
-| `media.step_id` | `string` | Step identifier within pipeline |
-| `media.artifact_id` | `string` | Output artifact identifier |
-| `media.cost_usd` | `number` | Operation cost in USD |
-| `media.duration_ms` | `number` | Operation duration in milliseconds |
+| Attribute           | Type     | Description                            |
+| ------------------- | -------- | -------------------------------------- |
+| `media.operation`   | `string` | Operation name (e.g. `image.generate`) |
+| `media.provider`    | `string` | Provider (e.g. `stability`, `openai`)  |
+| `media.pipeline_id` | `string` | Pipeline identifier                    |
+| `media.step_id`     | `string` | Step identifier within pipeline        |
+| `media.artifact_id` | `string` | Output artifact identifier             |
+| `media.cost_usd`    | `number` | Operation cost in USD                  |
+| `media.duration_ms` | `number` | Operation duration in milliseconds     |
 
 ### `MetricsService`
 
@@ -168,15 +168,15 @@ class MetricsService {
 
 #### Metric Instruments
 
-| Metric Name | Type | Labels | Description |
-|-------------|------|--------|-------------|
-| `media.operation.duration_ms` | **Histogram** | `media.operation`, `media.provider` | Operation latency in milliseconds |
-| `media.operation.cost_usd` | **Histogram** | `media.operation`, `media.provider` | Cost per operation call in USD |
-| `media.pipeline.duration_ms` | **Histogram** | `media.pipeline_id` | End-to-end pipeline execution time |
-| `media.pipeline.steps_total` | **Counter** | `media.pipeline_id` | Total number of pipeline steps executed |
-| `media.quality_gate.pass_rate` | **Gauge** | `media.quality_gate_type` | Quality gate pass rate by type |
-| `media.quality_gate.retry_count` | **Counter** | `media.quality_gate_type` | Number of quality gate retries |
-| `media.provider.error_rate` | **Gauge** | `media.provider`, `media.operation` | Provider error rate by provider and operation |
+| Metric Name                      | Type          | Labels                              | Description                                   |
+| -------------------------------- | ------------- | ----------------------------------- | --------------------------------------------- |
+| `media.operation.duration_ms`    | **Histogram** | `media.operation`, `media.provider` | Operation latency in milliseconds             |
+| `media.operation.cost_usd`       | **Histogram** | `media.operation`, `media.provider` | Cost per operation call in USD                |
+| `media.pipeline.duration_ms`     | **Histogram** | `media.pipeline_id`                 | End-to-end pipeline execution time            |
+| `media.pipeline.steps_total`     | **Counter**   | `media.pipeline_id`                 | Total number of pipeline steps executed       |
+| `media.quality_gate.pass_rate`   | **Gauge**     | `media.quality_gate_type`           | Quality gate pass rate by type                |
+| `media.quality_gate.retry_count` | **Counter**   | `media.quality_gate_type`           | Number of quality gate retries                |
+| `media.provider.error_rate`      | **Gauge**     | `media.provider`, `media.operation` | Provider error rate by provider and operation |
 
 ### `StructuredLogger`
 
@@ -189,8 +189,21 @@ class StructuredLogger {
   warn(message: string, context?: LogContext): void;
   error(message: string, error?: Error, context?: LogContext): void;
 
-  logOperation(operation: string, provider: string, artifactId: string, costUsd: number, durationMs: number, context?: LogContext): void;
-  logPipelineStep(pipelineId: string, stepId: string, operation: string, status: "start" | "complete" | "failed" | "gated", context?: LogContext): void;
+  logOperation(
+    operation: string,
+    provider: string,
+    artifactId: string,
+    costUsd: number,
+    durationMs: number,
+    context?: LogContext,
+  ): void;
+  logPipelineStep(
+    pipelineId: string,
+    stepId: string,
+    operation: string,
+    status: 'start' | 'complete' | 'failed' | 'gated',
+    context?: LogContext,
+  ): void;
 }
 ```
 
@@ -206,7 +219,7 @@ interface LogContext {
   artifactId?: string;
   costUsd?: number;
   durationMs?: number;
-  [key: string]: unknown;   // Extensible
+  [key: string]: unknown; // Extensible
 }
 ```
 
@@ -236,7 +249,7 @@ In-memory cost accumulation with breakdowns and history.
 
 ```typescript
 class CostReporter {
-  recordCost(entry: Omit<CostEntry, "timestamp">): void;
+  recordCost(entry: Omit<CostEntry, 'timestamp'>): void;
   getSummary(): CostSummary;
   getPipelineCost(pipelineId: string): number;
   getOperationCost(operation: string): number;
@@ -277,15 +290,18 @@ interface CostSummary {
 ### Full Pipeline Observability with Traced Spans
 
 ```typescript
-import { createObservabilityService } from "@reaatech/media-pipeline-mcp-observability";
+import { createObservabilityService } from '@reaatech/media-pipeline-mcp-observability';
 
 const obs = createObservabilityService({
-  serviceName: "media-pipeline-mcp",
-  serviceVersion: "1.0.0",
-  otlpEndpoint: "http://otel-collector:4318",
+  serviceName: 'media-pipeline-mcp',
+  serviceVersion: '1.0.0',
+  otlpEndpoint: 'http://otel-collector:4318',
 });
 
-async function executePipeline(pipelineId: string, steps: Array<{ id: string; operation: string; provider: string }>) {
+async function executePipeline(
+  pipelineId: string,
+  steps: Array<{ id: string; operation: string; provider: string }>,
+) {
   const start = Date.now();
 
   // Top-level pipeline span
@@ -295,8 +311,8 @@ async function executePipeline(pipelineId: string, steps: Array<{ id: string; op
     // Per-step span
     const stepSpan = obs.tracer.startOperationSpan(step.operation, step.provider);
     obs.tracer.setSpanAttributes(stepSpan, {
-      "media.pipeline_id": pipelineId,
-      "media.step_id": step.id,
+      'media.pipeline_id': pipelineId,
+      'media.step_id': step.id,
     });
 
     const stepStart = Date.now();
@@ -306,9 +322,9 @@ async function executePipeline(pipelineId: string, steps: Array<{ id: string; op
       const cost = 0.007;
 
       obs.tracer.setSpanAttributes(stepSpan, {
-        "media.duration_ms": duration,
-        "media.cost_usd": cost,
-        "media.artifact_id": "artifact-123",
+        'media.duration_ms': duration,
+        'media.cost_usd': cost,
+        'media.artifact_id': 'artifact-123',
       });
 
       obs.metrics.recordOperationDuration(step.operation, step.provider, duration);
@@ -321,11 +337,10 @@ async function executePipeline(pipelineId: string, steps: Array<{ id: string; op
         costUsd: cost,
       });
 
-      obs.logger.logOperation(step.operation, step.provider, "artifact-123", cost, duration, {
+      obs.logger.logOperation(step.operation, step.provider, 'artifact-123', cost, duration, {
         pipelineId,
         stepId: step.id,
       });
-
     } catch (err) {
       obs.tracer.recordSpanError(stepSpan, err as Error);
       obs.metrics.recordProviderErrorRate(step.provider, step.operation, 1);
@@ -366,18 +381,20 @@ setInterval(() => {
   const summary = obs.costs.getSummary();
   const recent = obs.costs.getCostHistory(10);
 
-  console.log(JSON.stringify({
-    totalCost: summary.totalCostUsd.toFixed(4),
-    byPipeline: Object.fromEntries(summary.byPipeline),
-    byProvider: Object.fromEntries(summary.byProvider),
-    byOperation: Object.fromEntries(summary.byOperation),
-    recentOperations: recent.map(e => ({
-      operation: e.operation,
-      provider: e.provider,
-      cost: e.costUsd,
-      time: e.timestamp.toISOString(),
-    })),
-  }));
+  console.log(
+    JSON.stringify({
+      totalCost: summary.totalCostUsd.toFixed(4),
+      byPipeline: Object.fromEntries(summary.byPipeline),
+      byProvider: Object.fromEntries(summary.byProvider),
+      byOperation: Object.fromEntries(summary.byOperation),
+      recentOperations: recent.map((e) => ({
+        operation: e.operation,
+        provider: e.provider,
+        cost: e.costUsd,
+        time: e.timestamp.toISOString(),
+      })),
+    }),
+  );
 }, 60000);
 ```
 
@@ -386,18 +403,18 @@ setInterval(() => {
 ```typescript
 let shuttingDown = false;
 
-process.on("SIGTERM", async () => {
+process.on('SIGTERM', async () => {
   if (shuttingDown) return;
   shuttingDown = true;
 
-  obs.logger.info("Shutting down observability", {});
-  await obs.shutdown();  // Flush pending spans and metrics
-  obs.logger.info("Shutdown complete", {});
+  obs.logger.info('Shutting down observability', {});
+  await obs.shutdown(); // Flush pending spans and metrics
+  obs.logger.info('Shutdown complete', {});
   process.exit(0);
 });
 
-process.on("SIGINT", async () => {
-  obs.logger.info("Received SIGINT", {});
+process.on('SIGINT', async () => {
+  obs.logger.info('Received SIGINT', {});
   await obs.shutdown();
   process.exit(0);
 });
@@ -408,22 +425,24 @@ process.on("SIGINT", async () => {
 ```typescript
 // Only errors are emitted
 const prodObs = createObservabilityService({
-  serviceName: "media-pipeline-mcp",
-  serviceVersion: "1.0.0",
-  logLevel: "error",
+  serviceName: 'media-pipeline-mcp',
+  serviceVersion: '1.0.0',
+  logLevel: 'error',
 });
 
 // All levels emitted
 const devObs = createObservabilityService({
-  serviceName: "media-pipeline-mcp",
-  serviceVersion: "0.3.0-dev",
-  logLevel: "debug",
+  serviceName: 'media-pipeline-mcp',
+  serviceVersion: '0.3.0-dev',
+  logLevel: 'debug',
 });
 
-devObs.logger.debug("Cache key computed", { cacheKey: "abc123", provider: "stability" });
-devObs.logger.info("Step started", { stepId: "generate" });
-devObs.logger.warn("Gate below threshold", { gateType: "dimension-check", score: 0.92 });
-devObs.logger.error("Provider call failed", new Error("Connection refused"), { provider: "openai" });
+devObs.logger.debug('Cache key computed', { cacheKey: 'abc123', provider: 'stability' });
+devObs.logger.info('Step started', { stepId: 'generate' });
+devObs.logger.warn('Gate below threshold', { gateType: 'dimension-check', score: 0.92 });
+devObs.logger.error('Provider call failed', new Error('Connection refused'), {
+  provider: 'openai',
+});
 ```
 
 ## Related Packages

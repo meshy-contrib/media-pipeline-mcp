@@ -1,27 +1,10 @@
-import { SafetyProviderUnavailableError } from '@reaatech/media-pipeline-mcp-core';
+import {
+  type SafetyCategory,
+  type SafetyGate,
+  SafetyProviderUnavailableError,
+} from '@reaatech/media-pipeline-mcp-core';
 
-export type SafetyCategory =
-  | 'sexual'
-  | 'sexual/minors'
-  | 'hate'
-  | 'harassment'
-  | 'self-harm'
-  | 'violence'
-  | 'graphic-violence'
-  | 'illegal'
-  | 'pii'
-  | 'misinformation'
-  | 'csam';
-
-export interface SafetyGate {
-  type: 'safety';
-  provider?: 'openai' | 'azure' | 'google' | 'replicate' | 'ollama' | 'comfyui';
-  model?: string;
-  block?: SafetyCategory[] | 'all';
-  thresholds?: Partial<Record<SafetyCategory, number>>;
-  action?: 'fail' | 'warn' | 'redact';
-  skipDownstreamOfModeratedText?: boolean;
-}
+export type { SafetyCategory, SafetyGate };
 
 export interface SafetyVerdict {
   blocked: boolean;
@@ -33,6 +16,11 @@ export interface SafetyVerdict {
   action: 'fail' | 'warn' | 'redact';
   costUsd: number;
   redactedArtifactId?: string;
+}
+
+export interface ModerationImageInput {
+  type: 'image_url';
+  image_url: { url: string };
 }
 
 export interface SafetyArtifact {
@@ -260,7 +248,7 @@ export class OpenAIModerationClassifier implements SafetyClassifier {
     };
   }
 
-  private buildInput(artifact: SafetyArtifact): unknown {
+  private buildInput(artifact: SafetyArtifact): string | ModerationImageInput[] {
     if (artifact.type === 'text' && artifact.text !== undefined) {
       return artifact.text;
     }

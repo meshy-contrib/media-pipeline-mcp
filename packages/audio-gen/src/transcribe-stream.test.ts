@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TranscribeStreamEvent, TranscribeStreamRequest } from './transcribe-stream.js';
 import {
   MicNotAvailableError,
   ProviderUnsupportedError,
@@ -12,36 +13,46 @@ class MockWebSocket extends EventEmitter {
   close = vi.fn();
 }
 
+class TestTranscribeStream extends TranscribeStream {
+  public override startDeepgram(req: TranscribeStreamRequest) {
+    return super.startDeepgram(req);
+  }
+
+  attachMockWs(ws: MockWebSocket): void {
+    this.ws = ws;
+    this.startedAt = Date.now();
+  }
+
+  receiveDeepgramJson(text: string): void {
+    this.handleDeepgramJson(text);
+  }
+
+  resolveEnded(): void {
+    this.endedResolver?.();
+  }
+
+  get finalTranscriptCount(): number {
+    return this.finalTranscriptBuf.length;
+  }
+}
+
 vi.mock('ws', () => ({
   default: MockWebSocket,
   WebSocket: MockWebSocket,
 }));
 
-function attachMockWs(
-  ts: TranscribeStream,
-  ws: EventEmitter & {
-    send: ReturnType<typeof vi.fn>;
-    close: ReturnType<typeof vi.fn>;
-    readyState: number;
-  },
-) {
+function attachMockWs(ts: TestTranscribeStream, ws: MockWebSocket) {
   ws.removeAllListeners();
   ws.send = vi.fn();
   ws.close = vi.fn();
   ws.readyState = 1;
-  (ts as unknown as { ws: typeof ws }).ws = ws;
-  (ts as unknown as { startedAt: number }).startedAt = Date.now();
+  ts.attachMockWs(ws);
   ws.on('message', (data: Buffer | string) => {
     const text = typeof data === 'string' ? data : data.toString('utf8');
-    try {
-      const msg = JSON.parse(text);
-      (ts as unknown as { handleDeepgramMessage(msg: unknown): void }).handleDeepgramMessage(msg);
-    } catch {
-      /* non-JSON frame */
-    }
+    ts.receiveDeepgramJson(text);
   });
   ws.on('close', () => {
-    (ts as unknown as { endedResolver?: () => void }).endedResolver?.();
+    ts.resolveEnded();
   });
   ws.on('error', (err: Error) => {
     ts.emit('event', { kind: 'error', code: 'WS_ERROR', message: err.message });
@@ -50,12 +61,12 @@ function attachMockWs(
 
 describe('TranscribeStream — class construction', () => {
   it('constructs with apiKey', () => {
-    const ts = new TranscribeStream({ apiKey: 'test-key' });
+    const ts = new TestTranscribeStream({ apiKey: 'test-key' });
     expect(ts).toBeInstanceOf(TranscribeStream);
   });
 
   it('constructs with full options', () => {
-    const ts = new TranscribeStream({
+    const ts = new TestTranscribeStream({
       apiKey: 'test-key',
       baseUrl: 'wss://custom.example.com',
       trackBytes: true,
@@ -67,7 +78,7 @@ describe('TranscribeStream — class construction', () => {
 
 describe('TranscribeStream — provider routing (F20)', () => {
   it('rejects provider="openai" — Whisper is batch-only', async () => {
-    const ts = new TranscribeStream({ apiKey: 'test' });
+    const ts = new TestTranscribeStream({ apiKey: 'test' });
     await expect(
       ts.start({
         source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 },
@@ -77,18 +88,15 @@ describe('TranscribeStream — provider routing (F20)', () => {
   });
 
   it('rejects mic source — local capture requires node-record-lpcm16', async () => {
-    const ts = new TranscribeStream({ apiKey: 'test' });
+    const ts = new TestTranscribeStream({ apiKey: 'test' });
     await expect(ts.start({ source: { kind: 'mic' }, provider: 'deepgram' })).rejects.toThrow(
       MicNotAvailableError,
     );
   });
 
   it('defaults provider to deepgram when not specified', async () => {
-    const ts = new TranscribeStream({ apiKey: 'test' });
-    vi.spyOn(
-      ts as unknown as { startDeepgram(): Promise<unknown> },
-      'startDeepgram',
-    ).mockResolvedValue(undefined);
+    const ts = new TestTranscribeStream({ apiKey: 'test' });
+    vi.spyOn(ts, 'startDeepgram').mockResolvedValue(undefined);
     const promise = ts.start({
       source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 },
     });
@@ -97,38 +105,14 @@ describe('TranscribeStream — provider routing (F20)', () => {
 });
 
 describe('TranscribeStream — Deepgram flow', () => {
-  let ts: TranscribeStream;
+  let ts: TestTranscribeStream;
   let ws: MockWebSocket;
 
   beforeEach(() => {
     ws = new MockWebSocket();
-    ts = new TranscribeStream({ apiKey: 'test-key', baseUrl: 'wss://custom.example.com' });
-    vi.spyOn(
-      ts as unknown as { startDeepgram(): Promise<unknown> },
-      'startDeepgram',
-    ).mockImplementation(async function (this: {
-      ws: MockWebSocket | null;
-      startedAt: number;
-      handleDeepgramMessage(msg: unknown): void;
-      endedResolver?: () => void;
-      emit(event: string, ...args: unknown[]): boolean;
-    }) {
-      this.ws = ws;
-      this.startedAt = Date.now();
-      const handler = (data: Buffer | string) => {
-        const text = typeof data === 'string' ? data : data.toString('utf8');
-        try {
-          const msg = JSON.parse(text);
-          this.handleDeepgramMessage(msg);
-        } catch {}
-      };
-      ws.on('message', handler);
-      ws.on('close', () => {
-        this.endedResolver?.();
-      });
-      ws.on('error', (err: Error) => {
-        this.emit('event', { kind: 'error', code: 'WS_ERROR', message: err.message });
-      });
+    ts = new TestTranscribeStream({ apiKey: 'test-key', baseUrl: 'wss://custom.example.com' });
+    vi.spyOn(ts, 'startDeepgram').mockImplementation(async () => {
+      attachMockWs(ts, ws);
     });
   });
 
@@ -143,8 +127,8 @@ describe('TranscribeStream — Deepgram flow', () => {
   });
 
   it('emits interim results from Deepgram Results message', async () => {
-    const events: Record<string, unknown>[] = [];
-    ts.on('event', (e: Record<string, unknown>) => events.push(e));
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
     await ts.start({
       source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 },
       interim: true,
@@ -157,13 +141,12 @@ describe('TranscribeStream — Deepgram flow', () => {
     });
     ws.emit('message', Buffer.from(interimMsg));
     expect(events.length).toBeGreaterThanOrEqual(1);
-    expect(events[0].kind).toBe('interim');
-    expect(events[0].transcript).toBe('hello world');
+    expect(events[0]).toMatchObject({ kind: 'interim', transcript: 'hello world' });
   });
 
   it('emits final results from Deepgram Results message', async () => {
-    const events: Record<string, unknown>[] = [];
-    ts.on('event', (e: Record<string, unknown>) => events.push(e));
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
     await ts.start({
       source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 },
       interim: true,
@@ -185,14 +168,16 @@ describe('TranscribeStream — Deepgram flow', () => {
       },
     });
     ws.emit('message', Buffer.from(finalMsg));
-    expect(events[0].kind).toBe('final');
-    expect(events[0].transcript).toBe('hello world');
-    expect(events[0].startMs).toBe(1000);
+    expect(events[0]).toMatchObject({
+      kind: 'final',
+      transcript: 'hello world',
+      startMs: 1000,
+    });
   });
 
   it('emits interim even when transcript is non-empty and not final', async () => {
-    const events: Record<string, unknown>[] = [];
-    ts.on('event', (e: Record<string, unknown>) => events.push(e));
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
     await ts.start({ source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 } });
 
     const msg = JSON.stringify({
@@ -206,8 +191,8 @@ describe('TranscribeStream — Deepgram flow', () => {
   });
 
   it('emits metadata events from Deepgram Metadata message', async () => {
-    const events: Record<string, unknown>[] = [];
-    ts.on('event', (e: Record<string, unknown>) => events.push(e));
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
     await ts.start({ source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 } });
 
     const metaMsg = JSON.stringify({
@@ -216,29 +201,43 @@ describe('TranscribeStream — Deepgram flow', () => {
       sample_rate: 16000,
     });
     ws.emit('message', Buffer.from(metaMsg));
-    expect(events[0].kind).toBe('metadata');
-    expect(events[0].languageDetected).toBe('en-US');
+    expect(events[0]).toMatchObject({ kind: 'metadata', languageDetected: 'en-US' });
   });
 
   it('ignores non-JSON messages', async () => {
-    const events: Record<string, unknown>[] = [];
-    ts.on('event', (e: Record<string, unknown>) => events.push(e));
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
     await ts.start({ source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 } });
     ws.emit('message', Buffer.from('not-json'));
     expect(events.length).toBe(0);
   });
 
+  it('ignores JSON messages with invalid provider fields', async () => {
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
+    await ts.start({ source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 } });
+    ws.emit(
+      'message',
+      Buffer.from(
+        JSON.stringify({
+          type: 'Results',
+          channel: { alternatives: [{ transcript: 42 }] },
+        }),
+      ),
+    );
+    expect(events).toHaveLength(0);
+  });
+
   it('emits error on WebSocket error', async () => {
-    const events: Record<string, unknown>[] = [];
-    ts.on('event', (e: Record<string, unknown>) => events.push(e));
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
     await ts.start({ source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 } });
     ws.emit('error', new Error('connection lost'));
-    expect(events[0].kind).toBe('error');
-    expect(events[0].code).toBe('WS_ERROR');
+    expect(events[0]).toMatchObject({ kind: 'error', code: 'WS_ERROR' });
   });
 
   it('sendAudio is no-op when ws is not open', () => {
-    const ts2 = new TranscribeStream({ apiKey: 'test' });
+    const ts2 = new TestTranscribeStream({ apiKey: 'test' });
     expect(() => ts2.sendAudio(Buffer.from('test'))).not.toThrow();
   });
 
@@ -254,7 +253,7 @@ describe('TranscribeStream — Deepgram flow', () => {
   });
 
   it('close returns zeros when ws is not connected', async () => {
-    const ts2 = new TranscribeStream({ apiKey: 'test' });
+    const ts2 = new TestTranscribeStream({ apiKey: 'test' });
     const result = await ts2.close();
     expect(result.transcript).toBe('');
     expect(result.durationMs).toBe(0);
@@ -272,7 +271,7 @@ describe('TranscribeStream — Google flow', () => {
       speechInstalled = false;
     }
     if (speechInstalled) return;
-    const ts = new TranscribeStream({ apiKey: 'test' });
+    const ts = new TestTranscribeStream({ apiKey: 'test' });
     await expect(
       ts.start({
         source: { kind: 'inline', encoding: 'linear16', sampleRateHz: 16000 },
@@ -284,9 +283,9 @@ describe('TranscribeStream — Google flow', () => {
 
 describe('TranscribeStream — edge cases', () => {
   it('accumulates final transcripts in buffer and joins on close', async () => {
-    const ts = new TranscribeStream({ apiKey: 'test-key' });
-    const events: Record<string, unknown>[] = [];
-    ts.on('event', (e: Record<string, unknown>) => events.push(e));
+    const ts = new TestTranscribeStream({ apiKey: 'test-key' });
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
 
     const ws = new MockWebSocket();
     attachMockWs(ts, ws);
@@ -322,9 +321,9 @@ describe('TranscribeStream — edge cases', () => {
   });
 
   it('handles Deepgram message with speaker tag', async () => {
-    const ts = new TranscribeStream({ apiKey: 'test-key' });
-    const events: Record<string, unknown>[] = [];
-    ts.on('event', (e: Record<string, unknown>) => events.push(e));
+    const ts = new TestTranscribeStream({ apiKey: 'test-key' });
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
     const ws = new MockWebSocket();
     attachMockWs(ts, ws);
     ws.emit(
@@ -347,14 +346,13 @@ describe('TranscribeStream — edge cases', () => {
         }),
       ),
     );
-    expect(events[0].kind).toBe('final');
-    expect(events[0].speaker).toBe('1');
+    expect(events[0]).toMatchObject({ kind: 'final', speaker: '1' });
   });
 
   it('does not emit interim when transcript is empty', async () => {
-    const ts = new TranscribeStream({ apiKey: 'test-key' });
-    const events: Record<string, unknown>[] = [];
-    ts.on('event', (e: Record<string, unknown>) => events.push(e));
+    const ts = new TestTranscribeStream({ apiKey: 'test-key' });
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
     const ws = new MockWebSocket();
     attachMockWs(ts, ws);
     ws.emit(
@@ -371,20 +369,20 @@ describe('TranscribeStream — edge cases', () => {
   });
 
   it('does not buffer empty final transcript', () => {
-    const ts = new TranscribeStream({ apiKey: 'test-key' });
-    const events: Record<string, unknown>[] = [];
-    ts.on('event', (e: Record<string, unknown>) => events.push(e));
-    (ts as unknown as { handleDeepgramMessage(msg: unknown): void }).handleDeepgramMessage({
-      type: 'Results',
-      is_final: true,
-      start: 0,
-      duration: 1,
-      channel: { alternatives: [{ transcript: '' }] },
-    });
+    const ts = new TestTranscribeStream({ apiKey: 'test-key' });
+    const events: TranscribeStreamEvent[] = [];
+    ts.on('event', (e: TranscribeStreamEvent) => events.push(e));
+    ts.receiveDeepgramJson(
+      JSON.stringify({
+        type: 'Results',
+        is_final: true,
+        start: 0,
+        duration: 1,
+        channel: { alternatives: [{ transcript: '' }] },
+      }),
+    );
     expect(events.length).toBe(1);
     expect(events[0].kind).toBe('final');
-    expect(
-      (ts as unknown as { finalTranscriptBuf: { length: number } }).finalTranscriptBuf.length,
-    ).toBe(0);
+    expect(ts.finalTranscriptCount).toBe(0);
   });
 });

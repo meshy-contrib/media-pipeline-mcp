@@ -6,7 +6,7 @@
 
 > **Status:** Pre-1.0 — APIs may change in minor versions. Pin to a specific version in production.
 
-C2PA content provenance signing for AI-generated media. Embeds tamper-evident manifests naming the model, pipeline DAG, and operator. Supports sidecar JSON manifests and in-file C2PA embedding via c2pa-node, with signing keys from PEM files, AWS KMS, GCP KMS, or Azure Key Vault.
+C2PA content provenance signing for AI-generated media. Embeds tamper-evident manifests naming the model, pipeline DAG, and operator. Supports sidecar JSON manifests and in-file C2PA embedding via @contentauth/c2pa-node, with signing keys from PEM files, AWS KMS, GCP KMS, or Azure Key Vault.
 
 ## Installation
 
@@ -30,16 +30,18 @@ pnpm add @google-cloud/kms
 # Azure Key Vault signing
 pnpm add @azure/keyvault-keys @azure/identity
 
-# In-file C2PA embedding
-pnpm add c2pa-node
+# In-file C2PA embedding (Node.js 22.18 or later)
+pnpm add @contentauth/c2pa-node@0.12.4
 ```
+
+In-file embedding uses the certificate chain in `certificate` for inline PEM keys or `certPath` for file and KMS key sources. The SDK validates the manifest and signature; an untrusted test or private chain is reported separately from cryptographic validity.
 
 ## Feature Overview
 
 - C2PA-compliant manifest generation with assertions, ingredients, and pipeline references
 - Four signing key sources: PEM file/inline, AWS KMS, GCP KMS, Azure Key Vault
 - Multiple signature algorithms: ES256, ES384, PS256, Ed25519
-- Two embedding modes: sidecar (data URI JSON) and in-file (c2pa-node JUMBF embedding)
+- Two embedding modes: sidecar (data URI JSON) and in-file (@contentauth/c2pa-node JUMBF embedding)
 - Custom signer extension point for full control over signing and embedding
 - PEM key caching with configurable TTL
 - Dynamic imports for optional peer dependencies — no vendor lock-in at install time
@@ -79,7 +81,11 @@ const manifest: ProvenanceManifest = {
     {
       kind: 'c2pa.actions',
       actions: [
-        { action: 'c2pa.created', when: new Date().toISOString(), softwareAgent: 'media-pipeline-mcp/0.3.0' },
+        {
+          action: 'c2pa.created',
+          when: new Date().toISOString(),
+          softwareAgent: 'media-pipeline-mcp/0.3.0',
+        },
         { action: 'c2pa.edited', when: new Date().toISOString(), parameters: { upscale: '4x' } },
       ],
     },
@@ -89,9 +95,7 @@ const manifest: ProvenanceManifest = {
       rationale: 'Consumer-generated content',
     },
   ],
-  ingredients: [
-    { artifactId: 'artifact-42', relationship: 'inputTo' },
-  ],
+  ingredients: [{ artifactId: 'artifact-42', relationship: 'inputTo' }],
   pipelineDefHash: 'sha256-def123',
   runId: 'run-42',
   generatedAt: new Date().toISOString(),
@@ -105,52 +109,52 @@ const { signedArtifactId, manifestUri } = await signer.sign('artifact-99', manif
 
 ### Types
 
-| Type | Description |
-|------|-------------|
-| `ProvenanceManifest` | Top-level manifest: title, format, claim generator, assertions, ingredients, pipeline hash, run ID, timestamp |
-| `ProvenanceAssertion` | Discriminated union: `c2pa.actions` (action list), `c2pa.ai.training` (allowed + rationale), `c2pa.model` (provider/model/version), `custom` (arbitrary label + data) |
-| `ProvenanceAction` | C2PA action: `c2pa.created`, `c2pa.edited`, `c2pa.placed`, or `c2pa.transcoded` with timestamp, software agent, parameters |
-| `ProvenanceIngredient` | Input artifact reference: artifact ID, relationship type (`componentOf`, `parentOf`, `inputTo`), optional manifest URI |
-| `KeySource` | Discriminated union of key sources: `pem-file`, `pem-inline`, `aws-kms`, `gcp-kms`, `azure-key-vault` |
-| `SigningKeyConfig` | Key configuration: source, algorithm (`es256`/`es384`/`ps256`/`ed25519`), cache TTL |
-| `ProvenanceConfig` | Full signer configuration: enabled flag, signing key, generative-only mode, embed mode, custom signer function |
-| `CustomSignerFn` | Extension point: `(input) => Promise<{ signedArtifactId, manifestUri }>` |
+| Type                   | Description                                                                                                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ProvenanceManifest`   | Top-level manifest: title, format, claim generator, assertions, ingredients, pipeline hash, run ID, timestamp                                                         |
+| `ProvenanceAssertion`  | Discriminated union: `c2pa.actions` (action list), `c2pa.ai.training` (allowed + rationale), `c2pa.model` (provider/model/version), `custom` (arbitrary label + data) |
+| `ProvenanceAction`     | C2PA action: `c2pa.created`, `c2pa.edited`, `c2pa.placed`, or `c2pa.transcoded` with timestamp, software agent, parameters, and optional digital source type          |
+| `ProvenanceIngredient` | Input artifact reference: artifact ID, relationship type (`componentOf`, `parentOf`, `inputTo`), optional manifest URI                                                |
+| `KeySource`            | Discriminated union of key sources: `pem-file`, `pem-inline`, `aws-kms`, `gcp-kms`, `azure-key-vault`                                                                 |
+| `SigningKeyConfig`     | Key configuration: source, algorithm (`es256`/`es384`/`ps256`/`ed25519`), cache TTL                                                                                   |
+| `ProvenanceConfig`     | Full signer configuration: enabled flag, signing key, generative-only mode, embed mode, custom signer function                                                        |
+| `CustomSignerFn`       | Extension point: `(input) => Promise<{ signedArtifactId, manifestUri }>`                                                                                              |
 
 ### Classes
 
-| Class | Description |
-|-------|-------------|
+| Class              | Description                                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ProvenanceSigner` | Main signer class. Delegates to the configured key source and embedding mode. Constructed with `ProvenanceConfig` and optional `SignerOptions`. |
 
 **`ProvenanceSigner` methods:**
 
-| Method | Description |
-|--------|-------------|
+| Method                       | Description                                                                                                                                  |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sign(artifactId, manifest)` | Sign a manifest for the given artifact. Returns `{ signedArtifactId, manifestUri }`. Disabled config returns the original ID with empty URI. |
 
 **`SignerOptions`:**
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
+| Option    | Type            | Default  | Description                                                                                         |
+| --------- | --------------- | -------- | --------------------------------------------------------------------------------------------------- |
 | `storage` | `SignerStorage` | _(none)_ | Required for `embedMode='in-file'` or `'both'`. Must implement `get(id)` and `put(id, data, meta)`. |
 
 ### Key Sources
 
-| Source | Config Fields | Algorithm Support |
-|--------|--------------|-------------------|
-| `pem-file` | `path`, `certPath` | ES256, ES384, PS256, Ed25519 |
-| `pem-inline` | `privateKey`, `certificate` | ES256, ES384, PS256, Ed25519 |
-| `aws-kms` | `keyId`, `certPath`, `region?` | ES256, ES384, PS256 |
-| `gcp-kms` | `keyName`, `certPath` | ES256, ES384, PS256 |
-| `azure-key-vault` | `vaultUrl`, `keyName`, `certPath` | ES256, ES384, PS256 |
+| Source            | Config Fields                     | Algorithm Support            |
+| ----------------- | --------------------------------- | ---------------------------- |
+| `pem-file`        | `path`, `certPath`                | ES256, ES384, PS256, Ed25519 |
+| `pem-inline`      | `privateKey`, `certificate`       | ES256, ES384, PS256, Ed25519 |
+| `aws-kms`         | `keyId`, `certPath`, `region?`    | ES256, ES384, PS256          |
+| `gcp-kms`         | `keyName`, `certPath`             | ES256, ES384, PS256          |
+| `azure-key-vault` | `vaultUrl`, `keyName`, `certPath` | ES256, ES384, PS256          |
 
 ### Embed Modes
 
-| Mode | Behavior |
-|------|----------|
-| `sidecar` | Produces a `data:` URI containing a signed JSON sidecar manifest with SHA-256 canonical hash and base64-encoded signature |
-| `in-file` | Embeds the C2PA manifest directly into the artifact bytes via c2pa-node (requires `c2pa-node` peer dep and `storage` in `SignerOptions`) |
-| `both` | Produces both in-file embedding and sidecar; if in-file fails, sidecar is still available |
+| Mode      | Behavior                                                                                                                                                                                     |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sidecar` | Produces a `data:` URI containing a signed JSON sidecar manifest with SHA-256 canonical hash and base64-encoded signature                                                                    |
+| `in-file` | Embeds the C2PA manifest directly into the artifact bytes via @contentauth/c2pa-node (requires the `@contentauth/c2pa-node` peer dep, a certificate chain, and `storage` in `SignerOptions`) |
+| `both`    | Produces both in-file embedding and sidecar; if in-file fails, sidecar is still available                                                                                                    |
 
 ## Usage Patterns
 
@@ -210,9 +214,12 @@ const signer = new ProvenanceSigner({
 ```typescript
 const signer = new ProvenanceSigner({
   enabled: true,
-  signingKey: { source: { kind: 'pem-inline', privateKey: '', certificate: '' }, algorithm: 'es256' },
+  signingKey: {
+    source: { kind: 'pem-inline', privateKey: '', certificate: '' },
+    algorithm: 'es256',
+  },
   customSigner: async ({ artifactId, manifest, config }) => {
-    // Full control over signing and embedding — use HSM, custom c2pa-node config, etc.
+    // Full control over signing and embedding — use HSM, custom C2PA SDK config, etc.
     const result = await myCustomSigningService.sign({ artifactId, manifest });
     return { signedArtifactId: result.id, manifestUri: result.uri };
   },

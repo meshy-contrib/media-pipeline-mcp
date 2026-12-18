@@ -1,10 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LoudnessPreset } from '../gates/loudness.js';
+import type { LoudnessPreset, LoudnessTarget, LoudnessVerdict } from '../gates/loudness.js';
 import {
   createLoudnessGateEvaluator,
   LOUDNESS_PRESETS,
   LoudnessGateEvaluator,
 } from '../gates/loudness.js';
+
+class TestLoudnessGateEvaluator extends LoudnessGateEvaluator {
+  override measureLoudness(inputPath: string): Promise<LoudnessVerdict['measured']> {
+    return super.measureLoudness(inputPath);
+  }
+
+  override normalizeLoudness(
+    inputPath: string,
+    target: LoudnessTarget,
+    measured: LoudnessVerdict['measured'],
+    outputPath: string,
+  ): Promise<void> {
+    return super.normalizeLoudness(inputPath, target, measured, outputPath);
+  }
+}
 
 describe('LoudnessGateEvaluator', () => {
   afterEach(() => {
@@ -12,18 +27,8 @@ describe('LoudnessGateEvaluator', () => {
   });
 
   function mockLoudness(measurement: { iLufs: number; lra: number; tpDb: number }) {
-    vi.spyOn(
-      LoudnessGateEvaluator.prototype as unknown as {
-        measureLoudness: (...args: unknown[]) => Promise<unknown>;
-      },
-      'measureLoudness',
-    ).mockResolvedValue(measurement);
-    vi.spyOn(
-      LoudnessGateEvaluator.prototype as unknown as {
-        normalizeLoudness: (...args: unknown[]) => Promise<unknown>;
-      },
-      'normalizeLoudness',
-    ).mockResolvedValue(undefined);
+    vi.spyOn(TestLoudnessGateEvaluator.prototype, 'measureLoudness').mockResolvedValue(measurement);
+    vi.spyOn(TestLoudnessGateEvaluator.prototype, 'normalizeLoudness').mockResolvedValue(undefined);
   }
 
   it('should have valid presets', () => {
@@ -45,13 +50,8 @@ describe('LoudnessGateEvaluator', () => {
 
   it('out of tolerance with action=normalize — normalization triggered', async () => {
     mockLoudness({ iLufs: -22, lra: 8, tpDb: -3 });
-    const normalizeSpy = vi.spyOn(
-      LoudnessGateEvaluator.prototype as unknown as {
-        normalizeLoudness: (...args: unknown[]) => Promise<unknown>;
-      },
-      'normalizeLoudness',
-    );
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const normalizeSpy = vi.spyOn(TestLoudnessGateEvaluator.prototype, 'normalizeLoudness');
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       target: { iLufs: -16, lra: 10, tpDb: -1 },
       toleranceLu: 1.0,
@@ -66,7 +66,7 @@ describe('LoudnessGateEvaluator', () => {
 
   it('action=warn, out of tolerance — warn result', async () => {
     mockLoudness({ iLufs: -22, lra: 8, tpDb: -3 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       target: { iLufs: -16, lra: 10, tpDb: -1 },
       toleranceLu: 1.0,
@@ -79,7 +79,7 @@ describe('LoudnessGateEvaluator', () => {
 
   it('within tolerance — status=within-tolerance', async () => {
     mockLoudness({ iLufs: -15, lra: 10, tpDb: -1.5 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       target: { iLufs: -16, lra: 10, tpDb: -1 },
       toleranceLu: 2.0,
@@ -91,7 +91,7 @@ describe('LoudnessGateEvaluator', () => {
 
   it('preset used when target not provided', async () => {
     mockLoudness({ iLufs: -22, lra: 8, tpDb: -3 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       preset: 'youtube',
       action: 'warn',
@@ -101,7 +101,7 @@ describe('LoudnessGateEvaluator', () => {
 
   it('target takes precedence when both preset and target', async () => {
     mockLoudness({ iLufs: -22, lra: 8, tpDb: -3 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       preset: 'broadcast-ebu',
       target: { iLufs: -12, lra: 8, tpDb: -2 },
@@ -112,7 +112,7 @@ describe('LoudnessGateEvaluator', () => {
 
   it('defaults to youtube preset when neither preset nor target', async () => {
     mockLoudness({ iLufs: -22, lra: 8, tpDb: -3 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       action: 'warn',
     });
@@ -121,7 +121,7 @@ describe('LoudnessGateEvaluator', () => {
 
   it('custom target only', async () => {
     mockLoudness({ iLufs: -22, lra: 8, tpDb: -3 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       target: { iLufs: -18, lra: 7, tpDb: -2.5 },
       action: 'warn',
@@ -144,7 +144,7 @@ describe('LoudnessGateEvaluator', () => {
 
   it('action=fail, out of tolerance', async () => {
     mockLoudness({ iLufs: -22, lra: 8, tpDb: -3 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       target: { iLufs: -16, lra: 10, tpDb: -1 },
       action: 'fail',
@@ -155,7 +155,7 @@ describe('LoudnessGateEvaluator', () => {
 
   it('inPlace flag accepted', async () => {
     mockLoudness({ iLufs: -22, lra: 8, tpDb: -3 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       target: { iLufs: -16, lra: 10, tpDb: -1 },
       action: 'normalize',
@@ -170,7 +170,7 @@ describe('LoudnessGateEvaluator', () => {
     // surfaces the tmp path. We assert it is NOT the legacy `_normalized.<ext>` form
     // (which is what non-inPlace runs return) — that validates the branch ran.
     mockLoudness({ iLufs: -22, lra: 8, tpDb: -3 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       target: { iLufs: -16, lra: 10, tpDb: -1 },
       action: 'normalize',
@@ -185,7 +185,7 @@ describe('LoudnessGateEvaluator', () => {
     // 0.5 LU off → within tolerance=1. Plan §F14: "within tolerance, normalize | …
     // no pass 2; original artifact returned". Action must reflect caller's intent.
     mockLoudness({ iLufs: -15.5, lra: 9.8, tpDb: -1.2 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       target: { iLufs: -16, lra: 10, tpDb: -1 },
       action: 'normalize',
@@ -197,7 +197,7 @@ describe('LoudnessGateEvaluator', () => {
 
   it('F14 within-tolerance with action=warn does not synthesize a resultArtifactId', async () => {
     mockLoudness({ iLufs: -15.5, lra: 9.8, tpDb: -1.2 });
-    const result = await new LoudnessGateEvaluator().evaluate('/fake/audio.wav', {
+    const result = await new TestLoudnessGateEvaluator().evaluate('/fake/audio.wav', {
       type: 'loudness',
       target: { iLufs: -16, lra: 10, tpDb: -1 },
       action: 'warn',
@@ -210,32 +210,18 @@ describe('LoudnessGateEvaluator', () => {
   describe('parseLoudnormJson', () => {
     it('parses JSON from stderr output', () => {
       const stderr = `prefix\n{"input_i":"-14.2","input_tp":"-1.0","input_lra":"7.5","input_thresh":"-24.0","output_i":"-14.0","output_tp":"-1.0","output_lra":"7.0","output_thresh":"-23.0","normalization_type":"dynamic","target_offset":"0.5"}`;
-      const result = (
-        new LoudnessGateEvaluator() as unknown as {
-          parseLoudnormJson(stderr: string): Record<string, string>;
-        }
-      ).parseLoudnormJson(stderr);
+      const result = new LoudnessGateEvaluator()['parseLoudnormJson'](stderr);
       expect(result.input_i).toBe('-14.2');
     });
 
     it('throws when no JSON found', () => {
-      expect(() =>
-        (
-          new LoudnessGateEvaluator() as unknown as {
-            parseLoudnormJson(stderr: string): Record<string, string>;
-          }
-        ).parseLoudnormJson('no braces'),
-      ).toThrow('No JSON found');
+      expect(() => new LoudnessGateEvaluator()['parseLoudnormJson']('no braces')).toThrow(
+        'No JSON found',
+      );
     });
 
     it('throws on empty output', () => {
-      expect(() =>
-        (
-          new LoudnessGateEvaluator() as unknown as {
-            parseLoudnormJson(stderr: string): Record<string, string>;
-          }
-        ).parseLoudnormJson(''),
-      ).toThrow('No JSON found');
+      expect(() => new LoudnessGateEvaluator()['parseLoudnormJson']('')).toThrow('No JSON found');
     });
   });
 });

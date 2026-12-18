@@ -1,23 +1,13 @@
 import { spawn } from 'node:child_process';
-import { FfmpegUnavailableError } from '@reaatech/media-pipeline-mcp-core';
+import {
+  FfmpegUnavailableError,
+  type LoudnessGate,
+  type LoudnessTarget,
+} from '@reaatech/media-pipeline-mcp-core';
 
-export type LoudnessAction = 'normalize' | 'warn' | 'fail';
-export type LoudnessPreset = 'youtube' | 'spotify' | 'podcast' | 'broadcast-ebu' | 'broadcast-atsc';
-
-export interface LoudnessTarget {
-  iLufs: number;
-  lra: number;
-  tpDb: number;
-}
-
-export interface LoudnessGate {
-  type: 'loudness';
-  preset?: LoudnessPreset;
-  target?: LoudnessTarget;
-  toleranceLu?: number;
-  action: LoudnessAction;
-  inPlace?: boolean;
-}
+export type { LoudnessGate, LoudnessTarget };
+export type LoudnessAction = LoudnessGate['action'];
+export type LoudnessPreset = NonNullable<LoudnessGate['preset']>;
 
 export interface LoudnessVerdict {
   measured: { iLufs: number; lra: number; tpDb: number };
@@ -151,7 +141,7 @@ export class LoudnessGateEvaluator {
     });
   }
 
-  private async measureLoudness(
+  protected async measureLoudness(
     inputPath: string,
   ): Promise<{ iLufs: number; lra: number; tpDb: number }> {
     await this.ensureFfmpeg();
@@ -195,7 +185,7 @@ export class LoudnessGateEvaluator {
     });
   }
 
-  private async normalizeLoudness(
+  protected async normalizeLoudness(
     inputPath: string,
     target: LoudnessTarget,
     measured: { iLufs: number; lra: number; tpDb: number },

@@ -1,29 +1,7 @@
 version: 2
 updates:
-  # ── npm (pnpm): workspace packages ───────────────────────────────
   - package-ecosystem: "npm"
-    directories:
-      - "/"
-      - "/packages/core"
-      - "/packages/server"
-      - "/packages/security"
-      - "/packages/resilience"
-      - "/packages/observability"
-      - "/packages/storage"
-      - "/packages/providers/anthropic"
-      - "/packages/providers/deepgram"
-      - "/packages/providers/elevenlabs"
-      - "/packages/providers/fal"
-      - "/packages/providers/google"
-      - "/packages/providers/openai"
-      - "/packages/providers/provider-core"
-      - "/packages/providers/replicate"
-      - "/packages/providers/stability"
-      - "/packages/operations/audio-gen"
-      - "/packages/operations/document-extraction"
-      - "/packages/operations/image-edit"
-      - "/packages/operations/pipeline"
-      - "/packages/operations/video-gen"
+    directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -34,9 +12,6 @@ updates:
       prefix: "chore(deps)"
       prefix-development: "chore(deps-dev)"
       include: "scope"
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-minor"]
     groups:
       patch-updates:
         applies-to: version-updates
@@ -44,11 +19,22 @@ updates:
           - "patch"
         patterns:
           - "*"
+      minor-updates:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+        patterns:
+          - "*"
+      major-updates:
+        applies-to: version-updates
+        update-types:
+          - "major"
+        patterns:
+          - "*"
     labels:
       - "dependencies"
     open-pull-requests-limit: 15
 
-  # ── GitHub Actions ───────────────────────────────────────────────
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -59,14 +45,23 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-minor"]
     groups:
       ci-patch-updates:
         applies-to: version-updates
         update-types:
           - "patch"
+        patterns:
+          - "*"
+      ci-minor-updates:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+        patterns:
+          - "*"
+      ci-major-updates:
+        applies-to: version-updates
+        update-types:
+          - "major"
         patterns:
           - "*"
     labels:

@@ -2,7 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FalProvider } from './fal-provider.js';
 
 const mockSubscribe = vi.hoisted(() => vi.fn());
-let mockFetch = vi.fn();
+const mockFetch = vi.fn<typeof fetch>();
+
+class TestFalProvider extends FalProvider {
+  override parseImageSize(aspectRatio?: string): { width: number; height: number } {
+    return super.parseImageSize(aspectRatio);
+  }
+
+  override isNonRetryableError(error: Error): boolean {
+    return super.isNonRetryableError(error);
+  }
+}
 
 vi.mock('@fal-ai/client', () => {
   return {
@@ -14,34 +24,27 @@ vi.mock('@fal-ai/client', () => {
 });
 
 describe('FalProvider', () => {
-  let provider: FalProvider;
+  let provider: TestFalProvider;
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockSubscribe.mockReset();
+    mockFetch.mockReset();
 
-    mockFetch = vi.fn(async (url: string) => {
+    mockFetch.mockImplementation(async (input) => {
+      const url = String(input);
       if (url === 'https://api.fal.ai/v1/balance') {
-        return {
-          ok: true,
-          status: 200,
-          statusText: 'OK',
-          headers: new Headers(),
-          arrayBuffer: async () => new Uint8Array().buffer,
-        };
+        return new Response(null, { status: 200 });
       }
-      return {
-        ok: true,
+      return new Response(Buffer.from('mock-media'), {
         status: 200,
-        statusText: 'OK',
-        headers: new Headers({ 'content-type': url.endsWith('.mp4') ? 'video/mp4' : 'image/png' }),
-        arrayBuffer: async () => Buffer.from('mock-media'),
-      };
+        headers: { 'content-type': url.endsWith('.mp4') ? 'video/mp4' : 'image/png' },
+      });
     });
 
     vi.stubGlobal('fetch', mockFetch);
 
-    provider = new FalProvider({
+    provider = new TestFalProvider({
       apiKey: 'test-api-key',
       models: { imageGenerate: 'fal-ai/fast-flux-pro' },
     });
@@ -175,7 +178,7 @@ describe('FalProvider', () => {
     it('should throw for unsupported operation', async () => {
       await expect(
         provider.execute({
-          operation: 'unknown.operation' as unknown as string,
+          operation: 'unknown.operation',
           config: {},
           params: {},
         }),
@@ -203,7 +206,7 @@ describe('FalProvider', () => {
     });
 
     it('should return unhealthy on API error', async () => {
-      mockFetch.mockResolvedValue({ ok: false, status: 401, statusText: 'Unauthorized' });
+      mockFetch.mockResolvedValue(new Response(null, { status: 401, statusText: 'Unauthorized' }));
 
       const health = await provider.healthCheck();
       expect(health.healthy).toBe(false);
@@ -221,106 +224,34 @@ describe('FalProvider', () => {
 
   describe('parseImageSize', () => {
     it('should return defaults for undefined aspect ratio', () => {
-      expect(
-        (
-          provider as unknown as {
-            parseImageSize(aspectRatio?: string): { width: number; height: number };
-          }
-        ).parseImageSize(),
-      ).toEqual({ width: 1024, height: 1024 });
-      expect(
-        (
-          provider as unknown as {
-            parseImageSize(aspectRatio?: string): { width: number; height: number };
-          }
-        ).parseImageSize(undefined),
-      ).toEqual({ width: 1024, height: 1024 });
+      expect(provider.parseImageSize()).toEqual({ width: 1024, height: 1024 });
+      expect(provider.parseImageSize(undefined)).toEqual({ width: 1024, height: 1024 });
     });
 
     it('should parse common aspect ratios', () => {
-      expect(
-        (
-          provider as unknown as {
-            parseImageSize(aspectRatio?: string): { width: number; height: number };
-          }
-        ).parseImageSize('1:1'),
-      ).toEqual({ width: 1024, height: 1024 });
-      expect(
-        (
-          provider as unknown as {
-            parseImageSize(aspectRatio?: string): { width: number; height: number };
-          }
-        ).parseImageSize('16:9'),
-      ).toEqual({ width: 1920, height: 1080 });
-      expect(
-        (
-          provider as unknown as {
-            parseImageSize(aspectRatio?: string): { width: number; height: number };
-          }
-        ).parseImageSize('9:16'),
-      ).toEqual({ width: 1080, height: 1920 });
-      expect(
-        (
-          provider as unknown as {
-            parseImageSize(aspectRatio?: string): { width: number; height: number };
-          }
-        ).parseImageSize('4:3'),
-      ).toEqual({ width: 1024, height: 768 });
-      expect(
-        (
-          provider as unknown as {
-            parseImageSize(aspectRatio?: string): { width: number; height: number };
-          }
-        ).parseImageSize('3:4'),
-      ).toEqual({ width: 768, height: 1024 });
+      expect(provider.parseImageSize('1:1')).toEqual({ width: 1024, height: 1024 });
+      expect(provider.parseImageSize('16:9')).toEqual({ width: 1920, height: 1080 });
+      expect(provider.parseImageSize('9:16')).toEqual({ width: 1080, height: 1920 });
+      expect(provider.parseImageSize('4:3')).toEqual({ width: 1024, height: 768 });
+      expect(provider.parseImageSize('3:4')).toEqual({ width: 768, height: 1024 });
     });
 
     it('should return defaults for unknown aspect ratio', () => {
-      expect(
-        (
-          provider as unknown as {
-            parseImageSize(aspectRatio?: string): { width: number; height: number };
-          }
-        ).parseImageSize('21:9'),
-      ).toEqual({ width: 1024, height: 1024 });
+      expect(provider.parseImageSize('21:9')).toEqual({ width: 1024, height: 1024 });
     });
   });
 
   describe('isNonRetryableError', () => {
     it('should detect non-retryable errors', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('authentication failed'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('invalid api key'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('permission denied'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('model not found'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('insufficient credits'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('authentication failed'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('invalid api key'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('permission denied'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('model not found'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('insufficient credits'))).toBe(true);
     });
 
     it('should allow retry for transient error', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('timeout'),
-        ),
-      ).toBe(false);
+      expect(provider.isNonRetryableError(new Error('timeout'))).toBe(false);
     });
   });
 

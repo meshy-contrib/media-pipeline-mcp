@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TenantScopedArtifactStore } from '../tenant-scoped-store.js';
-import type { ArtifactMeta, ArtifactStore, StorageResult } from '../types.js';
+import type { ArtifactData, ArtifactMeta, ArtifactStore, StorageResult } from '../types.js';
 
 /**
  * In-memory fake of ArtifactStore for unit-testing the tenant prefix decorator
  * without booting a real S3/GCS/local backend.
  */
 class FakeStore implements ArtifactStore {
-  store = new Map<string, { data: unknown; meta: ArtifactMeta }>();
+  store = new Map<string, { data: ArtifactData; meta: ArtifactMeta }>();
   listCalls: Array<string | undefined> = [];
 
-  async put(id: string, data: unknown, meta: ArtifactMeta): Promise<string> {
+  async put(id: string, data: ArtifactData, meta: ArtifactMeta): Promise<string> {
     this.store.set(id, { data, meta });
     return `fake://${id}`;
   }

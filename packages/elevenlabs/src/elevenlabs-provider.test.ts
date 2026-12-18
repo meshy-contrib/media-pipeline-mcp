@@ -1,16 +1,34 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ElevenLabsProvider } from './elevenlabs-provider.js';
 
-const mockFetch = vi.fn();
+const mockFetch = vi.fn<typeof fetch>();
 global.fetch = mockFetch;
 
+class TestElevenLabsProvider extends ElevenLabsProvider {
+  override resolveVoice(voice?: string): string {
+    return super.resolveVoice(voice);
+  }
+
+  override getMimeType(format: string): string {
+    return super.getMimeType(format);
+  }
+
+  override estimateDuration(text: string): number {
+    return super.estimateDuration(text);
+  }
+
+  override isNonRetryableError(error: Error): boolean {
+    return super.isNonRetryableError(error);
+  }
+}
+
 describe('ElevenLabsProvider', () => {
-  let provider: ElevenLabsProvider;
+  let provider: TestElevenLabsProvider;
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockFetch.mockReset();
-    provider = new ElevenLabsProvider({
+    provider = new TestElevenLabsProvider({
       apiKey: 'test-api-key',
       voices: { default: 'Rachel', 'test-voice': 'Josh' },
     });
@@ -70,10 +88,7 @@ describe('ElevenLabsProvider', () => {
 
   describe('execute', () => {
     beforeEach(() => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        arrayBuffer: async () => new ArrayBuffer(100),
-      });
+      mockFetch.mockImplementation(async () => new Response(new Uint8Array(100)));
     });
 
     it('should execute audio.tts operation', async () => {
@@ -124,7 +139,7 @@ describe('ElevenLabsProvider', () => {
         params: { text: 'Hello', speed: 1.5 },
       });
 
-      const callBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+      const callBody = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
       expect(callBody.text).toContain('<speak');
       expect(callBody.text).toContain('rate="150%"');
     });
@@ -136,14 +151,14 @@ describe('ElevenLabsProvider', () => {
         params: { text: 'Hello', speed: 1.0 },
       });
 
-      const callBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+      const callBody = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
       expect(callBody.text).not.toContain('<speak');
     });
 
     it('should throw error for unsupported operation', async () => {
       await expect(
         provider.execute({
-          operation: 'unknown.operation' as unknown as string,
+          operation: 'unknown.operation',
           config: {},
           params: {},
         }),
@@ -157,11 +172,7 @@ describe('ElevenLabsProvider', () => {
     });
 
     it('should handle API errors', async () => {
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 401,
-        text: async () => 'Invalid API key',
-      });
+      mockFetch.mockResolvedValue(new Response('Invalid API key', { status: 401 }));
 
       await expect(
         provider.execute({ operation: 'audio.tts', config: {}, params: { text: 'Hello world' } }),
@@ -171,7 +182,7 @@ describe('ElevenLabsProvider', () => {
 
   describe('healthCheck', () => {
     it('should return health status when healthy', async () => {
-      mockFetch.mockResolvedValue({ ok: true });
+      mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
 
       const health = await provider.healthCheck();
       expect(health.healthy).toBe(true);
@@ -179,7 +190,7 @@ describe('ElevenLabsProvider', () => {
     });
 
     it('should return unhealthy on API error', async () => {
-      mockFetch.mockResolvedValue({ ok: false, statusText: 'Unauthorized' });
+      mockFetch.mockResolvedValue(new Response(null, { status: 401, statusText: 'Unauthorized' }));
 
       const health = await provider.healthCheck();
       expect(health.healthy).toBe(false);
@@ -197,105 +208,56 @@ describe('ElevenLabsProvider', () => {
 
   describe('voice resolution', () => {
     it('should return default voice when no name given', () => {
-      expect((provider as unknown as { resolveVoice(voice?: string): string }).resolveVoice()).toBe(
-        'Rachel',
-      );
-      expect(
-        (provider as unknown as { resolveVoice(voice?: string): string }).resolveVoice(undefined),
-      ).toBe('Rachel');
+      expect(provider.resolveVoice()).toBe('Rachel');
+      expect(provider.resolveVoice(undefined)).toBe('Rachel');
     });
 
     it('should resolve from config voices', () => {
-      expect(
-        (provider as unknown as { resolveVoice(voice?: string): string }).resolveVoice(
-          'test-voice',
-        ),
-      ).toBe('Josh');
+      expect(provider.resolveVoice('test-voice')).toBe('Josh');
     });
 
     it('should resolve voice ID by prefix', () => {
-      expect(
-        (provider as unknown as { resolveVoice(voice?: string): string }).resolveVoice('voice_abc'),
-      ).toBe('voice_abc');
+      expect(provider.resolveVoice('voice_abc')).toBe('voice_abc');
     });
 
     it('should resolve voice ID by length 20', () => {
-      expect(
-        (provider as unknown as { resolveVoice(voice?: string): string }).resolveVoice(
-          '12345678901234567890',
-        ),
-      ).toBe('12345678901234567890');
+      expect(provider.resolveVoice('12345678901234567890')).toBe('12345678901234567890');
     });
 
     it('should resolve named default voices', () => {
-      expect(
-        (provider as unknown as { resolveVoice(voice?: string): string }).resolveVoice(
-          'british-male',
-        ),
-      ).toBe('Daniel');
-      expect(
-        (provider as unknown as { resolveVoice(voice?: string): string }).resolveVoice(
-          'female-narrator',
-        ),
-      ).toBe('Rachel');
+      expect(provider.resolveVoice('british-male')).toBe('Daniel');
+      expect(provider.resolveVoice('female-narrator')).toBe('Rachel');
     });
 
     it('should fallback to default for unknown voice', () => {
-      expect(
-        (provider as unknown as { resolveVoice(voice?: string): string }).resolveVoice(
-          'unknown-voice',
-        ),
-      ).toBe('Rachel');
+      expect(provider.resolveVoice('unknown-voice')).toBe('Rachel');
     });
   });
 
   describe('getMimeType', () => {
     it('should return correct mime types', () => {
-      expect(
-        (provider as unknown as { getMimeType(format: string): string }).getMimeType('mp3'),
-      ).toBe('audio/mpeg');
-      expect(
-        (provider as unknown as { getMimeType(format: string): string }).getMimeType('wav'),
-      ).toBe('audio/wav');
-      expect(
-        (provider as unknown as { getMimeType(format: string): string }).getMimeType('ogg'),
-      ).toBe('audio/ogg');
-      expect(
-        (provider as unknown as { getMimeType(format: string): string }).getMimeType('flac'),
-      ).toBe('audio/flac');
-      expect(
-        (provider as unknown as { getMimeType(format: string): string }).getMimeType('aac'),
-      ).toBe('audio/aac');
+      expect(provider.getMimeType('mp3')).toBe('audio/mpeg');
+      expect(provider.getMimeType('wav')).toBe('audio/wav');
+      expect(provider.getMimeType('ogg')).toBe('audio/ogg');
+      expect(provider.getMimeType('flac')).toBe('audio/flac');
+      expect(provider.getMimeType('aac')).toBe('audio/aac');
     });
 
     it('should default to audio/mpeg for unknown format', () => {
-      expect(
-        (provider as unknown as { getMimeType(format: string): string }).getMimeType('unknown'),
-      ).toBe('audio/mpeg');
+      expect(provider.getMimeType('unknown')).toBe('audio/mpeg');
     });
   });
 
   describe('estimateDuration', () => {
     it('should estimate duration based on character count', () => {
-      expect(
-        (provider as unknown as { estimateDuration(text: string): number }).estimateDuration(
-          'Hello world',
-        ),
-      ).toBe(1);
-      expect(
-        (provider as unknown as { estimateDuration(text: string): number }).estimateDuration(
-          'x'.repeat(100),
-        ),
-      ).toBe(8);
+      expect(provider.estimateDuration('Hello world')).toBe(1);
+      expect(provider.estimateDuration('x'.repeat(100))).toBe(8);
     });
   });
 
   describe('cost estimation', () => {
     it('should estimate cost based on character count', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        arrayBuffer: async () => new ArrayBuffer(100),
-      });
+      mockFetch.mockImplementation(async () => new Response(new Uint8Array(100)));
 
       const result = await provider.execute({
         operation: 'audio.tts',
@@ -323,10 +285,7 @@ describe('ElevenLabsProvider', () => {
 
   describe('duration estimation', () => {
     it('should include duration in metadata', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        arrayBuffer: async () => new ArrayBuffer(100),
-      });
+      mockFetch.mockImplementation(async () => new Response(new Uint8Array(100)));
 
       const result = await provider.execute({
         operation: 'audio.tts',
@@ -341,44 +300,16 @@ describe('ElevenLabsProvider', () => {
 
   describe('isNonRetryableError', () => {
     it('should detect non-retryable errors', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('authentication failed'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('invalid api key'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('permission denied'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('insufficient credits'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('voice not found'),
-        ),
-      ).toBe(true);
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('invalid voice id'),
-        ),
-      ).toBe(true);
+      expect(provider.isNonRetryableError(new Error('authentication failed'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('invalid api key'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('permission denied'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('insufficient credits'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('voice not found'))).toBe(true);
+      expect(provider.isNonRetryableError(new Error('invalid voice id'))).toBe(true);
     });
 
     it('should allow retry for transient errors', () => {
-      expect(
-        (provider as unknown as { isNonRetryableError(e: Error): boolean }).isNonRetryableError(
-          new Error('timeout'),
-        ),
-      ).toBe(false);
+      expect(provider.isNonRetryableError(new Error('timeout'))).toBe(false);
     });
   });
 });

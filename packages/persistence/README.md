@@ -130,70 +130,74 @@ const redis = new Redis();
 const store = new RedisPipelineStateStore({
   client: redis,
   prefix: 'mp',
-  runTtlSeconds: 30 * 86400,   // 30 days
-  lockTtlSeconds: 60,           // 60s lock TTL
+  runTtlSeconds: 30 * 86400, // 30 days
+  lockTtlSeconds: 60, // 60s lock TTL
   idempotencyTtlSeconds: 86400, // 24h
   externalJobTtlSeconds: 7 * 86400, // 7 days
-  lockAcquireTimeoutMs: 5000,   // 5s max wait for lock
+  lockAcquireTimeoutMs: 5000, // 5s max wait for lock
 });
 
 // Locked mutation
-const result = await store.withLock('run-42', async (run) => {
-  // Safe to mutate — exclusive lock held
-  return performCriticalUpdate(run);
-}, /* timeoutMs */ 10_000);
+const result = await store.withLock(
+  'run-42',
+  async (run) => {
+    // Safe to mutate — exclusive lock held
+    return performCriticalUpdate(run);
+  },
+  /* timeoutMs */ 10_000,
+);
 ```
 
 ## API Reference
 
 ### Types
 
-| Type | Description |
-|------|-------------|
-| `PipelineRunStatus` | `'pending' \| 'running' \| 'suspended' \| 'completed' \| 'failed' \| 'cancelled'` |
-| `StepStatus` | `'pending' \| 'running' \| 'completed' \| 'failed' \| 'gated' \| 'cached' \| 'cancelled'` |
-| `StepState` | Per-step state: operation, status, attempts, artifact IDs, cost, error, timestamps, cache key |
-| `PipelineRun` | Full run record: status, steps, events, version, timestamps, idempotency key, external job IDs |
-| `PipelineEvent` | Discriminated union of 12 event types (`run-created`, `run-started`, `step-started`, `step-progress`, `step-cached`, `step-completed`, `step-failed`, `step-gated`, `run-suspended`, `run-resumed`, `run-completed`, `run-failed`) |
-| `RunFilter` | Query filter: status (single or array), tenantId, idempotencyKey, since/until time window, limit/offset |
-| `PipelineStateStore` | Interface: `create()`, `get()`, `update()`, `cancel()`, `appendEvent()`, `listEvents()`, `listRuns()`, `findByExternalJobId()`, `withLock()` |
+| Type                 | Description                                                                                                                                                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PipelineRunStatus`  | `'pending' \| 'running' \| 'suspended' \| 'completed' \| 'failed' \| 'cancelled'`                                                                                                                                                  |
+| `StepStatus`         | `'pending' \| 'running' \| 'completed' \| 'failed' \| 'gated' \| 'cached' \| 'cancelled'`                                                                                                                                          |
+| `StepState`          | Per-step state: operation, status, attempts, artifact IDs, cost, error, timestamps, cache key                                                                                                                                      |
+| `PipelineRun`        | Full run record: status, steps, events, version, timestamps, idempotency key, external job IDs                                                                                                                                     |
+| `PipelineEvent`      | Discriminated union of 12 event types (`run-created`, `run-started`, `step-started`, `step-progress`, `step-cached`, `step-completed`, `step-failed`, `step-gated`, `run-suspended`, `run-resumed`, `run-completed`, `run-failed`) |
+| `RunFilter`          | Query filter: status (single or array), tenantId, idempotencyKey, since/until time window, limit/offset                                                                                                                            |
+| `PipelineStateStore` | Interface: `create()`, `get()`, `update()`, `cancel()`, `appendEvent()`, `listEvents()`, `listRuns()`, `findByExternalJobId()`, `withLock()`                                                                                       |
 
 ### Classes
 
-| Class | Description |
-|-------|-------------|
-| `InMemoryPipelineStateStore` | In-process store with Map-based storage and async-mutex locking. Single-process only. |
-| `RedisPipelineStateStore` | Redis-backed store with TTL-managed keys, tenant zset indexes, and `SET NX EX` distributed locking. |
+| Class                        | Description                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------- |
+| `InMemoryPipelineStateStore` | In-process store with Map-based storage and async-mutex locking. Single-process only.               |
+| `RedisPipelineStateStore`    | Redis-backed store with TTL-managed keys, tenant zset indexes, and `SET NX EX` distributed locking. |
 
 **`RedisPipelineStateStoreConfig`:**
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `client` | `RedisClientLike` | _(required)_ | ioredis-compatible client |
-| `prefix` | `string` | `'mp'` | Redis key namespace |
-| `runTtlSeconds` | `number` | `2_592_000` (30d) | TTL for run, events, and tenant index keys |
-| `lockTtlSeconds` | `number` | `60` | Lock TTL (SET NX EX) |
-| `idempotencyTtlSeconds` | `number` | `86_400` (24h) | Idempotency entry TTL |
-| `externalJobTtlSeconds` | `number` | `604_800` (7d) | External job mapping TTL |
-| `lockAcquireTimeoutMs` | `number` | `5_000` | Max time to wait for lock acquisition |
-| `lockPollIntervalMs` | `number` | `100` | Poll interval during lock acquisition |
+| Option                  | Type              | Default           | Description                                |
+| ----------------------- | ----------------- | ----------------- | ------------------------------------------ |
+| `client`                | `RedisClientLike` | _(required)_      | ioredis-compatible client                  |
+| `prefix`                | `string`          | `'mp'`            | Redis key namespace                        |
+| `runTtlSeconds`         | `number`          | `2_592_000` (30d) | TTL for run, events, and tenant index keys |
+| `lockTtlSeconds`        | `number`          | `60`              | Lock TTL (SET NX EX)                       |
+| `idempotencyTtlSeconds` | `number`          | `86_400` (24h)    | Idempotency entry TTL                      |
+| `externalJobTtlSeconds` | `number`          | `604_800` (7d)    | External job mapping TTL                   |
+| `lockAcquireTimeoutMs`  | `number`          | `5_000`           | Max time to wait for lock acquisition      |
+| `lockPollIntervalMs`    | `number`          | `100`             | Poll interval during lock acquisition      |
 
 ### Event Taxonomy
 
-| Event | Description |
-|-------|-------------|
-| `run-created` | Run initialized with pipeline definition hash |
-| `run-started` | Execution has begun |
-| `step-started` | Step execution started (includes attempt counter) |
-| `step-progress` | In-flight progress with percentage, ETA, accrued cost |
-| `step-cached` | Step result retrieved from cache |
-| `step-completed` | Step finished successfully with artifact IDs and cost |
-| `step-failed` | Step failed with error code and retryability flag |
-| `step-gated` | Step blocked by quality gate with gate type and verdict |
-| `run-suspended` | Execution suspended (webhook, budget, or gate) with resume token |
-| `run-resumed` | Execution resumed from a specific step |
-| `run-completed` | Pipeline finished successfully with total cost |
-| `run-failed` | Pipeline terminated with error code and terminal reason |
+| Event            | Description                                                      |
+| ---------------- | ---------------------------------------------------------------- |
+| `run-created`    | Run initialized with pipeline definition hash                    |
+| `run-started`    | Execution has begun                                              |
+| `step-started`   | Step execution started (includes attempt counter)                |
+| `step-progress`  | In-flight progress with percentage, ETA, accrued cost            |
+| `step-cached`    | Step result retrieved from cache                                 |
+| `step-completed` | Step finished successfully with artifact IDs and cost            |
+| `step-failed`    | Step failed with error code and retryability flag                |
+| `step-gated`     | Step blocked by quality gate with gate type and verdict          |
+| `run-suspended`  | Execution suspended (webhook, budget, or gate) with resume token |
+| `run-resumed`    | Execution resumed from a specific step                           |
+| `run-completed`  | Pipeline finished successfully with total cost                   |
+| `run-failed`     | Pipeline terminated with error code and terminal reason          |
 
 ## Usage Patterns
 
@@ -201,10 +205,14 @@ const result = await store.withLock('run-42', async (run) => {
 
 ```typescript
 async function atomicStepComplete(runId: string, stepId: string, currentVersion: number) {
-  await store.update(runId, {
-    steps: updatedSteps,
-    currentStepIndex: nextIndex,
-  }, currentVersion); // Throws RunInProgressError if version mismatch
+  await store.update(
+    runId,
+    {
+      steps: updatedSteps,
+      currentStepIndex: nextIndex,
+    },
+    currentVersion,
+  ); // Throws RunInProgressError if version mismatch
 }
 ```
 

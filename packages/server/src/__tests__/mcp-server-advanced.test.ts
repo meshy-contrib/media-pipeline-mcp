@@ -1,8 +1,15 @@
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import type { PipelineEvent } from '@reaatech/media-pipeline-mcp-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EventBus, ServerConfig } from '../config.js';
-import { MCPServer } from '../mcp-server.js';
+import { Readable } from 'node:stream';
+import {
+  type CallToolRequest,
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from '@modelcontextprotocol/sdk/types.js';
+import type { Pipeline, Provider } from '@reaatech/media-pipeline-mcp-core';
+import type { AuthContext } from '@reaatech/media-pipeline-mcp-security';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import type { ServerConfig } from '../config.js';
+import type { IdempotencyStore } from '../idempotency.js';
+import { MCPServer, type ToolHandlerResult } from '../mcp-server.js';
 
 const listenMock = vi.fn((_: number, __: string, cb?: () => void) => cb?.());
 const onMock = vi.fn();
@@ -160,7 +167,7 @@ vi.mock('@reaatech/media-pipeline-mcp-video-gen', () => ({
 
 const baseConfig: ServerConfig = {
   port: 18081,
-  host: '0.0.0.0',
+  host: '127.0.0.1',
   logLevel: 'info',
   storage: {
     type: 'local',
@@ -216,73 +223,39 @@ interface TemplateInfo {
   id: string;
 }
 
-interface MCPServerPrivateAccess {
-  initPromise: Promise<void>;
-  pipelines: Map<string, Record<string, unknown>>;
-  pipelineCancelControllers: Map<string, { abort: () => void }>;
-  providerRegistry: Record<string, unknown>;
-  artifactResourceHandler: { addResource: (...args: unknown[]) => Promise<void> };
-  subscriptionManager: unknown;
-  webhookDeliveryService: { deliverEvent: (...args: unknown[]) => unknown };
-  storage: Record<string, unknown>;
-  batchExecutor: {
-    start: (...args: unknown[]) => Promise<unknown>;
-    getStatus: (...args: unknown[]) => Promise<unknown>;
-    retry: (...args: unknown[]) => Promise<unknown>;
-    cancel: (...args: unknown[]) => Promise<unknown>;
-  };
-  idempotencyMiddleware: {
-    store: {
-      get: (key: string) => Promise<unknown>;
-      set: (entry: unknown) => Promise<void>;
-      delete: (key: string) => Promise<void>;
-    };
-  };
-  server: Record<string, unknown>;
-  streamingBridge: unknown;
-  applyDefaultSafetyGate(p: Record<string, unknown>): Record<string, unknown>;
-  applyRateLimit(req: unknown, res: unknown, body: unknown): boolean;
-  authorizeRequest(req: unknown, res: unknown): Promise<Record<string, unknown>>;
-  handlePipelineEvent(event: Record<string, unknown>): void;
-  parseRequestBody(req: unknown, res: unknown): Promise<Record<string, unknown> | undefined>;
-  toBuffer(data: unknown): Promise<Buffer>;
-  persistArtifact(args: Record<string, unknown>): Promise<Record<string, unknown>>;
-  prepareProviderInputs(
-    operation: string,
-    inputs: Record<string, unknown>,
-  ): Promise<Record<string, unknown>>;
-  evaluateCustomGate(
-    artifact: Record<string, unknown>,
-    config: Record<string, unknown>,
-  ): Promise<boolean>;
-  evaluateWithLLM(
-    prompt: string,
-    artifact: Record<string, unknown>,
-  ): Promise<Record<string, unknown>>;
-  extractOperationName(req: unknown): string | undefined;
-  getClientId(req: Record<string, unknown>): string;
-  attachArtifactPayload(
-    target: Record<string, unknown>,
-    key: string,
-    id: string,
-    data: Buffer,
-    mimeType: string,
-  ): void;
-  interpolateRowIntoPipeline(
-    pipeline: Record<string, unknown>,
-    row: Record<string, unknown>,
-  ): Record<string, unknown>;
-  interpolateString(template: string, vars: Record<string, unknown>): string;
+interface HttpRequestDouble {
+  headers: Record<string, string | string[] | undefined>;
+  method?: string;
+  socket?: { remoteAddress?: string };
+  auth?: AuthContext;
+  [Symbol.asyncIterator]?: () => AsyncIterator<string | Buffer | Uint8Array>;
 }
 
-// Handler results expose many dynamic fields (artifacts, summary, providers, etc.) that
-// vary per tool — tests access them directly rather than via a discriminated union.
+interface HttpResponseDouble {
+  writeHead: Mock<(statusCode: number, headers?: Record<string, string>) => void>;
+  end: Mock<(body?: string) => void>;
+  setHeader?: Mock<(name: string, value: string | number | readonly string[]) => void>;
+}
+
+function pipelineStub(id: string): Pipeline {
+  return {
+    id,
+    steps: [],
+    status: 'running',
+    artifacts: new Map(),
+    completedSteps: [],
+  };
+}
+
+interface CallToolExtra {
+  authInfo?: AuthContext;
+  requestInfo?: { headers: Record<string, string> };
+}
+
 type CallHandler = (
-  request: {
-    params: { name: string; arguments?: Record<string, unknown>; _meta?: Record<string, unknown> };
-  },
-  extra?: Record<string, unknown>,
-) => Promise<Record<string, any>>;
+  request: { params: CallToolRequest['params'] },
+  extra?: CallToolExtra,
+) => Promise<ToolHandlerResult>;
 
 type ListToolsHandler = () => Promise<{ tools: ToolInfo[] }>;
 
@@ -543,8 +516,9 @@ describe('MCPServer Advanced', () => {
       expect(result.success).toBe(true);
       expect(result.pipeline_id).toBe('run-1');
       expect(result.status).toBe('completed');
+      if (!Array.isArray(result.artifacts)) throw new Error('Expected artifact list');
       expect(result.artifacts).toHaveLength(1);
-      expect(result.artifacts[0].id).toBe('art-1');
+      expect(result.artifacts[0]).toMatchObject({ id: 'art-1' });
       expect(result.cost_usd).toBeDefined();
       expect(result.duration_ms).toBeGreaterThanOrEqual(0);
     });
@@ -614,11 +588,10 @@ describe('MCPServer Advanced', () => {
       mockValidatorValidate.mockReturnValue({ valid: true, errors: [], warnings: [] });
       mockExecutorExecute.mockResolvedValue(completedPipeline);
 
-      const maxHistory = (MCPServer as unknown as { MAX_PIPELINE_HISTORY: number })
-        .MAX_PIPELINE_HISTORY;
-      const pipelinesMap = (server as unknown as MCPServerPrivateAccess).pipelines;
+      const maxHistory = MCPServer['MAX_PIPELINE_HISTORY'];
+      const pipelinesMap = server['pipelines'];
       for (let i = 0; i < maxHistory; i++) {
-        pipelinesMap.set(`pipeline-${i}`, { id: `pipeline-${i}` });
+        pipelinesMap.set(`pipeline-${i}`, pipelineStub(`pipeline-${i}`));
       }
 
       const handler = getCallHandler();
@@ -659,11 +632,7 @@ describe('MCPServer Advanced', () => {
           } as ServerConfig['features'],
         }),
       );
-      const out = (
-        safeServer as unknown as {
-          applyDefaultSafetyGate: (p: Record<string, unknown>) => Record<string, unknown>;
-        }
-      ).applyDefaultSafetyGate({
+      const out = safeServer['applyDefaultSafetyGate']({
         id: 'p',
         steps: [
           { id: 's1', operation: 'image.generate', inputs: { prompt: 'a' }, config: {} },
@@ -689,11 +658,7 @@ describe('MCPServer Advanced', () => {
           } as ServerConfig['features'],
         }),
       );
-      const out = (
-        safeServer as unknown as {
-          applyDefaultSafetyGate: (p: Record<string, unknown>) => Record<string, unknown>;
-        }
-      ).applyDefaultSafetyGate({
+      const out = safeServer['applyDefaultSafetyGate']({
         id: 'p',
         steps: [
           {
@@ -719,11 +684,7 @@ describe('MCPServer Advanced', () => {
           } as ServerConfig['features'],
         }),
       );
-      const out = (
-        offServer as unknown as {
-          applyDefaultSafetyGate: (p: Record<string, unknown>) => Record<string, unknown>;
-        }
-      ).applyDefaultSafetyGate({
+      const out = offServer['applyDefaultSafetyGate']({
         id: 'p',
         steps: [{ id: 's1', operation: 'image.generate', inputs: { prompt: 'a' }, config: {} }],
       });
@@ -1019,8 +980,7 @@ describe('MCPServer Advanced', () => {
         );
 
         expect(result.success).toBe(true);
-        expect(result.artifact).toBeDefined();
-        expect(result.artifact.type).toBe('image');
+        expect(result.artifact).toMatchObject({ type: 'image' });
       });
 
       it('should return error for missing artifact', async () => {
@@ -1132,7 +1092,7 @@ describe('MCPServer Advanced', () => {
         );
 
         expect(result.success).toBe(true);
-        expect(result.providers).toBeDefined();
+        if (!Array.isArray(result.providers)) throw new Error('Expected provider list');
         expect(result.providers.length).toBeGreaterThanOrEqual(1);
       });
     });
@@ -1186,10 +1146,11 @@ describe('MCPServer Advanced', () => {
       );
 
       expect(result.success).toBe(true);
-      expect(result.summary).toBeDefined();
-      expect(typeof result.summary.total_usd).toBe('number');
-      expect(result.summary.by_operation).toBeDefined();
-      expect(result.summary.by_provider).toBeDefined();
+      expect(result.summary).toMatchObject({
+        total_usd: expect.any(Number),
+        by_operation: {},
+        by_provider: {},
+      });
     });
   });
 
@@ -1399,12 +1360,10 @@ describe('MCPServer Advanced', () => {
           },
         });
         const batchServer = new MCPServer(config);
-        (batchServer as unknown as MCPServerPrivateAccess).batchExecutor.start = vi
-          .fn()
-          .mockResolvedValue({
-            batchId: 'batch-1',
-            status: 'running',
-          });
+        batchServer['batchExecutor'].start = vi.fn().mockResolvedValue({
+          batchId: 'batch-1',
+          status: 'running',
+        });
 
         const handler = setRequestHandlerMock.mock.calls
           .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -1473,19 +1432,17 @@ describe('MCPServer Advanced', () => {
           },
         });
         const batchServer = new MCPServer(config);
-        (batchServer as unknown as MCPServerPrivateAccess).batchExecutor.getStatus = vi
-          .fn()
-          .mockResolvedValue({
-            batchId: 'batch-1',
-            status: 'completed',
-            totalRows: 10,
-            completed: 10,
-            failed: 0,
-            inFlight: 0,
-            costUsd: 0.05,
-            startedAt: '2026-01-01T00:00:00Z',
-            completedAt: '2026-01-01T00:01:00Z',
-          });
+        batchServer['batchExecutor'].getStatus = vi.fn().mockResolvedValue({
+          batchId: 'batch-1',
+          status: 'completed',
+          totalRows: 10,
+          completed: 10,
+          failed: 0,
+          inFlight: 0,
+          costUsd: 0.05,
+          startedAt: '2026-01-01T00:00:00Z',
+          completedAt: '2026-01-01T00:01:00Z',
+        });
 
         const handler = setRequestHandlerMock.mock.calls
           .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -1532,9 +1489,7 @@ describe('MCPServer Advanced', () => {
           },
         });
         const batchServer = new MCPServer(config);
-        (batchServer as unknown as MCPServerPrivateAccess).batchExecutor.getStatus = vi
-          .fn()
-          .mockResolvedValue(null);
+        batchServer['batchExecutor'].getStatus = vi.fn().mockResolvedValue(null);
 
         const handler = setRequestHandlerMock.mock.calls
           .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -1597,12 +1552,10 @@ describe('MCPServer Advanced', () => {
           },
         });
         const batchServer = new MCPServer(config);
-        (batchServer as unknown as MCPServerPrivateAccess).batchExecutor.retry = vi
-          .fn()
-          .mockResolvedValue({
-            batchId: 'batch-retry-1',
-            status: 'running',
-          });
+        batchServer['batchExecutor'].retry = vi.fn().mockResolvedValue({
+          batchId: 'batch-retry-1',
+          status: 'running',
+        });
 
         const handler = setRequestHandlerMock.mock.calls
           .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -1662,9 +1615,7 @@ describe('MCPServer Advanced', () => {
           },
         });
         const batchServer = new MCPServer(config);
-        (batchServer as unknown as MCPServerPrivateAccess).batchExecutor.cancel = vi
-          .fn()
-          .mockResolvedValue(true);
+        batchServer['batchExecutor'].cancel = vi.fn().mockResolvedValue(true);
 
         const handler = setRequestHandlerMock.mock.calls
           .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -1710,9 +1661,7 @@ describe('MCPServer Advanced', () => {
           },
         });
         const batchServer = new MCPServer(config);
-        (batchServer as unknown as MCPServerPrivateAccess).batchExecutor.cancel = vi
-          .fn()
-          .mockResolvedValue(false);
+        batchServer['batchExecutor'].cancel = vi.fn().mockResolvedValue(false);
 
         const handler = setRequestHandlerMock.mock.calls
           .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -1782,10 +1731,7 @@ describe('MCPServer Advanced', () => {
     it('should handle url source type', async () => {
       const originalFetch = globalThis.fetch;
       const mockArrayBuffer = new ArrayBuffer(8);
-      globalThis.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(mockArrayBuffer),
-      }) as unknown as typeof globalThis.fetch;
+      globalThis.fetch = vi.fn(async () => new Response(mockArrayBuffer));
 
       const config = createServerConfig({
         features: {
@@ -1927,10 +1873,7 @@ describe('MCPServer Advanced', () => {
 
     it('should handle url fetch failure', async () => {
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockResolvedValue({
-        ok: false,
-        status: 404,
-      }) as unknown as typeof globalThis.fetch;
+      globalThis.fetch = vi.fn(async () => new Response(null, { status: 404 }));
 
       const config = createServerConfig({
         features: {
@@ -2497,7 +2440,7 @@ describe('MCPServer Advanced', () => {
         },
       });
       const budgetServer = new MCPServer(config);
-      await (budgetServer as unknown as MCPServerPrivateAccess).initPromise;
+      await budgetServer['initPromise'];
 
       const handler = setRequestHandlerMock.mock.calls
         .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -2540,17 +2483,15 @@ describe('MCPServer Advanced', () => {
         },
       });
       const opServer = new MCPServer(config);
-      await (opServer as unknown as MCPServerPrivateAccess).initPromise;
+      await opServer['initPromise'];
 
       const mockProvider = {
         name: 'mock',
         supportedOperations: ['image.generate'],
         execute: vi.fn().mockRejectedValue(new Error('Provider execution failed')),
-        healthCheck: vi.fn().mockResolvedValue({ healthy: true }),
-      };
-      (opServer as unknown as MCPServerPrivateAccess).providerRegistry.getProvider = vi
-        .fn()
-        .mockReturnValue(mockProvider);
+        healthCheck: vi.fn().mockResolvedValue(true),
+      } satisfies Provider;
+      opServer['providerRegistry'].getProvider = vi.fn().mockReturnValue(mockProvider);
 
       const handler = setRequestHandlerMock.mock.calls
         .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -2592,11 +2533,11 @@ describe('MCPServer Advanced', () => {
           mcpResources: false,
           sttStream: false,
         },
-        eventBus: mockEventBus as unknown as EventBus<PipelineEvent>,
+        eventBus: mockEventBus,
       });
       const streamServer = new MCPServer(config);
-      await (streamServer as unknown as MCPServerPrivateAccess).initPromise;
-      expect((streamServer as unknown as MCPServerPrivateAccess).streamingBridge).toBeDefined();
+      await streamServer['initPromise'];
+      expect(streamServer['streamingBridge']).toBeDefined();
 
       const handler = setRequestHandlerMock.mock.calls
         .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -2655,13 +2596,9 @@ describe('MCPServer Advanced', () => {
         },
       });
       const webhookServer = new MCPServer(config);
-      await (webhookServer as unknown as MCPServerPrivateAccess).initPromise;
-      expect(
-        (webhookServer as unknown as MCPServerPrivateAccess).subscriptionManager,
-      ).toBeDefined();
-      expect(
-        (webhookServer as unknown as MCPServerPrivateAccess).webhookDeliveryService,
-      ).toBeDefined();
+      await webhookServer['initPromise'];
+      expect(webhookServer['subscriptionManager']).toBeDefined();
+      expect(webhookServer['webhookDeliveryService']).toBeDefined();
 
       const handler = setRequestHandlerMock.mock.calls
         .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -2711,10 +2648,8 @@ describe('MCPServer Advanced', () => {
         },
       });
       const resourceServer = new MCPServer(config);
-      await (resourceServer as unknown as MCPServerPrivateAccess).initPromise;
-      expect(
-        (resourceServer as unknown as MCPServerPrivateAccess).artifactResourceHandler,
-      ).toBeDefined();
+      await resourceServer['initPromise'];
+      expect(resourceServer['artifactResourceHandler']).toBeDefined();
 
       await resourceServer.stop();
     });
@@ -2735,22 +2670,19 @@ describe('MCPServer Advanced', () => {
         } as ServerConfig['features'],
       });
       const wiringServer = new MCPServer(config);
-      await (wiringServer as unknown as MCPServerPrivateAccess).initPromise;
+      await wiringServer['initPromise'];
 
-      const handler = (wiringServer as unknown as MCPServerPrivateAccess).artifactResourceHandler;
-      expect(handler).toBeDefined();
+      const handler = wiringServer['artifactResourceHandler'];
+      if (!handler) throw new Error('Expected artifact resource handler');
 
-      const innerServer = (wiringServer as unknown as MCPServerPrivateAccess).server as Record<
-        string,
-        unknown
-      >;
+      const innerServer = wiringServer['server'];
       // Sanity: the SDK method exists on the Server instance (prototype-bound).
-      expect(typeof (innerServer.sendResourceListChanged as () => Promise<void>)).toBe('function');
+      expect(typeof innerServer.sendResourceListChanged).toBe('function');
 
       const sendSpy = vi.fn(async () => undefined);
       innerServer.sendResourceListChanged = sendSpy;
 
-      const mockStorage = (wiringServer as unknown as MCPServerPrivateAccess).storage;
+      const mockStorage = wiringServer['storage'];
       mockStorage.get = vi
         .fn()
         .mockResolvedValue({ data: Buffer.from('x'), meta: { mimeType: 'image/png' } });
@@ -2807,9 +2739,7 @@ describe('MCPServer Advanced', () => {
         },
       });
       const batchServer = new MCPServer(config);
-      (batchServer as unknown as MCPServerPrivateAccess).batchExecutor.start = vi
-        .fn()
-        .mockRejectedValue(new Error('Start failed'));
+      batchServer['batchExecutor'].start = vi.fn().mockRejectedValue(new Error('Start failed'));
 
       const handler = setRequestHandlerMock.mock.calls
         .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -2856,9 +2786,7 @@ describe('MCPServer Advanced', () => {
         },
       });
       const batchServer = new MCPServer(config);
-      (batchServer as unknown as MCPServerPrivateAccess).batchExecutor.retry = vi
-        .fn()
-        .mockRejectedValue(new Error('Retry failed'));
+      batchServer['batchExecutor'].retry = vi.fn().mockRejectedValue(new Error('Retry failed'));
 
       const handler = setRequestHandlerMock.mock.calls
         .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -2884,11 +2812,7 @@ describe('MCPServer Advanced', () => {
     async function createIdempServer(): Promise<{
       server: MCPServer;
       handler: CallHandler;
-      store: {
-        get: (key: string) => Promise<unknown>;
-        set: (entry: unknown) => Promise<void>;
-        delete: (key: string) => Promise<void>;
-      };
+      store: IdempotencyStore;
     }> {
       const config = createServerConfig({
         features: {
@@ -2912,15 +2836,13 @@ describe('MCPServer Advanced', () => {
         },
       });
       const server = new MCPServer(config);
-      await (server as unknown as MCPServerPrivateAccess).initPromise;
+      await server['initPromise'];
       const handler = setRequestHandlerMock.mock.calls
         .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
         .at(-1)?.[1];
-      return {
-        server,
-        handler,
-        store: (server as unknown as MCPServerPrivateAccess).idempotencyMiddleware.store,
-      };
+      const middleware = server['idempotencyMiddleware'];
+      if (!middleware) throw new Error('Expected idempotency middleware');
+      return { server, handler, store: middleware.store };
     }
 
     it('should return cached completed response for idempotent request', async () => {
@@ -3145,7 +3067,7 @@ describe('MCPServer Advanced', () => {
         },
       });
       const estimateServer = new MCPServer(config);
-      await (estimateServer as unknown as MCPServerPrivateAccess).initPromise;
+      await estimateServer['initPromise'];
 
       const handler = setRequestHandlerMock.mock.calls
         .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -3323,11 +3245,11 @@ describe('MCPServer Advanced', () => {
           mcpResources: false,
           sttStream: false,
         },
-        eventBus: mockEventBus as unknown as EventBus<PipelineEvent>,
+        eventBus: mockEventBus,
       });
       const eventServer = new MCPServer(config);
 
-      (eventServer as unknown as MCPServerPrivateAccess).handlePipelineEvent({
+      eventServer['handlePipelineEvent']({
         type: 'step:complete',
         pipelineId: 'p-1',
         stepId: 'step1',
@@ -3365,12 +3287,11 @@ describe('MCPServer Advanced', () => {
       const debugServer = new MCPServer(config);
       const consoleDebugSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
 
-      // Set up artifactResourceHandler.addResource mock
-      (debugServer as unknown as MCPServerPrivateAccess).artifactResourceHandler.addResource = vi
-        .fn()
-        .mockResolvedValue(undefined);
+      const resourceHandler = debugServer['artifactResourceHandler'];
+      if (!resourceHandler) throw new Error('Expected artifact resource handler');
+      resourceHandler.addResource = vi.fn().mockResolvedValue(undefined);
 
-      (debugServer as unknown as MCPServerPrivateAccess).handlePipelineEvent({
+      debugServer['handlePipelineEvent']({
         type: 'step:complete',
         pipelineId: 'p-1',
         stepId: 'step1',
@@ -3410,10 +3331,11 @@ describe('MCPServer Advanced', () => {
       const webhookServer = new MCPServer(config);
 
       const deliverEventSpy = vi.fn();
-      (webhookServer as unknown as MCPServerPrivateAccess).webhookDeliveryService.deliverEvent =
-        deliverEventSpy;
+      const deliveryService = webhookServer['webhookDeliveryService'];
+      if (!deliveryService) throw new Error('Expected webhook delivery service');
+      deliveryService.deliverEvent = deliverEventSpy;
 
-      (webhookServer as unknown as MCPServerPrivateAccess).handlePipelineEvent({
+      webhookServer['handlePipelineEvent']({
         type: 'step:complete',
         pipelineId: 'test-pipeline',
         stepId: 'step1',
@@ -3475,25 +3397,19 @@ describe('MCPServer Advanced', () => {
 
     it('should handle prepareProviderInputs with non-string artifact_id', async () => {
       const srv = new MCPServer(baseConfig);
-      await (srv as unknown as MCPServerPrivateAccess).initPromise;
-      const prepared = await (srv as unknown as MCPServerPrivateAccess).prepareProviderInputs(
-        'image.upscale',
-        {
-          artifact_id: 12345,
-        },
-      );
+      await srv['initPromise'];
+      const prepared = await srv['prepareProviderInputs']('image.upscale', {
+        artifact_id: 12345,
+      });
       expect(prepared.artifact_id).toBe(12345);
     });
 
     it('should handle prepareProviderInputs with empty artifact_id', async () => {
       const srv = new MCPServer(baseConfig);
-      await (srv as unknown as MCPServerPrivateAccess).initPromise;
-      const prepared = await (srv as unknown as MCPServerPrivateAccess).prepareProviderInputs(
-        'image.upscale',
-        {
-          artifact_id: '',
-        },
-      );
+      await srv['initPromise'];
+      const prepared = await srv['prepareProviderInputs']('image.upscale', {
+        artifact_id: '',
+      });
       expect(prepared.artifact_id).toBe('');
     });
   });
@@ -3501,13 +3417,11 @@ describe('MCPServer Advanced', () => {
   describe('Pipeline cancel with abort controller', () => {
     it('should abort existing controller when cancelling', async () => {
       const srv = new MCPServer(baseConfig);
-      await (srv as unknown as MCPServerPrivateAccess).initPromise;
-      const abortSpy = vi.fn();
-      (srv as unknown as MCPServerPrivateAccess).pipelineCancelControllers.set(
-        'running-pipeline-abc',
-        { abort: abortSpy },
-      );
-      (srv as unknown as MCPServerPrivateAccess).pipelines.set('running-pipeline-abc', {
+      await srv['initPromise'];
+      const controller = new AbortController();
+      const abortSpy = vi.spyOn(controller, 'abort');
+      srv['pipelineCancelControllers'].set('running-pipeline-abc', controller);
+      srv['pipelines'].set('running-pipeline-abc', {
         id: 'running-pipeline-abc',
         status: 'running',
         steps: [
@@ -3531,11 +3445,7 @@ describe('MCPServer Advanced', () => {
 
       expect(result.success).toBe(true);
       expect(abortSpy).toHaveBeenCalled();
-      expect(
-        (srv as unknown as MCPServerPrivateAccess).pipelineCancelControllers.has(
-          'running-pipeline-abc',
-        ),
-      ).toBe(false);
+      expect(srv['pipelineCancelControllers'].has('running-pipeline-abc')).toBe(false);
       await srv.stop();
     });
   });
@@ -3544,23 +3454,21 @@ describe('MCPServer Advanced', () => {
     it('should handle extractOperationName correctly', () => {
       const srv = new MCPServer(baseConfig);
 
-      const result1 = (srv as unknown as MCPServerPrivateAccess).extractOperationName({
+      const result1 = srv['extractOperationName']({
         method: 'tools/call',
         params: { name: 'image.generate' },
       });
       expect(result1).toBe('image.generate');
 
-      const result2 = (srv as unknown as MCPServerPrivateAccess).extractOperationName({
+      const result2 = srv['extractOperationName']({
         method: 'other',
       });
       expect(result2).toBeUndefined();
 
-      const result3 = (srv as unknown as MCPServerPrivateAccess).extractOperationName(
-        'not-an-object',
-      );
+      const result3 = srv['extractOperationName']('not-an-object');
       expect(result3).toBeUndefined();
 
-      const result4 = (srv as unknown as MCPServerPrivateAccess).extractOperationName(null);
+      const result4 = srv['extractOperationName'](null);
       expect(result4).toBeUndefined();
     });
 
@@ -3571,118 +3479,70 @@ describe('MCPServer Advanced', () => {
         headers: { 'x-client-id': 'my-client' },
         socket: { remoteAddress: '1.2.3.4' },
       };
-      expect((srv as unknown as MCPServerPrivateAccess).getClientId(reqWithHeader)).toBe(
-        'my-client',
-      );
+      expect(srv['getClientId'](reqWithHeader)).toBe('my-client');
 
       const reqNoHeader = { headers: {}, socket: { remoteAddress: '1.2.3.4' } };
-      expect((srv as unknown as MCPServerPrivateAccess).getClientId(reqNoHeader)).toBe('1.2.3.4');
+      expect(srv['getClientId'](reqNoHeader)).toBe('1.2.3.4');
 
       const reqEmptyHeader = {
         headers: { 'x-client-id': '' },
         socket: { remoteAddress: '5.6.7.8' },
       };
-      expect((srv as unknown as MCPServerPrivateAccess).getClientId(reqEmptyHeader)).toBe(
-        '5.6.7.8',
-      );
+      expect(srv['getClientId'](reqEmptyHeader)).toBe('5.6.7.8');
 
       const reqNoHeaderNoAddr = { headers: {}, socket: { remoteAddress: '' } };
-      expect((srv as unknown as MCPServerPrivateAccess).getClientId(reqNoHeaderNoAddr)).toBe(
-        'anonymous',
-      );
+      expect(srv['getClientId'](reqNoHeaderNoAddr)).toBe('anonymous');
     });
 
     it('should handle parseRequestBody edge cases', async () => {
       const srv = new MCPServer(baseConfig);
-      const res = { writeHead: vi.fn(), end: vi.fn() } as unknown as {
-        writeHead: ReturnType<typeof vi.fn>;
-        end: ReturnType<typeof vi.fn>;
-      };
+      const res: HttpResponseDouble = { writeHead: vi.fn(), end: vi.fn() };
 
-      const nonPostReq = { method: 'GET' } as unknown as { method: string };
-      const nonPostResult = await (srv as unknown as MCPServerPrivateAccess).parseRequestBody(
-        nonPostReq,
-        res,
-      );
+      const nonPostReq: HttpRequestDouble = { method: 'GET', headers: {} };
+      const nonPostResult = await srv['parseRequestBody'](nonPostReq, res);
       expect(nonPostResult).toBeUndefined();
 
-      const emptyBodyReq = {
+      const emptyBodyReq = Object.assign(Readable.from([]), {
         method: 'POST',
-        [Symbol.asyncIterator]: () => ({
-          next: () => Promise.resolve({ done: true, value: undefined }),
-        }),
-      };
-      const emptyResult = await (srv as unknown as MCPServerPrivateAccess).parseRequestBody(
-        emptyBodyReq,
-        res,
-      );
+        headers: {},
+      });
+      const emptyResult = await srv['parseRequestBody'](emptyBodyReq, res);
       expect(emptyResult).toBeUndefined();
 
-      const jsonReq = {
+      const jsonReq = Object.assign(Readable.from([Buffer.from('{"test":"ok"}')]), {
         method: 'POST',
-        [Symbol.asyncIterator]: () => {
-          let called = false;
-          return {
-            next: () => {
-              if (called) return Promise.resolve({ done: true, value: undefined });
-              called = true;
-              return Promise.resolve({ done: false, value: Buffer.from('{"test":"ok"}') });
-            },
-          };
-        },
-      };
-      const jsonResult = await (srv as unknown as MCPServerPrivateAccess).parseRequestBody(
-        jsonReq,
-        res,
-      );
+        headers: {},
+      });
+      const jsonResult = await srv['parseRequestBody'](jsonReq, res);
       expect(jsonResult).toEqual({ test: 'ok' });
     });
 
     it('should handle parseRequestBody with invalid JSON', async () => {
       const srv = new MCPServer(baseConfig);
-      const res = { writeHead: vi.fn(), end: vi.fn() } as unknown as {
-        writeHead: ReturnType<typeof vi.fn>;
-        end: ReturnType<typeof vi.fn>;
-      };
+      const res: HttpResponseDouble = { writeHead: vi.fn(), end: vi.fn() };
 
-      const badJsonReq = {
+      const badJsonReq = Object.assign(Readable.from([Buffer.from('not json')]), {
         method: 'POST',
-        [Symbol.asyncIterator]: () => {
-          let called = false;
-          return {
-            next: () => {
-              if (called) return Promise.resolve({ done: true, value: undefined });
-              called = true;
-              return Promise.resolve({ done: false, value: Buffer.from('not json') });
-            },
-          };
-        },
-      };
-      const badResult = await (srv as unknown as MCPServerPrivateAccess).parseRequestBody(
-        badJsonReq,
-        res,
-      );
+        headers: {},
+      });
+      const badResult = await srv['parseRequestBody'](badJsonReq, res);
       expect(badResult).toBeUndefined();
       expect(res.writeHead).toHaveBeenCalledWith(400, expect.any(Object));
     });
 
     it('should handle parseRequestBody with stream error', async () => {
       const srv = new MCPServer(baseConfig);
-      const res = { writeHead: vi.fn(), end: vi.fn() } as unknown as {
-        writeHead: ReturnType<typeof vi.fn>;
-        end: ReturnType<typeof vi.fn>;
-      };
+      const res: HttpResponseDouble = { writeHead: vi.fn(), end: vi.fn() };
 
-      const errReq = {
-        method: 'POST',
-        [Symbol.asyncIterator]: () => ({
-          next: () => Promise.reject(new Error('Stream error')),
+      const errReq = Object.assign(
+        new Readable({
+          read() {
+            this.destroy(new Error('Stream error'));
+          },
         }),
-      };
-      const errResult = await (srv as unknown as MCPServerPrivateAccess).parseRequestBody(
-        errReq,
-        res,
+        { method: 'POST', headers: {} },
       );
+      const errResult = await srv['parseRequestBody'](errReq, res);
       expect(errResult).toBeUndefined();
       expect(res.writeHead).toHaveBeenCalledWith(400, expect.any(Object));
     });
@@ -3690,9 +3550,7 @@ describe('MCPServer Advanced', () => {
     it('should handle toBuffer with various data types', async () => {
       const srv = new MCPServer(baseConfig);
 
-      const bufResult = await (srv as unknown as MCPServerPrivateAccess).toBuffer(
-        Buffer.from('hello'),
-      );
+      const bufResult = await srv['toBuffer'](Buffer.from('hello'));
       expect(bufResult).toBeInstanceOf(Buffer);
       expect(bufResult.toString()).toBe('hello');
 
@@ -3708,12 +3566,10 @@ describe('MCPServer Advanced', () => {
           };
         },
       };
-      const iterResult = await (srv as unknown as MCPServerPrivateAccess).toBuffer(asyncIterable);
+      const iterResult = await srv['toBuffer'](asyncIterable);
       expect(iterResult.toString()).toBe('chunk1chunk2');
 
-      await expect((srv as unknown as MCPServerPrivateAccess).toBuffer(12345)).rejects.toThrow(
-        'Unsupported artifact payload type',
-      );
+      await expect(srv['toBuffer'](12345)).rejects.toThrow('Unsupported artifact payload type');
     });
 
     it('should handle toBuffer with Uint8Array chunks', async () => {
@@ -3731,14 +3587,14 @@ describe('MCPServer Advanced', () => {
           };
         },
       };
-      const result = await (srv as unknown as MCPServerPrivateAccess).toBuffer(asyncIterable);
+      const result = await srv['toBuffer'](asyncIterable);
       expect(Buffer.isBuffer(result)).toBe(true);
       expect(result.length).toBeGreaterThan(0);
     });
 
     it('should handle persistArtifact without data', async () => {
       const srv = new MCPServer(baseConfig);
-      const result = await (srv as unknown as MCPServerPrivateAccess).persistArtifact({
+      const result = await srv['persistArtifact']({
         artifactId: 'test-no-data',
         operation: 'image.generate',
         artifact: { type: 'image', uri: 'test://uri', mimeType: 'image/png', metadata: {} },
@@ -3761,14 +3617,11 @@ describe('MCPServer Advanced', () => {
       });
 
       const srv = new MCPServer(baseConfig);
-      await (srv as unknown as MCPServerPrivateAccess).initPromise;
+      await srv['initPromise'];
 
-      const prepared = await (srv as unknown as MCPServerPrivateAccess).prepareProviderInputs(
-        'audio.stt',
-        {
-          artifact_id: 'audio-1',
-        },
-      );
+      const prepared = await srv['prepareProviderInputs']('audio.stt', {
+        artifact_id: 'audio-1',
+      });
       expect(prepared.artifact_data).toBeDefined();
       expect(prepared.audio_data).toBeDefined();
     });
@@ -3783,26 +3636,20 @@ describe('MCPServer Advanced', () => {
         uri: 'uri',
         metadata: { width: 1024 },
       };
-      const fnResult = await (srv as unknown as MCPServerPrivateAccess).evaluateCustomGate(
-        fnArtifact,
-        {
-          customCheckFn: (a: Record<string, unknown>) =>
-            (a.metadata as { width: number }).width >= 1024,
-        },
-      );
+      const fnResult = await srv['evaluateCustomGate'](fnArtifact, {
+        customCheckFn: (a: Record<string, unknown>) =>
+          (a.metadata as { width: number }).width >= 1024,
+      });
       expect(fnResult).toBe(true);
 
-      const fnResult2 = await (srv as unknown as MCPServerPrivateAccess).evaluateCustomGate(
-        fnArtifact,
-        {
-          customCheckFn: (a: Record<string, unknown>) =>
-            (a.metadata as { width: number }).width < 100,
-        },
-      );
+      const fnResult2 = await srv['evaluateCustomGate'](fnArtifact, {
+        customCheckFn: (a: Record<string, unknown>) =>
+          (a.metadata as { width: number }).width < 100,
+      });
       expect(fnResult2).toBe(false);
 
       await expect(
-        (srv as unknown as MCPServerPrivateAccess).evaluateCustomGate(fnArtifact, {
+        srv['evaluateCustomGate'](fnArtifact, {
           customCheckFn: null,
         }),
       ).rejects.toThrow('customCheckFn must be a function or string');
@@ -3811,7 +3658,7 @@ describe('MCPServer Advanced', () => {
     it('should handle attachArtifactPayload with unknown mime type', () => {
       const srv = new MCPServer(baseConfig);
       const target: Record<string, unknown> = {};
-      (srv as unknown as MCPServerPrivateAccess).attachArtifactPayload(
+      srv['attachArtifactPayload'](
         target,
         'artifact_id',
         'art-1',
@@ -3835,9 +3682,7 @@ describe('MCPServer Advanced', () => {
           };
         },
       };
-      await expect(
-        (srv as unknown as MCPServerPrivateAccess).toBuffer(asyncIterable),
-      ).rejects.toThrow('Unsupported stream chunk type');
+      await expect(srv['toBuffer'](asyncIterable)).rejects.toThrow('Unsupported stream chunk type');
     });
 
     it('should call start with mcpResources enabled', async () => {
@@ -3870,14 +3715,8 @@ describe('MCPServer Advanced', () => {
     it('should handle authorizedRequest with and without auth middleware', async () => {
       const srv = new MCPServer(baseConfig);
 
-      const res1 = { writeHead: vi.fn(), end: vi.fn() } as unknown as {
-        writeHead: ReturnType<typeof vi.fn>;
-        end: ReturnType<typeof vi.fn>;
-      };
-      const result1 = await (srv as unknown as MCPServerPrivateAccess).authorizeRequest(
-        { headers: {} },
-        res1,
-      );
+      const res1: HttpResponseDouble = { writeHead: vi.fn(), end: vi.fn() };
+      const result1 = await srv['authorizeRequest']({ headers: {} }, res1);
       expect(result1.allowed).toBe(true);
 
       const securedConfig = createServerConfig({
@@ -3906,13 +3745,10 @@ describe('MCPServer Advanced', () => {
         },
       });
       const securedSrv = new MCPServer(securedConfig);
-      await (securedSrv as unknown as MCPServerPrivateAccess).initPromise;
+      await securedSrv['initPromise'];
 
-      const authRes = { writeHead: vi.fn(), end: vi.fn() } as unknown as {
-        writeHead: ReturnType<typeof vi.fn>;
-        end: ReturnType<typeof vi.fn>;
-      };
-      const authResult = await (securedSrv as unknown as MCPServerPrivateAccess).authorizeRequest(
+      const authRes: HttpResponseDouble = { writeHead: vi.fn(), end: vi.fn() };
+      const authResult = await securedSrv['authorizeRequest'](
         { headers: { authorization: 'Bearer invalid' } },
         authRes,
       );
@@ -3948,44 +3784,31 @@ describe('MCPServer Advanced', () => {
         },
       });
       const secured = new MCPServer(securedConfig);
-      await (secured as unknown as MCPServerPrivateAccess).initPromise;
+      await secured['initPromise'];
       const authMiddleware = secured.getAuthMiddleware()!;
       vi.spyOn(authMiddleware, 'authenticate').mockResolvedValue({
         authenticated: true,
         permissions: ['admin'],
       });
 
-      const req = { headers: { authorization: 'Bearer valid-token' } } as unknown as {
-        headers: Record<string, string | undefined>;
-        auth?: unknown;
-      };
-      const res = { writeHead: vi.fn(), end: vi.fn() } as unknown as {
-        writeHead: ReturnType<typeof vi.fn>;
-        end: ReturnType<typeof vi.fn>;
-      };
-      const result = await (secured as unknown as MCPServerPrivateAccess).authorizeRequest(
-        req,
-        res,
-      );
+      const req: HttpRequestDouble = { headers: { authorization: 'Bearer valid-token' } };
+      const res: HttpResponseDouble = { writeHead: vi.fn(), end: vi.fn() };
+      const result = await secured['authorizeRequest'](req, res);
       expect(result.allowed).toBe(true);
       expect(req.auth).toBeDefined();
     });
 
     it('should handle applyRateLimit when rate limiter is not configured', () => {
       const srv = new MCPServer(baseConfig);
-      const res = { setHeader: vi.fn(), writeHead: vi.fn(), end: vi.fn() } as unknown as {
-        setHeader: ReturnType<typeof vi.fn>;
-        writeHead: ReturnType<typeof vi.fn>;
-        end: ReturnType<typeof vi.fn>;
+      const res: HttpResponseDouble = {
+        setHeader: vi.fn(),
+        writeHead: vi.fn(),
+        end: vi.fn(),
       };
-      const result = (srv as unknown as MCPServerPrivateAccess).applyRateLimit(
-        { headers: {} },
-        res,
-        {
-          method: 'tools/call',
-          params: { name: 'image.generate' },
-        },
-      );
+      const result = srv['applyRateLimit']({ headers: {} }, res, {
+        method: 'tools/call',
+        params: { name: 'image.generate' },
+      });
       expect(result).toBe(true);
     });
 
@@ -4025,12 +3848,12 @@ describe('MCPServer Advanced', () => {
         resetAt: Date.now() + 60000,
       });
       vi.spyOn(rateLimiter, 'getHeaders').mockReturnValue({});
-      const res = { setHeader: vi.fn(), writeHead: vi.fn(), end: vi.fn() } as unknown as {
-        setHeader: ReturnType<typeof vi.fn>;
-        writeHead: ReturnType<typeof vi.fn>;
-        end: ReturnType<typeof vi.fn>;
+      const res: HttpResponseDouble = {
+        setHeader: vi.fn(),
+        writeHead: vi.fn(),
+        end: vi.fn(),
       };
-      const result = (limitedSrv as unknown as MCPServerPrivateAccess).applyRateLimit(
+      const result = limitedSrv['applyRateLimit'](
         { headers: {}, socket: { remoteAddress: '1.2.3.4' } },
         res,
         { method: 'tools/call', params: { name: 'image.generate' } },
@@ -4059,10 +3882,9 @@ describe('MCPServer Advanced', () => {
         ],
       };
       const row = { prompt: 'test prompt', scale: '2x' };
-      const interpolated = (srv as unknown as MCPServerPrivateAccess).interpolateRowIntoPipeline(
-        pipeline,
-        row,
-      ) as { steps: Array<{ inputs: Record<string, string>; config: Record<string, string> }> };
+      const interpolated = srv['interpolateRowIntoPipeline'](pipeline, row) as {
+        steps: Array<{ inputs: Record<string, string>; config: Record<string, string> }>;
+      };
       expect(interpolated.steps[0].inputs.prompt).toBe('test prompt');
       expect(interpolated.steps[0].config.scale).toBe('2x');
       expect(interpolated.steps[1].inputs.artifact_id).toBe('{{step1.output}}');
@@ -4070,10 +3892,7 @@ describe('MCPServer Advanced', () => {
 
     it('should handle interpolateString with missing field', () => {
       const srv = new MCPServer(baseConfig);
-      const result = (srv as unknown as MCPServerPrivateAccess).interpolateString(
-        'Hello {{row.name}}',
-        {},
-      );
+      const result = srv['interpolateString']('Hello {{row.name}}', {});
       expect(result).toBe('Hello {{row.name}}');
     });
 
@@ -4108,14 +3927,10 @@ describe('MCPServer Advanced', () => {
         },
       });
       const srv = new MCPServer(config);
-      await (srv as unknown as MCPServerPrivateAccess).initPromise;
+      await srv['initPromise'];
       // Remove all providers so no provider can be found
-      (srv as unknown as MCPServerPrivateAccess).providerRegistry.getAllProviders = vi
-        .fn()
-        .mockReturnValue([]);
-      (srv as unknown as MCPServerPrivateAccess).providerRegistry.getProvider = vi
-        .fn()
-        .mockReturnValue(null);
+      srv['providerRegistry'].getAllProviders = vi.fn().mockReturnValue([]);
+      srv['providerRegistry'].getProvider = vi.fn().mockReturnValue(null);
 
       const handler = setRequestHandlerMock.mock.calls
         .filter((call: unknown[]) => call[0] === CallToolRequestSchema)
@@ -4237,9 +4052,7 @@ describe('MCPServer Advanced', () => {
         metadata: { width: 1024 },
       };
 
-      await expect(
-        (srv as unknown as MCPServerPrivateAccess).evaluateWithLLM('Is this good?', artifact),
-      ).rejects.toThrow('LLM-judge');
+      await expect(srv['evaluateWithLLM']('Is this good?', artifact)).rejects.toThrow('LLM-judge');
 
       globalThis.fetch = originalFetch;
       process.env.OPENAI_API_KEY = originalKey;
@@ -4263,9 +4076,9 @@ describe('MCPServer Advanced', () => {
         metadata: { width: 1024 },
       };
 
-      await expect(
-        (srv as unknown as MCPServerPrivateAccess).evaluateWithLLM('Is this good?', artifact),
-      ).rejects.toThrow('did not include');
+      await expect(srv['evaluateWithLLM']('Is this good?', artifact)).rejects.toThrow(
+        'did not include',
+      );
 
       globalThis.fetch = originalFetch;
       process.env.OPENAI_API_KEY = originalKey;

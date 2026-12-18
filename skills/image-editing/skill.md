@@ -6,21 +6,22 @@ Image manipulation operations including upscaling, background removal, inpaintin
 
 ## MCP Tools
 
-| Tool | Input Schema | Output | Rate Limit |
-|------|-------------|--------|------------|
-| `image.upscale` | `{ artifact_id: string, scale?: 2 \| 4, model?: string }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM |
-| `image.remove_background` | `{ artifact_id: string, output_format?: 'png' \| 'webp' }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM |
-| `image.inpaint` | `{ artifact_id: string, mask_artifact_id?: string, prompt: string, negative_prompt?: string }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM |
-| `image.resize` | `{ artifact_id: string, dimensions: string, fit?: 'cover' \| 'contain' \| 'fill' }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 60 RPM |
-| `image.crop` | `{ artifact_id: string, x: number, y: number, width: number, height: number }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 60 RPM |
-| `image.composite` | `{ base_artifact_id: string, overlay_artifact_id: string, position?: string, opacity?: number, blend_mode?: string }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 60 RPM |
-| `image.describe` | `{ artifact_id: string, detail?: 'brief' \| 'detailed' \| 'structured', format?: 'text' \| 'json' }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM |
+| Tool                      | Input Schema                                                                                                          | Output                                                          | Rate Limit |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------- |
+| `image.upscale`           | `{ artifact_id: string, scale?: 2 \| 4, model?: string }`                                                             | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM     |
+| `image.remove_background` | `{ artifact_id: string, output_format?: 'png' \| 'webp' }`                                                            | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM     |
+| `image.inpaint`           | `{ artifact_id: string, mask_artifact_id?: string, prompt: string, negative_prompt?: string }`                        | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM     |
+| `image.resize`            | `{ artifact_id: string, dimensions: string, fit?: 'cover' \| 'contain' \| 'fill' }`                                   | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 60 RPM     |
+| `image.crop`              | `{ artifact_id: string, x: number, y: number, width: number, height: number }`                                        | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 60 RPM     |
+| `image.composite`         | `{ base_artifact_id: string, overlay_artifact_id: string, position?: string, opacity?: number, blend_mode?: string }` | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 60 RPM     |
+| `image.describe`          | `{ artifact_id: string, detail?: 'brief' \| 'detailed' \| 'structured', format?: 'text' \| 'json' }`                  | `{ artifact: Artifact, cost_usd: number, duration_ms: number }` | 30 RPM     |
 
 ## Usage Examples
 
 ### Example 1: Upscale image
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-low-res",
@@ -30,6 +31,7 @@ Image manipulation operations including upscaling, background removal, inpaintin
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -37,7 +39,13 @@ Image manipulation operations including upscaling, background removal, inpaintin
     "type": "image",
     "uri": "s3://bucket/artifacts/artifact-upscaled.png",
     "mimeType": "image/png",
-    "metadata": { "width": 4096, "height": 4096, "original_width": 1024, "original_height": 1024, "scale": 4 }
+    "metadata": {
+      "width": 4096,
+      "height": 4096,
+      "original_width": 1024,
+      "original_height": 1024,
+      "scale": 4
+    }
   },
   "cost_usd": 0.015,
   "duration_ms": 8500
@@ -47,6 +55,7 @@ Image manipulation operations including upscaling, background removal, inpaintin
 ### Example 2: Remove background
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-product",
@@ -55,6 +64,7 @@ Image manipulation operations including upscaling, background removal, inpaintin
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -72,6 +82,7 @@ Image manipulation operations including upscaling, background removal, inpaintin
 ### Example 3: Inpaint image
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-original",
@@ -81,6 +92,7 @@ Image manipulation operations including upscaling, background removal, inpaintin
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -98,6 +110,7 @@ Image manipulation operations including upscaling, background removal, inpaintin
 ### Example 4: Resize image
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-large",
@@ -109,6 +122,7 @@ Image manipulation operations including upscaling, background removal, inpaintin
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -126,6 +140,7 @@ Image manipulation operations including upscaling, background removal, inpaintin
 ### Example 5: Describe image
 
 **Tool call:**
+
 ```json
 {
   "artifact_id": "artifact-mystery",
@@ -135,6 +150,7 @@ Image manipulation operations including upscaling, background removal, inpaintin
 ```
 
 **Expected response:**
+
 ```json
 {
   "artifact": {
@@ -151,12 +167,12 @@ Image manipulation operations including upscaling, background removal, inpaintin
 
 ## Error Handling
 
-| Error | Cause | Recovery |
-|-------|-------|----------|
-| `PROVIDER_ERROR` | Provider API failure | Retry with backoff, use fallback |
-| `INVALID_ARTIFACT` | Artifact not found or wrong type | Return 404, suggest checking artifact_id |
-| `UNSUPPORTED_OPERATION` | Operation not supported for artifact type | Return error with supported operations |
-| `TIMEOUT` | Operation exceeded timeout | Fail with actionable error |
+| Error                   | Cause                                     | Recovery                                 |
+| ----------------------- | ----------------------------------------- | ---------------------------------------- |
+| `PROVIDER_ERROR`        | Provider API failure                      | Retry with backoff, use fallback         |
+| `INVALID_ARTIFACT`      | Artifact not found or wrong type          | Return 404, suggest checking artifact_id |
+| `UNSUPPORTED_OPERATION` | Operation not supported for artifact type | Return error with supported operations   |
+| `TIMEOUT`               | Operation exceeded timeout                | Fail with actionable error               |
 
 ## Security Considerations
 
@@ -167,24 +183,24 @@ Image manipulation operations including upscaling, background removal, inpaintin
 
 ## Performance Characteristics
 
-| Metric | Target |
-|--------|--------|
-| Upscale (4x) | 5-15s |
-| Remove background | 2-5s |
-| Inpaint | 3-8s |
-| Resize (local) | < 1s |
-| Crop (local) | < 1s |
-| Composite (local) | < 1s |
-| Describe (vision model) | 2-5s |
+| Metric                  | Target |
+| ----------------------- | ------ |
+| Upscale (4x)            | 5-15s  |
+| Remove background       | 2-5s   |
+| Inpaint                 | 3-8s   |
+| Resize (local)          | < 1s   |
+| Crop (local)            | < 1s   |
+| Composite (local)       | < 1s   |
+| Describe (vision model) | 2-5s   |
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `IMAGE_EDITING_DEFAULT_UPSCALE_MODEL` | `real-esrgan` | Default upscaling model |
-| `IMAGE_EDITING_TIMEOUT_MS` | `60000` | Timeout for editing operations |
-| `IMAGE_EDITING_MAX_DIMENSIONS` | `4096` | Maximum output dimensions |
-| `IMAGE_EDITING_LOCAL_OPS` | `true` | Enable local operations (resize, crop, composite) |
+| Variable                              | Default       | Description                                       |
+| ------------------------------------- | ------------- | ------------------------------------------------- |
+| `IMAGE_EDITING_DEFAULT_UPSCALE_MODEL` | `real-esrgan` | Default upscaling model                           |
+| `IMAGE_EDITING_TIMEOUT_MS`            | `60000`       | Timeout for editing operations                    |
+| `IMAGE_EDITING_MAX_DIMENSIONS`        | `4096`        | Maximum output dimensions                         |
+| `IMAGE_EDITING_LOCAL_OPS`             | `true`        | Enable local operations (resize, crop, composite) |
 
 ## Testing
 
@@ -195,7 +211,7 @@ describe('image-editing', () => {
 
     const result = await upscaleImage({
       artifact_id: sourceArtifact.id,
-      scale: 2
+      scale: 2,
     });
 
     expect(result.artifact.metadata.width).toBe(1024);
@@ -206,7 +222,7 @@ describe('image-editing', () => {
     const sourceArtifact = await createTestArtifact('image');
 
     const result = await removeBackground({
-      artifact_id: sourceArtifact.id
+      artifact_id: sourceArtifact.id,
     });
 
     expect(result.artifact.metadata.has_alpha).toBe(true);
@@ -219,7 +235,7 @@ describe('image-editing', () => {
       artifact_id: sourceArtifact.id,
       width: 800,
       height: 600,
-      fit: 'cover'
+      fit: 'cover',
     });
 
     expect(result.artifact.metadata.width).toBe(800);
@@ -232,7 +248,7 @@ describe('image-editing', () => {
 
     const result = await describeImage({
       artifact_id: sourceArtifact.id,
-      detail: 'brief'
+      detail: 'brief',
     });
 
     expect(result.artifact.type).toBe('text');
@@ -243,11 +259,15 @@ describe('image-editing', () => {
     const mockReplicate = { upscale: vi.fn().mockRejectedValue(new Error('Down')) };
     const mockFal = { upscale: vi.fn().mockResolvedValue({ artifact: {} }) };
 
-    const result = await upscaleWithFallback({ artifact_id: 'test' }, {
-      primary: mockReplicate,
-      fallbacks: [mockFal]
-    });
+    const result = await upscaleWithFallback(
+      { artifact_id: 'test' },
+      {
+        primary: mockReplicate,
+        fallbacks: [mockFal],
+      },
+    );
 
     expect(result.artifact).toBeDefined();
   });
 });
+```

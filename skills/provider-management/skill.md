@@ -6,21 +6,23 @@ Provider registration, health checks, and routing — manages the lifecycle of m
 
 ## MCP Tools
 
-| Tool | Input Schema | Output | Rate Limit |
-|------|-------------|--------|------------|
-| `media.providers.list` | `{}` | `{ providers: ProviderInfo[] }` | 60 RPM |
-| `media.providers.health` | `{ provider_id: string }` | `{ provider_id: string, healthy: boolean, latency_ms: number, last_check: string }` | 30 RPM |
+| Tool                     | Input Schema              | Output                                                                              | Rate Limit |
+| ------------------------ | ------------------------- | ----------------------------------------------------------------------------------- | ---------- |
+| `media.providers.list`   | `{}`                      | `{ providers: ProviderInfo[] }`                                                     | 60 RPM     |
+| `media.providers.health` | `{ provider_id: string }` | `{ provider_id: string, healthy: boolean, latency_ms: number, last_check: string }` | 30 RPM     |
 
 ## Usage Examples
 
 ### Example 1: List all providers
 
 **Tool call:**
+
 ```json
 {}
 ```
 
 **Expected response:**
+
 ```json
 {
   "providers": [
@@ -45,11 +47,13 @@ Provider registration, health checks, and routing — manages the lifecycle of m
 ### Example 2: Check provider health
 
 **Tool call:**
+
 ```json
 { "provider_id": "stability" }
 ```
 
 **Expected response:**
+
 ```json
 {
   "provider_id": "stability",
@@ -61,12 +65,12 @@ Provider registration, health checks, and routing — manages the lifecycle of m
 
 ## Error Handling
 
-| Error | Cause | Recovery |
-|-------|-------|----------|
-| `PROVIDER_UNAVAILABLE` | Provider API down | Use fallback provider if configured |
-| `PROVIDER_RATE_LIMITED` | Provider rate limit hit | Exponential backoff, retry |
-| `PROVIDER_AUTH_FAILED` | Invalid API key | Alert operator, fail operation |
-| `PROVIDER_TIMEOUT` | Provider response timeout | Retry with backoff, use fallback |
+| Error                   | Cause                     | Recovery                            |
+| ----------------------- | ------------------------- | ----------------------------------- |
+| `PROVIDER_UNAVAILABLE`  | Provider API down         | Use fallback provider if configured |
+| `PROVIDER_RATE_LIMITED` | Provider rate limit hit   | Exponential backoff, retry          |
+| `PROVIDER_AUTH_FAILED`  | Invalid API key           | Alert operator, fail operation      |
+| `PROVIDER_TIMEOUT`      | Provider response timeout | Retry with backoff, use fallback    |
 
 ## Security Considerations
 
@@ -77,20 +81,20 @@ Provider registration, health checks, and routing — manages the lifecycle of m
 
 ## Performance Characteristics
 
-| Metric | Target |
-|--------|--------|
-| Provider list latency | < 10ms |
-| Health check latency | < 5s (includes API call) |
-| Provider routing overhead | < 1ms |
+| Metric                    | Target                   |
+| ------------------------- | ------------------------ |
+| Provider list latency     | < 10ms                   |
+| Health check latency      | < 5s (includes API call) |
+| Provider routing overhead | < 1ms                    |
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `PROVIDER_HEALTH_CHECK_INTERVAL_MS` | `30000` | Health check interval |
-| `PROVIDER_TIMEOUT_MS` | `60000` | Default provider timeout |
-| `PROVIDER_RETRY_MAX` | `3` | Max retry attempts |
-| `PROVIDER_BACKOFF_BASE_MS` | `1000` | Exponential backoff base |
+| Variable                            | Default | Description              |
+| ----------------------------------- | ------- | ------------------------ |
+| `PROVIDER_HEALTH_CHECK_INTERVAL_MS` | `30000` | Health check interval    |
+| `PROVIDER_TIMEOUT_MS`               | `60000` | Default provider timeout |
+| `PROVIDER_RETRY_MAX`                | `3`     | Max retry attempts       |
+| `PROVIDER_BACKOFF_BASE_MS`          | `1000`  | Exponential backoff base |
 
 ## Testing
 
@@ -99,7 +103,7 @@ describe('provider-management', () => {
   it('should list configured providers', async () => {
     const result = await listProviders();
     expect(result.providers).toHaveLength(3);
-    expect(result.providers.find(p => p.id === 'stability')).toBeDefined();
+    expect(result.providers.find((p) => p.id === 'stability')).toBeDefined();
   });
 
   it('should check provider health', async () => {
@@ -112,7 +116,7 @@ describe('provider-management', () => {
     const result = await executeProviderOperation({
       provider_id: 'stability',
       operation: 'image.generate',
-      input: { prompt: 'A test image' }
+      input: { prompt: 'A test image' },
     });
 
     expect(result.output.artifact).toBeDefined();
@@ -123,13 +127,18 @@ describe('provider-management', () => {
     const mockStability = { execute: vi.fn().mockRejectedValue(new Error('Down')) };
     const mockReplicate = { execute: vi.fn().mockResolvedValue({ artifact: {} }) };
 
-    const result = await executeWithFallback('image.generate', { prompt: 'test' }, {
-      primary: mockStability,
-      fallbacks: [mockReplicate]
-    });
+    const result = await executeWithFallback(
+      'image.generate',
+      { prompt: 'test' },
+      {
+        primary: mockStability,
+        fallbacks: [mockReplicate],
+      },
+    );
 
     expect(mockStability.execute).toHaveBeenCalled();
     expect(mockReplicate.execute).toHaveBeenCalled();
     expect(result.output.artifact).toBeDefined();
   });
 });
+```

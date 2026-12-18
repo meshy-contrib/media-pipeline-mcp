@@ -39,6 +39,12 @@ class MockProvider extends MediaProvider {
   }
 }
 
+class TestDocumentExtractionOperations extends DocumentExtractionOperations {
+  override getProvider(operation: string, preferred?: string): MediaProvider | undefined {
+    return super.getProvider(operation, preferred);
+  }
+}
+
 class MockStorage implements ArtifactStore {
   private store: Map<string, Buffer> = new Map();
   private metaStore: Map<string, ArtifactMeta> = new Map();
@@ -76,7 +82,7 @@ class MockStorage implements ArtifactStore {
 describe('DocumentExtractionOperations', () => {
   let artifactRegistry: ArtifactRegistry;
   let storage: MockStorage;
-  let operations: DocumentExtractionOperations;
+  let operations: TestDocumentExtractionOperations;
 
   function registerArtifact(
     type: 'image' | 'video' | 'audio' | 'text' | 'document',
@@ -95,14 +101,14 @@ describe('DocumentExtractionOperations', () => {
       mimeType: type === 'image' ? 'image/png' : 'text/plain',
       size: 4,
       metadata: {},
-    } as ArtifactMeta);
+    });
     return artId;
   }
 
   beforeEach(() => {
     artifactRegistry = new ArtifactRegistry();
     storage = new MockStorage();
-    operations = new DocumentExtractionOperations(artifactRegistry, storage);
+    operations = new TestDocumentExtractionOperations(artifactRegistry, storage);
 
     operations.registerProvider(
       'mock-ocr',
@@ -334,38 +340,26 @@ describe('DocumentExtractionOperations', () => {
     });
   });
 
-  describe('getProvider (private)', () => {
+  describe('getProvider (protected)', () => {
     it('should return preferred provider if it supports operation', () => {
-      const p = (
-        operations as unknown as {
-          getProvider(operation: string, preferred?: string): MediaProvider | undefined;
-        }
-      ).getProvider('document.ocr', 'mock-ocr');
-      expect(p!.name).toBe('mock-ocr');
+      const p = operations.getProvider('document.ocr', 'mock-ocr');
+      expect(p?.name).toBe('mock-ocr');
     });
 
     it('should return undefined when preferred does not support operation', () => {
-      const p = (
-        operations as unknown as {
-          getProvider(operation: string, preferred?: string): MediaProvider | undefined;
-        }
-      ).getProvider('document.extract_tables', 'mock-ocr');
-      expect(p!.name).toBe('mock-tables');
+      const p = operations.getProvider('document.extract_tables', 'mock-ocr');
+      expect(p?.name).toBe('mock-tables');
     });
 
     it('should return undefined when no provider supports operation', () => {
-      const p = (
-        operations as unknown as {
-          getProvider(operation: string, preferred?: string): MediaProvider | undefined;
-        }
-      ).getProvider('unknown.op');
+      const p = operations.getProvider('unknown.op');
       expect(p).toBeUndefined();
     });
   });
 
   describe('registerProvider', () => {
     it('should register a provider', () => {
-      const ops = new DocumentExtractionOperations(artifactRegistry, storage);
+      const ops = new TestDocumentExtractionOperations(artifactRegistry, storage);
       ops.registerProvider(
         'test',
         new MockProvider('test', ['document.ocr'], {
@@ -374,12 +368,8 @@ describe('DocumentExtractionOperations', () => {
           costUsd: 0,
         }),
       );
-      const p = (
-        ops as unknown as {
-          getProvider(operation: string, preferred?: string): MediaProvider | undefined;
-        }
-      ).getProvider('document.ocr');
-      expect(p!.name).toBe('test');
+      const p = ops.getProvider('document.ocr');
+      expect(p?.name).toBe('test');
     });
   });
 });

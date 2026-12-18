@@ -236,9 +236,7 @@ describe('SafetyGateEvaluator', () => {
 
   it('default provider for unknown type uses openai', async () => {
     const evaluator = evaluatorWith({ openai: stubClassifier({}) });
-    const defaultProvider = (
-      evaluator as unknown as { defaultProvider(type: string): string }
-    ).defaultProvider('unknown-type');
+    const defaultProvider = evaluator['defaultProvider']('unknown-type');
     expect(defaultProvider).toBe('openai');
   });
 

@@ -1,6 +1,5 @@
 import type {
   Artifact,
-  JudgeConfig,
   JudgeRubric,
   PipelineStep,
   VariantsConfig,
@@ -144,29 +143,17 @@ describe('VariantsExecutor', () => {
   });
 
   it('should generate sequential seeds correctly', () => {
-    const seeds = (
-      executor as unknown as {
-        generateSeedValues(n: number, strategy: string, seeds?: number[]): number[];
-      }
-    ).generateSeedValues(5, 'sequential');
+    const seeds = executor['generateSeedValues'](5, 'sequential');
     expect(seeds).toEqual([1, 2, 3, 4, 5]);
   });
 
   it('should generate fixed-list seeds correctly', () => {
-    const seeds = (
-      executor as unknown as {
-        generateSeedValues(n: number, strategy: string, seeds?: number[]): number[];
-      }
-    ).generateSeedValues(3, 'fixed-list', [42, 99, 123]);
+    const seeds = executor['generateSeedValues'](3, 'fixed-list', [42, 99, 123]);
     expect(seeds).toEqual([42, 99, 123]);
   });
 
   it('should generate random seeds when no strategy specified', () => {
-    const seeds = (
-      executor as unknown as {
-        generateSeedValues(n: number, strategy: string, seeds?: number[]): number[];
-      }
-    ).generateSeedValues(5, 'random');
+    const seeds = executor['generateSeedValues'](5, 'random');
     expect(seeds).toHaveLength(5);
     for (const s of seeds) {
       expect(Number.isInteger(s)).toBe(true);
@@ -343,32 +330,8 @@ describe('VariantsExecutor', () => {
     expect(result.losers.every((l) => !l.winner)).toBe(true);
   });
 
-  it('default judge type returns score 0', async () => {
-    const step: PipelineStep = {
-      id: 's1',
-      operation: 'image.generate',
-      inputs: { prompt: 'test' },
-      config: {},
-    };
-
-    const config: VariantsConfig = {
-      n: 1,
-      // Intentionally invalid judge type to exercise the fall-through path.
-      judge: { type: 'unknown-judge', criteria: 'test' } as unknown as JudgeConfig,
-    };
-
-    const result = await executor.executeVariants(step, config, context);
-
-    expect(result.winner).toBeDefined();
-    expect(result.winner!.judgeScore).toBe(0);
-  });
-
   it('fixed-list with insufficient seeds falls back to sequential', () => {
-    const seeds = (
-      executor as unknown as {
-        generateSeedValues(n: number, strategy: string, seeds?: number[]): number[];
-      }
-    ).generateSeedValues(5, 'fixed-list', [42]);
+    const seeds = executor['generateSeedValues'](5, 'fixed-list', [42]);
     expect(seeds).toEqual([1, 2, 3, 4, 5]);
   });
 
@@ -383,14 +346,10 @@ describe('VariantsExecutor', () => {
       createdAt: new Date().toISOString(),
     };
 
-    const widthResult = (
-      executor as unknown as { resolveField(field: string, artifact: Artifact): number }
-    ).resolveField('width', artifact);
+    const widthResult = executor['resolveField']('width', artifact);
     expect(widthResult).toBe(1920);
 
-    const heightResult = (
-      executor as unknown as { resolveField(field: string, artifact: Artifact): number }
-    ).resolveField('height', artifact);
+    const heightResult = executor['resolveField']('height', artifact);
     expect(heightResult).toBe(1080);
   });
 
@@ -405,15 +364,11 @@ describe('VariantsExecutor', () => {
       createdAt: new Date().toISOString(),
     };
 
-    const result = (
-      executor as unknown as { resolveField(field: string, artifact: Artifact): number }
-    ).resolveField('metadata.width', artifact);
+    const result = executor['resolveField']('metadata.width', artifact);
     expect(result).toBe(2048);
 
     // Non-numeric string → NaN → returns 0
-    const nanResult = (
-      executor as unknown as { resolveField(field: string, artifact: Artifact): number }
-    ).resolveField('metadata.customField', artifact);
+    const nanResult = executor['resolveField']('metadata.customField', artifact);
     expect(nanResult).toBe(0);
   });
 
@@ -428,12 +383,7 @@ describe('VariantsExecutor', () => {
       createdAt: new Date().toISOString(),
     };
 
-    const r = (expr: string) =>
-      (
-        executor as unknown as {
-          evaluateRuleExpression(expression: string, artifact: Artifact): number;
-        }
-      ).evaluateRuleExpression(expr, artifact);
+    const r = (expr: string) => executor['evaluateRuleExpression'](expr, artifact);
 
     // Happy path: width >= 1024 evaluates to true (1) since width is 1024
     expect(r('metadata.width >= 1024')).toBe(1);
@@ -444,12 +394,7 @@ describe('VariantsExecutor', () => {
       ...artifact,
       metadata: { width: '2048', height: 768, fileSize: 5000 },
     };
-    const r2 = (expr: string) =>
-      (
-        executor as unknown as {
-          evaluateRuleExpression(expression: string, artifact: Artifact): number;
-        }
-      ).evaluateRuleExpression(expr, artifact2);
+    const r2 = (expr: string) => executor['evaluateRuleExpression'](expr, artifact2);
     expect(r2('metadata.width >= 2000')).toBe(1);
   });
 
@@ -464,28 +409,12 @@ describe('VariantsExecutor', () => {
       createdAt: new Date().toISOString(),
     };
 
-    expect(
-      (
-        executor as unknown as {
-          evaluateRuleExpression(expression: string, artifact: Artifact): number;
-        }
-      ).evaluateRuleExpression('invalid format', artifact),
-    ).toBe(0.5);
-    expect(
-      (
-        executor as unknown as {
-          evaluateRuleExpression(expression: string, artifact: Artifact): number;
-        }
-      ).evaluateRuleExpression('', artifact),
-    ).toBe(0.5);
+    expect(executor['evaluateRuleExpression']('invalid format', artifact)).toBe(0.5);
+    expect(executor['evaluateRuleExpression']('', artifact)).toBe(0.5);
   });
 
   it('rule judge: applyOperator default case returns false', () => {
-    const result = (
-      executor as unknown as {
-        applyOperator(operator: string, actual: number, expected: number): boolean;
-      }
-    ).applyOperator('???', 10, 5);
+    const result = executor['applyOperator']('???', 10, 5);
     expect(result).toBe(false);
   });
 

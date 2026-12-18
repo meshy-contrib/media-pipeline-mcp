@@ -10,8 +10,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
-  NODE_VERSION: 20
+  NODE_VERSION: "26"
 
 jobs:
   lint:
@@ -19,14 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
+          cache: "pnpm"
 
       - run: pnpm install --frozen-lockfile
 
@@ -40,14 +43,14 @@ jobs:
     timeout-minutes: 10
     needs: [lint]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
+          cache: "pnpm"
 
       - run: pnpm install --frozen-lockfile
 
@@ -62,16 +65,16 @@ jobs:
     needs: [lint]
     strategy:
       matrix:
-        node-version: ['20', '22']
+        node-version: ["22.18", "24", "26"]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-          cache: 'pnpm'
+          cache: "pnpm"
 
       - run: pnpm install --frozen-lockfile
 
@@ -79,36 +82,110 @@ jobs:
 
       - run: pnpm test
 
-  security:
-    name: Security Scan
+  coverage:
+    name: Test Coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    needs: [lint]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build
+
+      - run: pnpm test:coverage
+
+  security:
+    name: Repository Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
+          cache: "pnpm"
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm audit --audit-level=high
+      - run: pnpm audit --audit-level=low
 
-      - uses: aquasecurity/trivy-action@master
+      - name: Scan repository dependencies and configuration
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-          severity: 'HIGH,CRITICAL'
+          scan-type: "fs"
+          version: "v0.77.0"
+          scan-ref: "."
+          skip-dirs: "**/node_modules"
+          format: "sarif"
+          output: "trivy-repository-results.sarif"
+          severity: "LOW,MEDIUM,HIGH,CRITICAL"
+          exit-code: "1"
 
-      - uses: github/codeql-action/upload-sarif@v4
+      - name: Upload repository scan results
+        uses: github/codeql-action/upload-sarif@v4
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
-          sarif_file: 'trivy-results.sarif'
+          sarif_file: "trivy-repository-results.sarif"
+          category: "repository"
+
+  production-security:
+    name: Production Artifact Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build
+
+      - name: Create standalone production artifact
+        run: pnpm --filter @reaatech/media-pipeline-mcp-server deploy --prod --legacy .tmp/trivy-production
+
+      - name: Attach resolved dependencies for scanning
+        run: cp pnpm-lock.yaml .tmp/trivy-production/pnpm-lock.yaml
+
+      - name: Scan production dependencies and native packages
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_INCLUDE_DEV_DEPS: "true"
+        with:
+          scan-type: "fs"
+          version: "v0.77.0"
+          scan-ref: ".tmp/trivy-production"
+          format: "sarif"
+          output: "trivy-production-results.sarif"
+          severity: "LOW,MEDIUM,HIGH,CRITICAL"
+          exit-code: "1"
+
+      - name: Upload production scan results
+        uses: github/codeql-action/upload-sarif@v4
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        with:
+          sarif_file: "trivy-production-results.sarif"
+          category: "production-artifact"

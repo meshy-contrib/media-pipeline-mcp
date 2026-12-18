@@ -14,6 +14,9 @@
     "url": "https://github.com/reaatech/media-pipeline-mcp/issues"
   },
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -39,9 +42,8 @@
     "@reaatech/media-pipeline-mcp-core": "workspace:*"
   },
   "devDependencies": {
-    "debug": "^4.4.3",
-    "tsup": "^8.0.0",
-    "typescript": "^5.0.0",
-    "vitest": "^3.0.0"
+    "tsup": "^9.0.0",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
   }
 }

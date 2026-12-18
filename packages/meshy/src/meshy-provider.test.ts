@@ -1,5 +1,5 @@
 import type { ProviderInput } from '@reaatech/media-pipeline-mcp-provider-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { MeshyProvider } from './meshy-provider.js';
 
 /**
@@ -13,13 +13,11 @@ import { MeshyProvider } from './meshy-provider.js';
  * doesn't need a mock.
  */
 
-function mockSuccessfulSequence(fetchSpy: ReturnType<typeof vi.spyOn>, formats: string[]): void {
+function mockSuccessfulSequence(fetchSpy: MockInstance<typeof fetch>, formats: string[]): void {
   const modelUrls: Record<string, string> = {};
   for (const f of formats) modelUrls[f] = `https://meshy.example/${f}.bin`;
   fetchSpy
-    .mockResolvedValueOnce(
-      new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }) as Response,
-    )
+    .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }))
     .mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -28,21 +26,16 @@ function mockSuccessfulSequence(fetchSpy: ReturnType<typeof vi.spyOn>, formats: 
           model_urls: modelUrls,
         }),
         { status: 200 },
-      ) as Response,
+      ),
     )
-    .mockResolvedValueOnce(
-      new Response(Buffer.from([0x67, 0x6c, 0x54, 0x46]), { status: 200 }) as Response,
-    );
+    .mockResolvedValueOnce(new Response(Buffer.from([0x67, 0x6c, 0x54, 0x46]), { status: 200 }));
 }
 
 describe('MeshyProvider', () => {
-  let fetchSpy!: ReturnType<typeof vi.spyOn>;
+  let fetchSpy: MockInstance<typeof fetch>;
 
   beforeEach(() => {
-    fetchSpy = vi.spyOn(
-      global as unknown as { fetch: typeof fetch },
-      'fetch',
-    ) as unknown as ReturnType<typeof vi.spyOn>;
+    fetchSpy = vi.spyOn(globalThis, 'fetch');
   });
 
   afterEach(() => {
@@ -63,7 +56,7 @@ describe('MeshyProvider', () => {
 
   describe('healthCheck', () => {
     it('should return healthy=true when apiKey is configured and probe succeeds', async () => {
-      fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }) as Response);
+      fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
       const provider = new MeshyProvider({ apiKey: 'test-key' });
       const health = await provider.healthCheck();
       expect(health.healthy).toBe(true);
@@ -182,7 +175,7 @@ describe('MeshyProvider', () => {
 
   describe('config handling', () => {
     it('should accept apiKey and baseUrl from config', async () => {
-      fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }) as Response);
+      fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
       const provider = new MeshyProvider({
         apiKey: 'custom-key',
         baseUrl: 'https://custom.meshy.ai',
@@ -210,7 +203,7 @@ describe('MeshyProvider', () => {
 
     it('should throw when Meshy create fails', async () => {
       fetchSpy.mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: 'bad request' }), { status: 400 }) as Response,
+        new Response(JSON.stringify({ error: 'bad request' }), { status: 400 }),
       );
       const provider = new MeshyProvider({ apiKey: 'test-key' });
       await expect(
@@ -223,7 +216,7 @@ describe('MeshyProvider', () => {
     });
 
     it('should throw when Meshy returns no task id', async () => {
-      fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }) as Response);
+      fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
       const provider = new MeshyProvider({ apiKey: 'test-key' });
       await expect(
         provider.execute({
@@ -236,10 +229,8 @@ describe('MeshyProvider', () => {
 
     it('should throw when Meshy poll fails', async () => {
       fetchSpy
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }) as Response,
-        )
-        .mockResolvedValueOnce(new Response(null, { status: 500 }) as Response);
+        .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }))
+        .mockResolvedValueOnce(new Response(null, { status: 500 }));
       const provider = new MeshyProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
       await expect(
         provider.execute({
@@ -252,9 +243,7 @@ describe('MeshyProvider', () => {
 
     it('should throw when task fails', async () => {
       fetchSpy
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }) as Response,
-        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }))
         .mockResolvedValueOnce(
           new Response(
             JSON.stringify({
@@ -263,7 +252,7 @@ describe('MeshyProvider', () => {
               task_error: { message: 'content policy violation' },
             }),
             { status: 200 },
-          ) as Response,
+          ),
         );
       const provider = new MeshyProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
       await expect(
@@ -277,9 +266,7 @@ describe('MeshyProvider', () => {
 
     it('should throw when no model URL available', async () => {
       fetchSpy
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }) as Response,
-        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }))
         .mockResolvedValueOnce(
           new Response(
             JSON.stringify({
@@ -288,7 +275,7 @@ describe('MeshyProvider', () => {
               model_urls: {},
             }),
             { status: 200 },
-          ) as Response,
+          ),
         );
       const provider = new MeshyProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
       await expect(
@@ -302,9 +289,7 @@ describe('MeshyProvider', () => {
 
     it('should throw when model download fails', async () => {
       fetchSpy
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }) as Response,
-        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }))
         .mockResolvedValueOnce(
           new Response(
             JSON.stringify({
@@ -313,9 +298,9 @@ describe('MeshyProvider', () => {
               model_urls: { glb: 'https://example.com/m.glb' },
             }),
             { status: 200 },
-          ) as Response,
+          ),
         )
-        .mockResolvedValueOnce(new Response(null, { status: 404 }) as Response);
+        .mockResolvedValueOnce(new Response(null, { status: 404 }));
       const provider = new MeshyProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
       await expect(
         provider.execute({
@@ -328,9 +313,7 @@ describe('MeshyProvider', () => {
 
     it('should handle texture resolution parameter', async () => {
       fetchSpy
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }) as Response,
-        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }))
         .mockResolvedValueOnce(
           new Response(
             JSON.stringify({
@@ -339,10 +322,10 @@ describe('MeshyProvider', () => {
               model_urls: { glb: 'https://example.com/m.glb' },
             }),
             { status: 200 },
-          ) as Response,
+          ),
         )
         .mockResolvedValueOnce(
-          new Response(Buffer.from([0x67, 0x6c, 0x54, 0x46]), { status: 200 }) as Response,
+          new Response(Buffer.from([0x67, 0x6c, 0x54, 0x46]), { status: 200 }),
         );
       const provider = new MeshyProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
       const result = await provider.execute({

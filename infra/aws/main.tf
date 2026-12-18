@@ -37,6 +37,32 @@ variable "docker_image" {
   type        = string
 }
 
+variable "app_api_keys" {
+  description = "Comma-separated operator-generated API keys for MCP application authentication"
+  type        = string
+  sensitive   = true
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for key in split(",", var.app_api_keys) : length(trimspace(key)) > 0])
+    error_message = "app_api_keys must contain one or more non-empty, comma-separated API keys."
+  }
+}
+
+variable "mcp_allowed_hosts" {
+  description = "Explicit Host header values accepted by the MCP server, including ports when applicable"
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition = length(var.mcp_allowed_hosts) > 0 && alltrue([
+      for host in var.mcp_allowed_hosts :
+      length(host) > 0 && length(regexall("[[:space:],*]", host)) == 0
+    ])
+    error_message = "mcp_allowed_hosts must contain explicit, non-empty hosts without wildcards or commas."
+  }
+}
+
 variable "desired_count" {
   description = "Number of tasks to run"
   type        = number
@@ -188,13 +214,27 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
   }
 }
 
-# Secrets Manager for API keys
-resource "aws_secretsmanager_secret" "api_keys" {
-  name                    = "${local.name_prefix}-api-keys"
+resource "aws_secretsmanager_secret" "app_api_keys" {
+  name                    = "${local.name_prefix}-app-api-keys"
   recovery_window_in_days = 30
 
   tags = {
-    Name        = "${local.name_prefix}-api-keys"
+    Name        = "${local.name_prefix}-app-api-keys"
+    Environment = var.environment
+  }
+}
+
+resource "aws_secretsmanager_secret_version" "app_api_keys" {
+  secret_id     = aws_secretsmanager_secret.app_api_keys.id
+  secret_string = var.app_api_keys
+}
+
+resource "aws_secretsmanager_secret" "provider_api_keys" {
+  name                    = "${local.name_prefix}-provider-api-keys"
+  recovery_window_in_days = 30
+
+  tags = {
+    Name        = "${local.name_prefix}-provider-api-keys"
     Environment = var.environment
   }
 }
@@ -247,7 +287,7 @@ resource "aws_iam_role_policy" "ecs_task" {
         Action = [
           "secretsmanager:GetSecretValue"
         ]
-        Resource = aws_secretsmanager_secret.api_keys.arn
+        Resource = aws_secretsmanager_secret.provider_api_keys.arn
       },
       {
         Effect = "Allow"
@@ -287,6 +327,18 @@ resource "aws_ecs_task_definition" "main" {
           value = var.environment
         },
         {
+          name  = "HOST"
+          value = "0.0.0.0"
+        },
+        {
+          name  = "AUTH_ENABLED"
+          value = "true"
+        },
+        {
+          name  = "MCP_ALLOWED_HOSTS"
+          value = join(",", var.mcp_allowed_hosts)
+        },
+        {
           name  = "STORAGE_TYPE"
           value = "s3"
         },
@@ -301,6 +353,12 @@ resource "aws_ecs_task_definition" "main" {
         {
           name  = "LOG_LEVEL"
           value = var.environment == "prod" ? "info" : "debug"
+        }
+      ]
+      secrets = [
+        {
+          name      = "API_KEYS"
+          valueFrom = aws_secretsmanager_secret_version.app_api_keys.arn
         }
       ]
       logConfiguration = {
@@ -355,6 +413,24 @@ resource "aws_iam_role_policy_attachment" "ecs_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+resource "aws_iam_role_policy" "ecs_execution_secrets" {
+  name = "${local.name_prefix}-ecs-execution-secrets-policy"
+  role = aws_iam_role.ecs_execution.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:GetSecretValue"
+        ]
+        Resource = aws_secretsmanager_secret_version.app_api_keys.arn
+      }
+    ]
+  })
+}
+
 # ECS Service
 resource "aws_ecs_service" "main" {
   name            = "${local.name_prefix}-service"
@@ -374,7 +450,10 @@ resource "aws_ecs_service" "main" {
     container_port   = 8080
   }
 
-  depends_on = [aws_iam_role_policy.ecs_task]
+  depends_on = [
+    aws_iam_role_policy.ecs_task,
+    aws_iam_role_policy.ecs_execution_secrets,
+  ]
 
   tags = {
     Name        = "${local.name_prefix}-service"
@@ -611,9 +690,14 @@ output "s3_bucket_name" {
   value       = aws_s3_bucket.artifacts.id
 }
 
-output "secrets_manager_secret_name" {
-  description = "Name of the Secrets Manager secret for API keys"
-  value       = aws_secretsmanager_secret.api_keys.name
+output "app_secrets_manager_secret_name" {
+  description = "Name of the Secrets Manager secret for MCP application API keys"
+  value       = aws_secretsmanager_secret.app_api_keys.name
+}
+
+output "provider_secrets_manager_secret_name" {
+  description = "Name of the separate Secrets Manager secret for provider API keys"
+  value       = aws_secretsmanager_secret.provider_api_keys.name
 }
 
 output "vpc_id" {

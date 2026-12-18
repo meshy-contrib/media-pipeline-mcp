@@ -25,44 +25,150 @@ export interface ComfyUIConfig {
   retentionMs?: number;
 }
 
+export type ComfyPrimitive = string | number | boolean;
+export type ComfyValue = ComfyPrimitive | null | ComfyValue[] | { [key: string]: ComfyValue };
+export type ComfyWorkflowPrompt = Record<string, ComfyWorkflowNode>;
+export type ComfyWorkflowNode = {
+  class_type: string;
+  inputs: Record<string, ComfyValue>;
+};
+
 export interface ComfyParamSpec {
   path: string;
   type: 'string' | 'number' | 'boolean' | 'enum';
   enum?: string[];
-  default?: unknown;
+  default?: ComfyPrimitive;
   required?: boolean;
 }
 
 export interface ComfyUIWorkflow {
   name: string;
-  apiFormat: object;
+  apiFormat: ComfyWorkflowPrompt;
   inputs: Record<string, ComfyParamSpec>;
   outputs: Record<string, 'image' | 'video' | 'mask' | 'latent'>;
 }
 
 interface ComfyPromptResponse {
   prompt_id: string;
-  number: number;
-  node_errors: Record<string, unknown>;
 }
 
 interface ComfyHistoryResponse {
   [promptId: string]: {
-    prompt: unknown;
     outputs: Record<string, ComfyNodeOutput>;
     status: { completed: boolean; status_str?: string };
   };
 }
 
-interface ComfyNodeOutput {
-  images?: Array<{ filename: string; subfolder: string; type: string }>;
-  videos?: Array<{ filename: string; subfolder: string; type: string }>;
+interface ComfyOutputFile {
+  filename: string;
+  subfolder: string;
+  type: string;
+}
+
+export interface ComfyNodeOutput {
+  images?: ComfyOutputFile[];
+  videos?: ComfyOutputFile[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isComfyPrimitive(value: unknown): value is ComfyPrimitive {
+  return ['string', 'number', 'boolean'].includes(typeof value);
+}
+
+function isComfyValue(value: unknown): value is ComfyValue {
+  if (value === null || isComfyPrimitive(value)) return true;
+  if (Array.isArray(value)) return value.every(isComfyValue);
+  return isRecord(value) && Object.values(value).every(isComfyValue);
+}
+
+function isComfyWorkflowPrompt(value: unknown): value is ComfyWorkflowPrompt {
+  return (
+    isRecord(value) &&
+    Object.values(value).every(
+      (node) =>
+        isRecord(node) &&
+        typeof node.class_type === 'string' &&
+        isRecord(node.inputs) &&
+        Object.values(node.inputs).every(isComfyValue),
+    )
+  );
+}
+
+function isComfyParamSpec(value: unknown): value is ComfyParamSpec {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.path === 'string' &&
+    typeof value.type === 'string' &&
+    ['string', 'number', 'boolean', 'enum'].includes(value.type) &&
+    (value.enum === undefined ||
+      (Array.isArray(value.enum) && value.enum.every((item) => typeof item === 'string'))) &&
+    (value.default === undefined || isComfyPrimitive(value.default)) &&
+    isOptionalBoolean(value.required)
+  );
+}
+
+function isOptionalBoolean(value: unknown): boolean {
+  return value === undefined || typeof value === 'boolean';
+}
+
+function isComfyUIWorkflow(value: unknown): value is ComfyUIWorkflow {
+  return (
+    isRecord(value) &&
+    typeof value.name === 'string' &&
+    isComfyWorkflowPrompt(value.apiFormat) &&
+    isRecord(value.inputs) &&
+    Object.values(value.inputs).every(isComfyParamSpec) &&
+    isRecord(value.outputs) &&
+    Object.values(value.outputs).every(
+      (output) =>
+        typeof output === 'string' && ['image', 'video', 'mask', 'latent'].includes(output),
+    )
+  );
+}
+
+function isComfyPromptResponse(value: unknown): value is ComfyPromptResponse {
+  return isRecord(value) && typeof value.prompt_id === 'string';
+}
+
+function isComfyOutputFile(value: unknown): value is ComfyOutputFile {
+  return (
+    isRecord(value) &&
+    typeof value.filename === 'string' &&
+    typeof value.subfolder === 'string' &&
+    typeof value.type === 'string'
+  );
+}
+
+function isComfyNodeOutput(value: unknown): value is ComfyNodeOutput {
+  if (!isRecord(value)) return false;
+  return (['images', 'videos'] as const).every((key) => {
+    const files = value[key];
+    return files === undefined || (Array.isArray(files) && files.every(isComfyOutputFile));
+  });
+}
+
+function isComfyHistoryResponse(value: unknown): value is ComfyHistoryResponse {
+  return (
+    isRecord(value) &&
+    Object.values(value).every(
+      (entry) =>
+        isRecord(entry) &&
+        isRecord(entry.outputs) &&
+        Object.values(entry.outputs).every(isComfyNodeOutput) &&
+        isRecord(entry.status) &&
+        typeof entry.status.completed === 'boolean' &&
+        (entry.status.status_str === undefined || typeof entry.status.status_str === 'string'),
+    )
+  );
 }
 
 const BUILT_IN_WORKFLOWS: Record<string, ComfyUIWorkflow> = {
   'sdxl-text2img': {
     name: 'SDXL Text-to-Image',
-    apiFormat: sdxlText2ImgWorkflow as object,
+    apiFormat: sdxlText2ImgWorkflow as ComfyWorkflowPrompt,
     inputs: {
       prompt: { path: '6.inputs.text', type: 'string', required: true },
       negative_prompt: { path: '7.inputs.text', type: 'string', default: '' },
@@ -78,7 +184,7 @@ const BUILT_IN_WORKFLOWS: Record<string, ComfyUIWorkflow> = {
   },
   'sdxl-img2img': {
     name: 'SDXL Image-to-Image',
-    apiFormat: sdxlImg2ImgWorkflow as object,
+    apiFormat: sdxlImg2ImgWorkflow as ComfyWorkflowPrompt,
     inputs: {
       prompt: { path: '6.inputs.text', type: 'string', required: true },
       negative_prompt: { path: '7.inputs.text', type: 'string', default: '' },
@@ -94,7 +200,7 @@ const BUILT_IN_WORKFLOWS: Record<string, ComfyUIWorkflow> = {
   },
   'flux-text2img': {
     name: 'Flux.1-dev Text-to-Image',
-    apiFormat: fluxText2ImgWorkflow as object,
+    apiFormat: fluxText2ImgWorkflow as ComfyWorkflowPrompt,
     inputs: {
       prompt: { path: '6.inputs.text', type: 'string', required: true },
       negative_prompt: { path: '7.inputs.text', type: 'string', default: '' },
@@ -110,7 +216,7 @@ const BUILT_IN_WORKFLOWS: Record<string, ComfyUIWorkflow> = {
   },
   'svd-img2vid': {
     name: 'Stable Video Diffusion Image-to-Video',
-    apiFormat: svdImg2VidWorkflow as object,
+    apiFormat: svdImg2VidWorkflow as ComfyWorkflowPrompt,
     inputs: {
       image: { path: '10.inputs.image', type: 'string', required: true },
       seed: { path: '3.inputs.seed', type: 'number', default: -1 },
@@ -178,10 +284,10 @@ export class ComfyUIProvider extends MediaProvider {
     },
   };
 
-  private baseUrl: string;
-  private pollIntervalMs: number;
-  private retentionMs: number;
-  private downloadOutputs: boolean;
+  protected baseUrl: string;
+  protected pollIntervalMs: number;
+  protected retentionMs: number;
+  protected downloadOutputs: boolean;
   private workflows: Record<string, ComfyUIWorkflow>;
   private workflowsDir?: string;
   private workflowsDirLoaded = false;
@@ -217,9 +323,9 @@ export class ComfyUIProvider extends MediaProvider {
         const full = path.join(this.workflowsDir, entry);
         try {
           const raw = await fs.readFile(full, 'utf8');
-          const parsed = JSON.parse(raw) as ComfyUIWorkflow;
-          if (typeof parsed.apiFormat !== 'object' || typeof parsed.inputs !== 'object') {
-            console.warn(`ComfyUI: skipping workflow ${entry} — missing apiFormat/inputs`);
+          const parsed: unknown = JSON.parse(raw);
+          if (!isComfyUIWorkflow(parsed)) {
+            console.warn(`ComfyUI: skipping workflow ${entry} — invalid workflow definition`);
             continue;
           }
           const slug = `custom/${path.basename(entry, '.json')}`;
@@ -323,7 +429,7 @@ export class ComfyUIProvider extends MediaProvider {
       throw new WorkflowNotFoundError(workflowName);
     }
 
-    const prompt = structuredClone(workflow.apiFormat) as Record<string, unknown>;
+    const prompt = structuredClone(workflow.apiFormat);
 
     // Plan §F10 test matrix: "ComfyUI param mismatch | workflow needs `cfg`, inputs
     // provide `cfg_scale` | InvalidInputError listing missing/extra params". Missing
@@ -335,12 +441,15 @@ export class ComfyUIProvider extends MediaProvider {
         throw new InvalidInputError(`Missing required input: ${paramName}`);
       }
       if (value !== undefined) {
+        if (!isComfyPrimitive(value)) {
+          throw new InvalidInputError(`Invalid primitive value for input: ${paramName}`);
+        }
         this.setNestedValue(prompt, spec.path, value);
       }
     }
 
-    const dims = input.params.dimensions as string | undefined;
-    if (dims) {
+    const dims = input.params.dimensions;
+    if (typeof dims === 'string' && dims) {
       const parts = dims.split('x').map(Number);
       if (parts.length === 2 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
         this.setNestedValue(prompt, '5.inputs.width', parts[0]);
@@ -359,7 +468,10 @@ export class ComfyUIProvider extends MediaProvider {
       throw new Error(`ComfyUI error: ${errorText}`);
     }
 
-    const promptResult = (await response.json()) as ComfyPromptResponse;
+    const promptResult: unknown = await response.json();
+    if (!isComfyPromptResponse(promptResult)) {
+      throw new Error('Invalid ComfyUI prompt response');
+    }
     const promptId = promptResult.prompt_id;
 
     const outputs = await this.pollForCompletion(promptId);
@@ -396,7 +508,7 @@ export class ComfyUIProvider extends MediaProvider {
     throw new Error('No output images produced by workflow');
   }
 
-  private async pollForCompletion(promptId: string): Promise<Record<string, ComfyNodeOutput>> {
+  protected async pollForCompletion(promptId: string): Promise<Record<string, ComfyNodeOutput>> {
     const deadline = Date.now() + this.retentionMs;
 
     while (Date.now() < deadline) {
@@ -415,7 +527,8 @@ export class ComfyUIProvider extends MediaProvider {
           continue;
         }
 
-        const history = (await response.json()) as ComfyHistoryResponse;
+        const history: unknown = await response.json();
+        if (!isComfyHistoryResponse(history)) continue;
         const entry = history[promptId];
 
         if (entry?.status.completed) {
@@ -432,16 +545,24 @@ export class ComfyUIProvider extends MediaProvider {
     throw new WorkflowExpiredError();
   }
 
-  private setNestedValue(obj: Record<string, unknown>, path: string, value: unknown): void {
+  protected setNestedValue(
+    obj: Record<string, ComfyValue>,
+    path: string,
+    value: ComfyPrimitive,
+  ): void {
     const keys = path.split('.');
-    let current: Record<string, unknown> = obj;
+    let current: Record<string, ComfyValue> = obj;
 
     for (let i = 0; i < keys.length - 1; i++) {
       const key = keys[i];
       if (!(key in current)) {
         current[key] = {};
       }
-      current = current[key] as Record<string, unknown>;
+      const nested = current[key];
+      if (!isRecord(nested) || !isComfyValue(nested)) {
+        throw new InvalidInputError(`Invalid workflow path: ${path}`);
+      }
+      current = nested;
     }
 
     const lastKey = keys[keys.length - 1];
@@ -453,7 +574,7 @@ export class ComfyUIProvider extends MediaProvider {
     }
   }
 
-  private mimeTypeFromFilename(filename: string): string {
+  protected mimeTypeFromFilename(filename: string): string {
     const ext = filename.split('.').pop()?.toLowerCase();
     switch (ext) {
       case 'png':
