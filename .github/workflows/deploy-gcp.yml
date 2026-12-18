@@ -18,6 +18,9 @@ name: Deploy to GCP
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   REGION: us-central1
   PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}

@@ -551,11 +551,16 @@ export class ComfyUIProvider extends MediaProvider {
     value: ComfyPrimitive,
   ): void {
     const keys = path.split('.');
+    for (const key of keys) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+        throw new InvalidInputError(`Invalid workflow path: ${path}`);
+      }
+    }
     let current: Record<string, ComfyValue> = obj;
 
     for (let i = 0; i < keys.length - 1; i++) {
       const key = keys[i];
-      if (!(key in current)) {
+      if (!Object.hasOwn(current, key)) {
         current[key] = {};
       }
       const nested = current[key];

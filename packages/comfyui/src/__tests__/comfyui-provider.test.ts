@@ -551,6 +551,18 @@ describe('setNestedValue', () => {
     p.setNestedValue(obj, 'outputs.width', '1024');
     expect(obj.outputs).toEqual({ width: 1024 });
   });
+
+  it.each([
+    '__proto__.polluted',
+    'constructor.prototype.polluted',
+    'prototype.polluted',
+    '__proto__',
+  ])('should reject prototype-polluting path %s', (path) => {
+    const p = new TestComfyUIProvider();
+    const obj: Record<string, ComfyValue> = {};
+    expect(() => p.setNestedValue(obj, path, true)).toThrow('Invalid workflow path');
+    expect(Object.prototype).not.toHaveProperty('polluted');
+  });
 });
 
 describe('createComfyUIProvider', () => {

@@ -18,6 +18,9 @@ name: Deploy to AWS
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   REGION: us-east-1
   ECR_REPOSITORY: media-pipeline-mcp
