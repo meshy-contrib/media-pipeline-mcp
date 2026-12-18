@@ -551,15 +551,13 @@ export class ComfyUIProvider extends MediaProvider {
     value: ComfyPrimitive,
   ): void {
     const keys = path.split('.');
-    for (const key of keys) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-        throw new InvalidInputError(`Invalid workflow path: ${path}`);
-      }
-    }
     let current: Record<string, ComfyValue> = obj;
 
     for (let i = 0; i < keys.length - 1; i++) {
       const key = keys[i];
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+        throw new InvalidInputError(`Invalid workflow path: ${path}`);
+      }
       if (!Object.hasOwn(current, key)) {
         current[key] = {};
       }
@@ -571,6 +569,9 @@ export class ComfyUIProvider extends MediaProvider {
     }
 
     const lastKey = keys[keys.length - 1];
+    if (lastKey === '__proto__' || lastKey === 'constructor' || lastKey === 'prototype') {
+      throw new InvalidInputError(`Invalid workflow path: ${path}`);
+    }
 
     if (lastKey === 'width' || lastKey === 'height') {
       current[lastKey] = typeof value === 'string' ? Number(value) : value;
