@@ -431,6 +431,21 @@ interface ProviderOutput {
 
 ---
 
+## Releasing
+
+Releases use Changesets and the manual **Release** workflow on GitHub-hosted runners. Add a changeset for each user-facing package change. After review and merge, dispatch the workflow to create or update the version pull request; dispatch it again after merging that pull request to publish the changed packages.
+
+CI publication uses pnpm 12.29's native OIDC trusted publishing and provenance attestations. No npm token is stored in Actions. Before publishing, configure every public workspace package with the same trusted publisher:
+
+- Repository: `reaatech/media-pipeline-mcp`
+- Workflow filename: `release.yml`
+- Environment: blank
+- Permission: direct publish (`npm trust github <package> --repo reaatech/media-pipeline-mcp --file release.yml --allow-publish`)
+
+Use `npm trust list <package> --json` to verify the mapping. Package dry-runs validate package contents, not OIDC authorization; the first real release is the end-to-end authentication check.
+
+---
+
 ## Questions?
 
 - Check existing issues and discussions
