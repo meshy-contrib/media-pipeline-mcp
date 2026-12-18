@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-google",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Google Cloud provider — Document AI for OCR/table/field extraction, Vertex AI Gemini for image description",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

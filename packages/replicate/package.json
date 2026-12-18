@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-replicate",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Replicate provider — Real-ESRGAN upscaling, BRIA RMBG background removal, Stable Inpainting, Demucs audio isolation, Kling video generation",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

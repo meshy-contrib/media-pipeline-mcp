@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-provenance",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "C2PA content provenance signing — sidecar JSON manifests and in-file embedding via @contentauth/c2pa-node",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

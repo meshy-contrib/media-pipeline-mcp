@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-cost",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Cost tracking and budgeting — per-call recording, aggregation, preflight checks",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

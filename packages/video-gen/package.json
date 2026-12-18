@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-video-gen",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Video generation operations — text-to-video, image-to-video (provider delegation), frame extraction, audio extraction (ffmpeg)",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

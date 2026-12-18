@@ -43,7 +43,7 @@ jobs:
         run: git fetch --no-tags origin main
 
       - name: Validate changesets
-        run: pnpm exec changeset status --since=origin/main
+        run: pnpm exec changeset status --since=origin/main --allow-no-changes
 
   typecheck:
     name: Type Check

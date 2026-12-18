@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-deepgram",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Deepgram provider — Nova-2 speech-to-text transcription and speaker diarization",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

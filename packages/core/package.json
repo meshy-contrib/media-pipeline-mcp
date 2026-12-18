@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Core framework for media pipeline orchestration — types, execution engine, validation, quality gates, artifact registry, and mock provider",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

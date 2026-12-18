@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-meshy",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Meshy provider — text-to-3D and image-to-3D mesh generation",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

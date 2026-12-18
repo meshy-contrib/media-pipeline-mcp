@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-stability",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Stability AI provider — SD3/SDXL/SD1.5 image generation via Stable Image API",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

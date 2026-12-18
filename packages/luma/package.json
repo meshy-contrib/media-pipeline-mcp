@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-luma",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Luma AI provider — text-to-3D mesh generation via Genie",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

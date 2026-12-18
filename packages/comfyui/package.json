@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-comfyui",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "ComfyUI provider — local Stable Diffusion workflows via ComfyUI API",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

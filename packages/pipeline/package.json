@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-pipeline",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Pipeline operations — template management, variable interpolation, validation, and multi-step workflow orchestration",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",

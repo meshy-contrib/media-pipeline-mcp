@@ -1,6 +1,6 @@
 {
   "name": "@reaatech/media-pipeline-mcp-audio-gen",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Audio generation operations — TTS, STT, diarization, source separation, music generation, sound effects (provider delegation)",
   "license": "MIT",
   "author": "Rick Somers <rick@reaatech.com> (https://reaatech.com)",
