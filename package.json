@@ -17,6 +17,7 @@
     "sbom": "cyclonedx-npm --output-format JSON --output-file sbom.json",
     "changeset": "changeset",
     "version-packages": "changeset version",
+    "version-packages:ci": "changeset version && pnpm format",
     "release": "turbo run build && changeset publish"
   },
   "keywords": [
