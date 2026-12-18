@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v6
 
@@ -36,6 +38,12 @@ jobs:
       - run: pnpm lint
 
       - run: pnpm format:check
+
+      - name: Fetch changeset base
+        run: git fetch --no-tags origin main
+
+      - name: Validate changesets
+        run: pnpm exec changeset status --since=origin/main
 
   typecheck:
     name: Type Check

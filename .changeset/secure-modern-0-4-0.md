@@ -1,5 +1,4 @@
 ---
-
 "@reaatech/media-pipeline-mcp-anthropic": minor
 "@reaatech/media-pipeline-mcp-audio-gen": minor
 "@reaatech/media-pipeline-mcp-comfyui": minor

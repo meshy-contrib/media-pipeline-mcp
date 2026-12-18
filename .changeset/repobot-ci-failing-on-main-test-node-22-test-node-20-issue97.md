@@ -1,6 +1,6 @@
 ---
-
-## "@reaatech/media-pipeline-mcp-provenance": patch
+"@reaatech/media-pipeline-mcp-provenance": patch
+---
 
 Fix: CI failing on main: Test (Node 22), Test (Node 20)
 
