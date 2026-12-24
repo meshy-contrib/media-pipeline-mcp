@@ -8,14 +8,10 @@ import type {
 import { MediaProvider } from '@reaatech/media-pipeline-mcp-provider-core';
 import pricing from './pricing.json' with { type: 'json' };
 
-const PRICING = pricing as {
-  'mesh.generate': {
-    'meshy-4': {
-      preview: { input: { perUnit: number } };
-      refine: { input: { perUnit: number } };
-    };
-  };
-};
+const PRICING = pricing['mesh.generate'].latest;
+const USER_AGENT = 'media-pipeline-mcp-meshy/0.4.0';
+const TEXT_TO_3D_PATH = '/openapi/v2/text-to-3d';
+const IMAGE_TO_3D_PATH = '/openapi/v2/image-to-3d';
 
 /**
  * Meshy text-to-3D / image-to-3D provider (F21).
@@ -33,18 +29,33 @@ export interface MeshyConfig {
   maxWaitMs?: number;
 }
 
-interface MeshyGenerationRequest {
-  mode: 'preview' | 'refine';
-  art_style: 'realistic';
-  prompt?: string;
-  image_url?: string;
+interface MeshyTextTo3dPreviewRequest {
+  mode: 'preview';
+  prompt: string;
+  ai_model: string;
   target_polycount?: number;
+}
+
+interface MeshyTextTo3dRefineRequest {
+  mode: 'refine';
+  preview_task_id: string;
+  ai_model: 'latest';
   enable_pbr?: boolean;
-  texture_resolution?: number;
+}
+
+interface MeshyImageTo3dRequest {
+  image_url: string;
+  ai_model: string;
+  should_texture: boolean;
+  texture_model?: 'meshy-7';
+  enable_pbr?: boolean;
+  target_polycount?: number;
+  target_formats?: string[];
 }
 
 interface MeshyJobResponse {
-  result: string;
+  id?: string;
+  result?: string;
 }
 
 interface MeshyTaskStatus {
@@ -52,6 +63,7 @@ interface MeshyTaskStatus {
   status: 'PENDING' | 'IN_PROGRESS' | 'SUCCEEDED' | 'FAILED' | 'CANCELED';
   progress?: number;
   model_urls?: Record<string, string>;
+  output?: { model_urls?: Record<string, string> };
   thumbnail_url?: string;
   task_error?: { message: string };
 }
@@ -116,32 +128,107 @@ export class MeshyProvider extends MediaProvider {
     const prompt = input.params.prompt as string | undefined;
     const sourceArtifactId = input.params.sourceArtifactId as string | undefined;
     const requestedFormat = (input.params.format as string | undefined) ?? 'glb';
+    const model = (input.params.model as string | undefined) ?? 'latest';
     const polyBudget = input.params.polyBudget as number | undefined;
-    const texture = input.params.texture as
-      | { enabled?: boolean; pbr?: boolean; resolution?: number }
-      | undefined;
+    const texture = input.params.texture as { enabled?: boolean; pbr?: boolean } | undefined;
+    const hasTextures = Boolean(texture?.enabled);
+    const polycount = polyBudget ? { target_polycount: polyBudget } : {};
+    const startedAt = Date.now();
+    const deadline = startedAt + this.maxWaitMs;
+    let taskId: string;
+    let status: MeshyTaskStatus;
+    let previewTaskId: string | undefined;
 
-    const isImageTo3d = Boolean(sourceArtifactId);
-    const path = isImageTo3d ? '/openapi/v2/image-to-3d' : '/openapi/v2/text-to-3d';
+    if (sourceArtifactId) {
+      const body: MeshyImageTo3dRequest = {
+        image_url: sourceArtifactId,
+        ai_model: model,
+        should_texture: hasTextures,
+        ...(hasTextures ? { texture_model: 'meshy-7', enable_pbr: texture?.pbr ?? false } : {}),
+        ...(['fbx', 'obj', 'usdz'].includes(requestedFormat)
+          ? { target_formats: [requestedFormat, 'glb'] }
+          : {}),
+        ...polycount,
+      };
+      taskId = await this.createTask(IMAGE_TO_3D_PATH, body);
+      status = await this.waitForTask(taskId, deadline);
+    } else {
+      if (!prompt?.trim()) {
+        throw new Error('Meshy text-to-3D requires a prompt');
+      }
+      const preview: MeshyTextTo3dPreviewRequest = {
+        mode: 'preview',
+        prompt,
+        ai_model: model,
+        ...polycount,
+      };
+      taskId = await this.createTask(TEXT_TO_3D_PATH, preview);
+      status = await this.waitForTask(taskId, deadline);
 
-    const body: MeshyGenerationRequest = {
-      mode: texture?.enabled ? 'refine' : 'preview',
-      art_style: 'realistic',
-    };
-    if (prompt) body.prompt = prompt;
-    if (sourceArtifactId) body.image_url = sourceArtifactId;
-    if (polyBudget) body.target_polycount = polyBudget;
-    if (texture?.enabled) {
-      body.enable_pbr = texture.pbr ?? false;
-      if (texture.resolution) body.texture_resolution = texture.resolution;
+      if (hasTextures) {
+        previewTaskId = taskId;
+        const refine: MeshyTextTo3dRefineRequest = {
+          mode: 'refine',
+          preview_task_id: previewTaskId,
+          ai_model: 'latest',
+          ...(texture?.pbr !== undefined ? { enable_pbr: texture.pbr } : {}),
+        };
+        taskId = await this.createTask(TEXT_TO_3D_PATH, refine);
+        status = await this.waitForTask(taskId, deadline);
+      }
     }
 
-    const startedAt = Date.now();
+    const modelUrls = status.output?.model_urls ?? status.model_urls;
+    const formatUrl = modelUrls?.[requestedFormat] ?? modelUrls?.glb;
+    if (!formatUrl) {
+      throw new Error(`Meshy succeeded but no model URL for format=${requestedFormat}`);
+    }
+    const modelResp = await fetch(formatUrl, { headers: { 'User-Agent': USER_AGENT } });
+    if (!modelResp.ok) {
+      throw new Error(`Failed to download mesh: ${modelResp.status}`);
+    }
+    const modelBuf = Buffer.from(await modelResp.arrayBuffer());
+    const finalFormat = modelUrls?.[requestedFormat] ? requestedFormat : 'glb';
+    const mimeType =
+      finalFormat === 'glb'
+        ? 'model/gltf-binary'
+        : finalFormat === 'fbx'
+          ? 'application/octet-stream'
+          : finalFormat === 'obj'
+            ? 'text/plain'
+            : finalFormat === 'usdz'
+              ? 'model/vnd.usdz+zip'
+              : 'application/octet-stream';
+
+    return {
+      data: modelBuf,
+      mimeType,
+      metadata: {
+        provider: this.name,
+        taskId,
+        ...(previewTaskId ? { previewTaskId } : {}),
+        format: finalFormat,
+        requestedFormat,
+        hasTextures,
+        hasAnimation: false,
+        prompt,
+        sourceArtifactId,
+      },
+      costUsd: this.generationCost(Boolean(sourceArtifactId), hasTextures),
+      durationMs: Date.now() - startedAt,
+    };
+  }
+
+  private async createTask(
+    path: string,
+    body: MeshyTextTo3dPreviewRequest | MeshyTextTo3dRefineRequest | MeshyImageTo3dRequest,
+  ): Promise<string> {
     const createResp = await fetch(`${this.baseUrl}${path}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
         'Content-Type': 'application/json',
+        'User-Agent': USER_AGENT,
       },
       body: JSON.stringify(body),
     });
@@ -151,17 +238,19 @@ export class MeshyProvider extends MediaProvider {
       );
     }
     const created = (await createResp.json()) as MeshyJobResponse;
-    const taskId = created.result;
+    const taskId = created.id ?? created.result;
     if (!taskId) {
       throw new Error('Meshy create returned no task id');
     }
+    return taskId;
+  }
 
-    const deadline = startedAt + this.maxWaitMs;
+  private async waitForTask(taskId: string, deadline: number): Promise<MeshyTaskStatus> {
     let status: MeshyTaskStatus | undefined;
     while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, this.pollIntervalMs));
-      const statusResp = await fetch(`${this.baseUrl}${path}/${taskId}`, {
-        headers: { Authorization: `Bearer ${this.apiKey}` },
+      const statusResp = await fetch(`${this.baseUrl}/openapi/v2/tasks/${taskId}`, {
+        headers: { Authorization: `Bearer ${this.apiKey}`, 'User-Agent': USER_AGENT },
       });
       if (!statusResp.ok) {
         throw new Error(`Meshy poll failed: ${statusResp.status}`);
@@ -183,53 +272,26 @@ export class MeshyProvider extends MediaProvider {
       throw new Error(msg);
     }
 
-    const formatUrl = status.model_urls?.[requestedFormat] ?? status.model_urls?.glb;
-    if (!formatUrl) {
-      throw new Error(`Meshy succeeded but no model URL for format=${requestedFormat}`);
-    }
-    const modelResp = await fetch(formatUrl);
-    if (!modelResp.ok) {
-      throw new Error(`Failed to download mesh: ${modelResp.status}`);
-    }
-    const modelBuf = Buffer.from(await modelResp.arrayBuffer());
-    const finalFormat = status.model_urls?.[requestedFormat] ? requestedFormat : 'glb';
-    const mimeType =
-      finalFormat === 'glb'
-        ? 'model/gltf-binary'
-        : finalFormat === 'fbx'
-          ? 'application/octet-stream'
-          : finalFormat === 'obj'
-            ? 'text/plain'
-            : finalFormat === 'usdz'
-              ? 'model/vnd.usdz+zip'
-              : 'application/octet-stream';
-
-    return {
-      data: modelBuf,
-      mimeType,
-      metadata: {
-        provider: this.name,
-        taskId,
-        format: finalFormat,
-        requestedFormat,
-        hasTextures: Boolean(texture?.enabled),
-        hasAnimation: false,
-        prompt,
-        sourceArtifactId,
-      },
-      costUsd: this.priceForMode(body.mode),
-      durationMs: Date.now() - startedAt,
-    };
+    return status;
   }
 
   async estimateCost(input: ProviderInput): Promise<CostEstimate> {
     const texture = input.params.texture as { enabled?: boolean } | undefined;
-    const mode = texture?.enabled ? 'refine' : 'preview';
-    return { costUsd: this.priceForMode(mode), currency: 'USD' };
+    return {
+      costUsd: this.generationCost(
+        Boolean(input.params.sourceArtifactId),
+        Boolean(texture?.enabled),
+      ),
+      currency: 'USD',
+    };
   }
 
-  private priceForMode(mode: 'preview' | 'refine'): number {
-    return PRICING['mesh.generate']['meshy-4'][mode].input.perUnit;
+  private generationCost(isImageTo3d: boolean, hasTextures: boolean): number {
+    if (isImageTo3d) {
+      return PRICING.imageTo3d[hasTextures ? 'textured' : 'untextured'].input.perUnit;
+    }
+    const preview = PRICING.preview.input.perUnit;
+    return hasTextures ? Math.round((preview + PRICING.refine.input.perUnit) * 100) / 100 : preview;
   }
 
   async healthCheck(): Promise<ProviderHealth> {
@@ -238,7 +300,7 @@ export class MeshyProvider extends MediaProvider {
     }
     try {
       const resp = await fetch(`${this.baseUrl}/openapi/v2/users/me`, {
-        headers: { Authorization: `Bearer ${this.apiKey}` },
+        headers: { Authorization: `Bearer ${this.apiKey}`, 'User-Agent': USER_AGENT },
         signal: AbortSignal.timeout(5_000),
       });
       return { healthy: resp.ok, latency: 100, error: resp.ok ? undefined : `HTTP ${resp.status}` };

@@ -6,8 +6,8 @@ import { MeshyProvider } from './meshy-provider.js';
  * Meshy provider tests.
  *
  * The provider now hits Meshy's v2 REST API (POST text-to-3d / image-to-3d, poll
- * status, download model). Tests stub fetch with three-call sequences for each
- * execute test: create → poll-completed → download.
+ * status, download model). Untextured text and image generation use one task;
+ * textured text generation refines a completed preview before downloading.
  *
  * Health check mocks a 200 from `/users/me`. apiKey-missing path short-circuits and
  * doesn't need a mock.
@@ -95,6 +95,22 @@ describe('MeshyProvider', () => {
         params: { prompt: 'test', texture: { enabled: true } },
       });
       expect(refineCost.costUsd).toBeGreaterThan(previewCost.costUsd);
+      expect(previewCost).toEqual({ costUsd: 0.2, currency: 'USD' });
+      expect(refineCost).toEqual({ costUsd: 0.3, currency: 'USD' });
+    });
+
+    it.each([
+      [false, 0.2],
+      [true, 0.3],
+    ])('should price a single image task (textured: %s)', async (enabled, costUsd) => {
+      const provider = new MeshyProvider({ apiKey: 'test-key' });
+      expect(
+        await provider.estimateCost({
+          operation: 'mesh.generate',
+          config: {},
+          params: { sourceArtifactId: 'image-123', texture: { enabled } },
+        }),
+      ).toEqual({ costUsd, currency: 'USD' });
     });
   });
 
@@ -112,6 +128,27 @@ describe('MeshyProvider', () => {
       expect(result.mimeType).toBe('model/gltf-binary');
       expect(result.metadata.format).toBe('glb');
       expect(result.metadata.prompt).toBe('A 3D model of a chair');
+      expect(result.costUsd).toBe(0.2);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(fetchSpy).toHaveBeenNthCalledWith(1, 'https://api.meshy.ai/openapi/v2/text-to-3d', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer test-key',
+          'Content-Type': 'application/json',
+          'User-Agent': 'media-pipeline-mcp-meshy/0.4.0',
+        },
+        body: JSON.stringify({
+          mode: 'preview',
+          prompt: 'A 3D model of a chair',
+          ai_model: 'latest',
+        }),
+      });
+      expect(fetchSpy).toHaveBeenNthCalledWith(2, 'https://api.meshy.ai/openapi/v2/tasks/task-1', {
+        headers: {
+          Authorization: 'Bearer test-key',
+          'User-Agent': 'media-pipeline-mcp-meshy/0.4.0',
+        },
+      });
     });
 
     it('should execute mesh.generate with fbx format', async () => {
@@ -170,6 +207,67 @@ describe('MeshyProvider', () => {
       expect(result.data).toBeDefined();
       expect(result.mimeType).toBe('model/gltf-binary');
       expect(result.metadata.sourceArtifactId).toBe('image-123');
+      expect(result.costUsd).toBe(0.2);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(fetchSpy).toHaveBeenNthCalledWith(
+        1,
+        'https://api.meshy.ai/openapi/v2/image-to-3d',
+        expect.objectContaining({ method: 'POST' }),
+      );
+      expect(JSON.parse(fetchSpy.mock.calls[0]?.[1]?.body as string)).toEqual({
+        image_url: 'image-123',
+        ai_model: 'latest',
+        should_texture: false,
+      });
+    });
+
+    it('should generate a textured image in one v2 task', async () => {
+      const imageUrl = 'https://example.com/reference.jpg';
+      fetchSpy
+        .mockResolvedValueOnce(Response.json({ id: 'image-task', status: 'PENDING' }))
+        .mockResolvedValueOnce(
+          Response.json({
+            id: 'image-task',
+            status: 'SUCCEEDED',
+            output: { model_urls: { usdz: 'https://meshy.example/image.usdz' } },
+          }),
+        )
+        .mockResolvedValueOnce(new Response('model output'));
+      const provider = new MeshyProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
+      const result = await provider.execute({
+        operation: 'mesh.generate',
+        config: {},
+        params: {
+          sourceArtifactId: imageUrl,
+          prompt: 'Not sent to Meshy for an image',
+          model: 'meshy-7.1',
+          format: 'usdz',
+          polyBudget: 50000,
+          texture: { enabled: true },
+        },
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(JSON.parse(fetchSpy.mock.calls[0]?.[1]?.body as string)).toEqual({
+        image_url: imageUrl,
+        ai_model: 'meshy-7.1',
+        should_texture: true,
+        texture_model: 'meshy-7',
+        enable_pbr: false,
+        target_formats: ['usdz', 'glb'],
+        target_polycount: 50000,
+      });
+      expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+        'https://api.meshy.ai/openapi/v2/image-to-3d',
+        'https://api.meshy.ai/openapi/v2/tasks/image-task',
+        'https://meshy.example/image.usdz',
+      ]);
+      expect(result.costUsd).toBe(0.3);
+      expect(result.metadata).toMatchObject({
+        taskId: 'image-task',
+        hasTextures: true,
+        format: 'usdz',
+      });
     });
   });
 
@@ -190,6 +288,14 @@ describe('MeshyProvider', () => {
   });
 
   describe('error handling', () => {
+    it('should reject a missing prompt and image before creating a task', async () => {
+      const provider = new MeshyProvider({ apiKey: 'test-key' });
+      await expect(
+        provider.execute({ operation: 'mesh.generate', config: {}, params: {} }),
+      ).rejects.toThrow('Meshy text-to-3D requires a prompt');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
     it('should throw when apiKey is not configured', async () => {
       const provider = new MeshyProvider({});
       await expect(
@@ -311,18 +417,23 @@ describe('MeshyProvider', () => {
       ).rejects.toThrow('Failed to download mesh');
     });
 
-    it('should handle texture resolution parameter', async () => {
+    it('should refine a completed text preview and download only the refined model', async () => {
       fetchSpy
-        .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'task-1' }), { status: 200 }))
+        .mockResolvedValueOnce(Response.json({ result: 'preview-task' }))
         .mockResolvedValueOnce(
-          new Response(
-            JSON.stringify({
-              id: 'task-1',
-              status: 'SUCCEEDED',
-              model_urls: { glb: 'https://example.com/m.glb' },
-            }),
-            { status: 200 },
-          ),
+          Response.json({
+            id: 'preview-task',
+            status: 'SUCCEEDED',
+            output: { model_urls: { glb: 'https://meshy.example/preview.glb' } },
+          }),
+        )
+        .mockResolvedValueOnce(Response.json({ id: 'refine-task' }))
+        .mockResolvedValueOnce(
+          Response.json({
+            id: 'refine-task',
+            status: 'SUCCEEDED',
+            output: { model_urls: { glb: 'https://meshy.example/refine.glb' } },
+          }),
         )
         .mockResolvedValueOnce(
           new Response(Buffer.from([0x67, 0x6c, 0x54, 0x46]), { status: 200 }),
@@ -333,10 +444,54 @@ describe('MeshyProvider', () => {
         config: {},
         params: {
           prompt: 'test',
-          texture: { enabled: true, resolution: 2048 },
+          model: 'meshy-7.1',
+          polyBudget: 50000,
+          texture: { enabled: true, pbr: false, resolution: 2048 },
         },
       });
       expect(result.data).toBeDefined();
+      expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+        'https://api.meshy.ai/openapi/v2/text-to-3d',
+        'https://api.meshy.ai/openapi/v2/tasks/preview-task',
+        'https://api.meshy.ai/openapi/v2/text-to-3d',
+        'https://api.meshy.ai/openapi/v2/tasks/refine-task',
+        'https://meshy.example/refine.glb',
+      ]);
+      expect(JSON.parse(fetchSpy.mock.calls[0]?.[1]?.body as string)).toEqual({
+        mode: 'preview',
+        prompt: 'test',
+        ai_model: 'meshy-7.1',
+        target_polycount: 50000,
+      });
+      expect(JSON.parse(fetchSpy.mock.calls[2]?.[1]?.body as string)).toEqual({
+        mode: 'refine',
+        preview_task_id: 'preview-task',
+        ai_model: 'latest',
+        enable_pbr: false,
+      });
+      expect(result.metadata).toMatchObject({
+        taskId: 'refine-task',
+        previewTaskId: 'preview-task',
+        hasTextures: true,
+      });
+      expect(result.costUsd).toBe(0.3);
+    });
+
+    it('should not create a refine if the preview failed', async () => {
+      fetchSpy
+        .mockResolvedValueOnce(Response.json({ result: 'preview-task' }))
+        .mockResolvedValueOnce(
+          Response.json({ status: 'FAILED', task_error: { message: 'Preview failed' } }),
+        );
+      const provider = new MeshyProvider({ apiKey: 'test-key', pollIntervalMs: 1 });
+      await expect(
+        provider.execute({
+          operation: 'mesh.generate',
+          config: {},
+          params: { prompt: 'test', texture: { enabled: true } },
+        }),
+      ).rejects.toThrow('Preview failed');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
     it('health check returns unhealthy on network error', async () => {

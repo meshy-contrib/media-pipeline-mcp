@@ -1,11 +1,18 @@
 {
   "mesh.generate": {
-    "meshy-4": {
+    "latest": {
       "preview": {
         "input": { "perUnit": 0.2, "unit": "1 generation" },
         "expectedDurationMs": 30000
       },
-      "refine": { "input": { "perUnit": 0.4, "unit": "1 generation" }, "expectedDurationMs": 90000 }
+      "refine": {
+        "input": { "perUnit": 0.1, "unit": "1 generation" },
+        "expectedDurationMs": 90000
+      },
+      "imageTo3d": {
+        "untextured": { "input": { "perUnit": 0.2, "unit": "1 generation" } },
+        "textured": { "input": { "perUnit": 0.3, "unit": "1 generation" } }
+      }
     }
   }
 }

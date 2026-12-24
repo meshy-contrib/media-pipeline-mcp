@@ -6,7 +6,7 @@
 
 > **Status:** Pre-1.0 — APIs may change in minor versions. Pin to a specific version in production.
 
-Meshy provider for the media pipeline framework. Supports 3D model generation with PBR texture support via Meshy-4. Text-to-3D and image-to-3D with GLB, FBX, OBJ, and USDZ output formats.
+Meshy provider for the media pipeline framework. Supports text-to-3D and image-to-3D with optional PBR textures and GLB, FBX, OBJ, and USDZ output formats. Uses Meshy's `latest` model alias by default.
 
 ## Installation
 
@@ -62,14 +62,13 @@ const result = await provider.execute({
     texture: {
       enabled: true,
       pbr: true,
-      resolution: 2048,
     },
   },
   config: {},
 });
 
 console.log(result.metadata.hasTextures); // true
-console.log(result.costUsd); // 0.40
+console.log(result.costUsd); // 0.30
 ```
 
 Image-to-3D from a reference:
@@ -78,7 +77,6 @@ Image-to-3D from a reference:
 const result = await provider.execute({
   operation: 'mesh.generate',
   params: {
-    prompt: 'A vintage rotary phone',
     sourceArtifactId: 'https://example.com/reference-phone.jpg',
     format: 'usdz',
     texture: { enabled: true, pbr: true },
@@ -89,9 +87,11 @@ const result = await provider.execute({
 
 ## Supported Operations
 
-| Operation       | API Endpoint                                          | Description                                           |
-| --------------- | ----------------------------------------------------- | ----------------------------------------------------- |
-| `mesh.generate` | `/openapi/v2/text-to-3d` or `/openapi/v2/image-to-3d` | Text-to-3D or image-to-3D mesh generation via Meshy-4 |
+| Operation       | API Endpoint                                          | Description                               |
+| --------------- | ----------------------------------------------------- | ----------------------------------------- |
+| `mesh.generate` | `/openapi/v2/text-to-3d` or `/openapi/v2/image-to-3d` | Text-to-3D or image-to-3D mesh generation |
+
+Text-to-3D creates a preview, then refines the finished preview when textures are enabled. Image-to-3D creates one task with or without textures.
 
 ## Configuration
 
@@ -125,29 +125,30 @@ Configuration interface (see Configuration section above).
 
 ## Mesh Generation Parameters
 
-| Parameter            | Type      | Default | Description                                                  |
-| -------------------- | --------- | ------- | ------------------------------------------------------------ |
-| `prompt`             | `string`  | —       | Text description of the 3D model to generate                 |
-| `sourceArtifactId`   | `string`  | —       | Reference image URL — triggers image-to-3D path when present |
-| `format`             | `string`  | `"glb"` | Output format: `"glb"`, `"fbx"`, `"obj"`, or `"usdz"`        |
-| `polyBudget`         | `number`  | —       | Target polygon count for the generated mesh                  |
-| `texture`            | `object`  | —       | Texture configuration object                                 |
-| `texture.enabled`    | `boolean` | —       | Enable texture generation (switches to refine mode)          |
-| `texture.pbr`        | `boolean` | `false` | Enable PBR (physically-based rendering) textures             |
-| `texture.resolution` | `number`  | —       | Texture resolution in pixels (e.g. 1024, 2048)               |
+| Parameter          | Type      | Default    | Description                                                  |
+| ------------------ | --------- | ---------- | ------------------------------------------------------------ |
+| `prompt`           | `string`  | —          | Text description of the 3D model; required for text-to-3D    |
+| `sourceArtifactId` | `string`  | —          | Reference image URL — triggers image-to-3D path when present |
+| `format`           | `string`  | `"glb"`    | Output format: `"glb"`, `"fbx"`, `"obj"`, or `"usdz"`        |
+| `polyBudget`       | `number`  | —          | Target polygon count for the generated mesh                  |
+| `model`            | `string`  | `"latest"` | Meshy geometry model for text-to-3D preview or image-to-3D   |
+| `texture`          | `object`  | —          | Texture configuration object                                 |
+| `texture.enabled`  | `boolean` | `false`    | Enable texture generation                                    |
+| `texture.pbr`      | `boolean` | `false`    | Enable PBR (physically-based rendering) textures             |
 
 ## Output Metadata
 
-| Field              | Type      | Description                        |
-| ------------------ | --------- | ---------------------------------- |
-| `provider`         | `string`  | `"meshy"`                          |
-| `taskId`           | `string`  | Meshy task ID                      |
-| `format`           | `string`  | Actual output format               |
-| `requestedFormat`  | `string`  | Format requested by caller         |
-| `hasTextures`      | `boolean` | Whether textures were generated    |
-| `hasAnimation`     | `boolean` | `false` — static mesh              |
-| `prompt`           | `string`  | Original generation prompt         |
-| `sourceArtifactId` | `string`  | Reference image URL if image-to-3D |
+| Field              | Type      | Description                             |
+| ------------------ | --------- | --------------------------------------- |
+| `provider`         | `string`  | `"meshy"`                               |
+| `taskId`           | `string`  | Final Meshy task ID                     |
+| `previewTaskId`    | `string`  | Preview task ID for textured text-to-3D |
+| `format`           | `string`  | Actual output format                    |
+| `requestedFormat`  | `string`  | Format requested by caller              |
+| `hasTextures`      | `boolean` | Whether textures were generated         |
+| `hasAnimation`     | `boolean` | `false` — static mesh                   |
+| `prompt`           | `string`  | Original generation prompt              |
+| `sourceArtifactId` | `string`  | Reference image URL if image-to-3D      |
 
 ## MIME Types by Format
 
@@ -160,10 +161,14 @@ Configuration interface (see Configuration section above).
 
 ## Cost Estimation
 
-| Operation       | Mode                   | Estimated Cost     |
-| --------------- | ---------------------- | ------------------ |
-| `mesh.generate` | Preview                | $0.20 / generation |
-| `mesh.generate` | Refine (with textures) | $0.40 / generation |
+USD estimates use the default model and texture settings. Actual charges depend on the Meshy model and account pricing.
+
+| Workflow                     | Estimated Cost           |
+| ---------------------------- | ------------------------ |
+| Text-to-3D without textures  | $0.20 (preview)          |
+| Text-to-3D with textures     | $0.30 (preview + refine) |
+| Image-to-3D without textures | $0.20 (one task)         |
+| Image-to-3D with textures    | $0.30 (one task)         |
 
 ## Related Packages
 
